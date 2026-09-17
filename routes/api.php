@@ -209,6 +209,9 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         Route::any('get_user_data', ['as' => 'api.get_user_data', 'uses' => 'ApiController@getUserData']);
 
         Route::get('app/status', ['as' => 'api.app.status', 'uses' => 'DeviceStatusController@appStatus']);
+        Route::get('vehicles', ['as' => 'api.customer.vehicles', 'uses' => 'V1\VehiclesController@index']);
+
+        Route::put('profile', ['as' => 'api.profile.update', 'uses' => 'V1\ProfileController@update']);
 
         Route::any('change_password', ['as' => 'api.change_password', 'uses' => 'ApiController@MyAccountSettingsController#ChangePassword']);
 

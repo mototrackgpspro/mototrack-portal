@@ -19,10 +19,10 @@ class DeviceStatusController extends Controller
         $offline = 0;
 
         foreach ($devices as $device) {
-            if ($device->getStatus() === Device::STATUS_ONLINE) {
-                $online++;
-            } else {
+            if ($device->getStatus() === Device::STATUS_OFFLINE) {
                 $offline++;
+            } else {
+                $online++;
             }
         }
 

@@ -16,7 +16,7 @@ class SliderTransformer extends BaseTransformer {
         return [
             'id'         => (int) $entity->id,
             'title'      => (string) $entity->title,
-            'image'      => (string) $entity->image,
+            'image'      => $entity->hasImage() ? (string)$entity->getImageUrl() : '',
             'link'       => (string) $entity->link,
             'active'     => (int) $entity->active,
             'order'      => (int) $entity->order,
