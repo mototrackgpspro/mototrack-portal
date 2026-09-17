@@ -158,6 +158,12 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         Route::any('change_active_map_icon', ['uses' => 'V1\PoisController@changeActive']);
         Route::any('destroy_map_icon', ['uses' => 'V1\PoisController@destroy']);
 
+        Route::get('sliders', ['as' => 'api.sliders.index', 'uses' => 'V1\SlidersController@index']);
+        Route::get('sliders/{id}', ['as' => 'api.sliders.show', 'uses' => 'V1\SlidersController@show']);
+        Route::post('sliders', ['as' => 'api.sliders.store', 'uses' => 'V1\SlidersController@store']);
+        Route::put('sliders/{id}', ['as' => 'api.sliders.update', 'uses' => 'V1\SlidersController@update']);
+        Route::delete('sliders/{id}', ['as' => 'api.sliders.destroy', 'uses' => 'V1\SlidersController@destroy']);
+
         Route::any('send_command_data', ['as' => 'api.send_command_data', 'uses' => 'ApiController@SendCommandController#create']);
         Route::any('send_sms_command', ['as' => 'api.send_sms_command', 'uses' => 'ApiController@SendCommandController#store']);
         Route::any('send_gprs_command', ['as' => 'api.send_gprs_command', 'uses' => 'ApiController@SendCommandController#gprsStore']);
@@ -201,6 +207,8 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         Route::any('destroy_user_sms_template', ['as' => 'api.destroy_user_sms_template', 'uses' => 'ApiController@UserSmsTemplatesController#destroy']);
 
         Route::any('get_user_data', ['as' => 'api.get_user_data', 'uses' => 'ApiController@getUserData']);
+
+        Route::get('app/status', ['as' => 'api.app.status', 'uses' => 'DeviceStatusController@appStatus']);
 
         Route::any('change_password', ['as' => 'api.change_password', 'uses' => 'ApiController@MyAccountSettingsController#ChangePassword']);
 

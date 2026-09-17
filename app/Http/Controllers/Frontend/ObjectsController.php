@@ -10,6 +10,7 @@ use CustomFacades\Server;
 use Formatter;
 use FractalTransformer;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Request;
 use ModalHelpers\SendCommandModalHelper;
 use Tobuli\Services\UserOpenGroupService;
@@ -38,30 +39,88 @@ class ObjectsController extends Controller {
 
         $dashboard = $this->user->getSettings('dashboard.enabled');
 
+        $user_panel_users = null;
+        $selected_user_id = null;
+
+        if ($this->user->isAdmin() || $this->user->perm('users', 'view')) {
+            $user_panel_users = $this->buildUserPanelTree();
+
+            $user_id = (int) request('user_id');
+            if ($user_id) {
+                $selected_user_id = $user_id;
+            } elseif ($this->user->isAdmin()) {
+                $selected_user_id = 'all';
+            }
+        }
+
         return view('front::Objects.index')
-            ->with(compact('devices', 'history', 'version', 'dashboard'));
+            ->with(compact('devices', 'history', 'version', 'dashboard', 'user_panel_users', 'selected_user_id'));
     }
 
     public function items() {
         if ( ! $this->user->perm('devices', 'view') )
             throw new PermissionException();
 
+        $user = $this->user;
+
+        if ($user->isAdmin() && request('user_id')) {
+            $target = \Tobuli\Entities\User::find(request('user_id'));
+
+            if ($target)
+                $user = $target;
+        }
+
         $full   = request()->get('full');
         $cursor = request()->get('cursor');
 
-        $devices = $this->user
-            ->devices()
-            ->filter(request()->all())
-            ->wasConnected()
-            ->when(!$full, function($query) {
-                $query->visible();
-            })
-            ->clearOrdersBy()
-            //optizime first page load
-            ->when(!$cursor, function($query) {
-                $query->where('devices.id', '>', 0);
-            })
-            ->cursorPaginate(500);
+        if ($this->user->isAdmin() && request('account') === 'all') {
+            $userIds = \Tobuli\Entities\User::userAccessible($this->user)
+                ->where('group_id', '!=', 1)
+                ->pluck('id')
+                ->all();
+
+            $userIds[] = $this->user->id;
+
+            $pagination = \Tobuli\Entities\Device::query()
+                ->select('devices.*')
+                ->join('user_device_pivot', 'user_device_pivot.device_id', '=', 'devices.id')
+                ->whereIn('user_device_pivot.user_id', $userIds)
+                ->distinct()
+                ->filter(request()->all())
+                ->wasConnected()
+                ->when(!$full, function($query) {
+                    $query->visible();
+                })
+                ->clearOrdersBy()
+                ->when(!$cursor, function($query) {
+                    $query->where('devices.id', '>', 0);
+                })
+                ->cursorPaginate(500);
+        } else {
+            $pagination = $user
+                ->devices()
+                ->filter(request()->all())
+                ->wasConnected()
+                ->when(!$full, function($query) {
+                    $query->visible();
+                })
+                ->clearOrdersBy()
+                //optizime first page load
+                ->when(!$cursor, function($query) {
+                    $query->where('devices.id', '>', 0);
+                })
+                ->cursorPaginate(500);
+        }
+
+        if ($this->user->isAdmin() && request('account') === 'all') {
+            $pagination->appends(['account' => 'all']);
+        }
+
+        if ($user !== $this->user) {
+            $pagination->appends(['user_id' => $user->id]);
+        }
+
+        $devices = $pagination;
 
         $transformer = $full ? DeviceMapFullTransformer::class : DeviceMapTransformer::class;
 
@@ -179,5 +238,102 @@ class ObjectsController extends Controller {
             return ['status' => 1];
         else
             return ['status' => 0, 'error' => isset($result['error']) ? $result['error'] : ''];
+    }
+
+    private function buildUserPanelTree()
+    {
+        $users = \Tobuli\Entities\User::userAccessible($this->user)
+            ->where('group_id', '!=', 1)
+            ->with('client:id,first_name,last_name')
+            ->orderBy('email')
+            ->get(['id', 'email', 'manager_id', 'client_id', 'region_id', 'sub_region_id']);
+
+        $counts = DB::table('user_device_pivot')
+            ->select('user_id', DB::raw('COUNT(*) as total'), DB::raw('SUM(active) as active'))
+            ->whereIn('user_id', $users->pluck('id')->all())
+            ->groupBy('user_id')
+            ->get()
+            ->keyBy('user_id');
+
+        $bySubRegion = [];
+        $byRegion    = [];
+        $unassigned  = [];
+
+        foreach ($users as $user) {
+            $client = $user->client;
+            $name = null;
+            if ($client && trim(($client->first_name ?? '') . ' ' . ($client->last_name ?? ''))) {
+                $name = trim($client->first_name . ' ' . $client->last_name);
+            }
+
+            $node = [
+                'id'       => $user->id,
+                'name'     => $name,
+                'email'    => $user->email,
+                'children' => [],
+                'active'   => (int) ($counts[$user->id]->active ?? 0),
+                'total'    => (int) ($counts[$user->id]->total ?? 0),
+            ];
+
+            if ($user->sub_region_id) {
+                $bySubRegion[$user->sub_region_id][] = $node;
+            } elseif ($user->region_id) {
+                $byRegion[$user->region_id][] = $node;
+            } else {
+                $unassigned[] = $node;
+            }
+        }
+
+        $regions = \Tobuli\Entities\Region::with('subRegions')->orderBy('title')->get();
+
+        $tree = [];
+
+        foreach ($regions as $region) {
+            $regionNode = [
+                'id'       => null,
+                'name'     => $region->title,
+                'email'    => null,
+                'children' => [],
+                'active'   => 0,
+                'total'    => 0,
+            ];
+
+            $subRegions = $region->subRegions->sortBy('title');
+
+            foreach ($subRegions as $subRegion) {
+                $subNode = [
+                    'id'       => null,
+                    'name'     => $subRegion->title,
+                    'email'    => null,
+                    'children' => $bySubRegion[$subRegion->id] ?? [],
+                    'active'   => 0,
+                    'total'    => 0,
+                ];
+
+                foreach ($subNode['children'] as $child) {
+                    $subNode['active'] += $child['active'];
+                    $subNode['total']  += $child['total'];
+                }
+
+                $regionNode['children'][] = $subNode;
+            }
+
+            foreach ($byRegion[$region->id] ?? [] as $child) {
+                $regionNode['children'][] = $child;
+            }
+
+            foreach ($regionNode['children'] as $child) {
+                $regionNode['active'] += $child['active'];
+                $regionNode['total']  += $child['total'];
+            }
+
+            $tree[] = $regionNode;
+        }
+
+        foreach ($unassigned as $node) {
+            $tree[] = $node;
+        }
+
+        return $tree;
     }
 }

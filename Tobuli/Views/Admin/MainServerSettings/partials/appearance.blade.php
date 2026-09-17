@@ -30,7 +30,7 @@
 
                 <div class="col-xs-6">
                     <div class="form-group">
-                        {!! Form::label(null, trans('validation.attributes.favicon') . ' (16x16 .ICO)', ['class' => 'col-xs-12 control-label"']) !!}
+                        {!! Form::label(null, trans('validation.attributes.favicon'), ['class' => 'col-xs-12 control-label"']) !!}
                         <div class="col-xs-12">
                             <div class="form-image">
                                 <div class="form-image-controls">

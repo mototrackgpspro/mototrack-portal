@@ -5,20 +5,35 @@
     @yield('styles')
 </head>
 
-<body style="overflow: hidden;">
+<body style="overflow: hidden;" @if(!empty($user_panel_users))class="userpanel-open adminrail-open"@endif>
+
+<style>
+    /* front sidebar full height — like the admin panel sidebar */
+    #sidebar{
+        top: 43px;
+        bottom:0;
+        height:auto;
+        max-height:none !important;
+    }
+</style>
 
 @include('Frontend.Popups.index_banners_top')
 @include('Frontend.Layouts.partials.loading')
 @include('Frontend.Layouts.partials.header')
 
+@if(!empty($user_panel_users))
+    @include('Frontend.Layouts.partials.admin_icon_rail')
+    @include('Frontend.Layouts.partials.user_list_panel')
+@endif
+
 <div id="sidebar">
 
-    <a class="btn-collapse" onclick="app.changeSetting('toggleSidebar');"><i></i></a>
+    <a class="btn-collapse" onclick="app.changeSetting('toggleSidebar'); if(app.updateCssState) app.updateCssState();"><i></i></a>
 
-    <div class="sidebar-content">
+    <div class="sidebar-content" style="margin-top: 13px">
         <ul class="nav nav-tabs nav-default">
             <li role="presentation" class="active">
-                <a href="#objects_tab" type="button" data-toggle="tab">{!!trans('front.objects')!!}</a>
+                <a href="#objects_tab" type="button" data-toggle="tab">Devices</a>
             </li>
             @if(Auth::user()->perm('events', 'view'))
                 <li role="presentation">
@@ -81,7 +96,7 @@
                     <input id="fitBounds" type="checkbox" autocomplete="off" onchange="app.devices.toggleFitBounds(this.checked);">
                     <span class="icon fitBounds"></span>
                 </label>
-                <label class="btn" data-toggle="tooltip" data-placement="left" title="{!!trans('front.objects')!!}">
+                <label class="btn" data-toggle="tooltip" data-placement="left" title="Devices">
                     <input id="showDevice" type="checkbox" autocomplete="off" onchange="app.changeSetting('showDevice', this.checked);">
                     <span class="icon devices"></span>
                 </label>
@@ -182,6 +197,18 @@
 
 @yield('scripts')
 @include('Frontend.Layouts.partials.app')
+
+@if(!empty($selected_user_id))
+<script type="text/javascript">
+    @if($selected_user_id === 'all')
+        app.urls.devicesMap = app.urls.devicesMap + (app.urls.devicesMap.indexOf('?') >= 0 ? '&' : '?') + 'account=all';
+        app.urls.devicesSidebar = app.urls.devicesSidebar + (app.urls.devicesSidebar.indexOf('?') >= 0 ? '&' : '?') + 'account=all';
+    @else
+        app.urls.devicesMap = app.urls.devicesMap + (app.urls.devicesMap.indexOf('?') >= 0 ? '&' : '?') + 'user_id={{ $selected_user_id }}';
+        app.urls.devicesSidebar = app.urls.devicesSidebar + (app.urls.devicesSidebar.indexOf('?') >= 0 ? '&' : '?') + 'user_id={{ $selected_user_id }}';
+    @endif
+</script>
+@endif
 
 <script type="text/javascript">
     $(window).on("load", function() {

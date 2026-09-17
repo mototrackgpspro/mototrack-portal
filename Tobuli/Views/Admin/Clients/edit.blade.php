@@ -80,6 +80,21 @@
                 </div>
             </div>
 
+            <div class="row">
+                <div class="col-sm-6">
+                    <div class="form-group">
+                        {!! Form::label('region_id', 'Region:') !!}
+                        {!! Form::select('region_id', $regions ?? [], $item->region_id, ['class' => 'form-control', 'id' => 'region_id']) !!}
+                    </div>
+                </div>
+                <div class="col-sm-6">
+                    <div class="form-group">
+                        {!! Form::label('sub_region_id', 'Sub Region:') !!}
+                        {!! Form::select('sub_region_id', $sub_regions ?? [], $item->sub_region_id, ['class' => 'form-control', 'id' => 'sub_region_id']) !!}
+                    </div>
+                </div>
+            </div>
+
             <div class="form-group">
                 {!! Form::label(null, trans('validation.attributes.available_maps').':') !!}
                 <div class="checkboxes">
@@ -402,6 +417,25 @@
             form.find('input[name="enable_expiration_date"]').trigger('change');
             form.find('select[name="billing_plan_id"]').trigger('change');
             checkPerms();
+
+            $('#region_id').on('change', function() {
+                var regionId = $(this).val();
+                var subRegionSelect = $('#sub_region_id');
+                subRegionSelect.html('<option value="">-- Select --</option>').selectpicker('refresh');
+                if (regionId) {
+                    $.ajax({
+                        url: '{{ route("admin.clients.get_sub_regions") }}',
+                        type: 'GET',
+                        data: { region_id: regionId },
+                        success: function(data) {
+                            $.each(data, function(id, title) {
+                                subRegionSelect.append('<option value="' + id + '">' + title + '</option>');
+                            });
+                            subRegionSelect.selectpicker('refresh');
+                        }
+                    });
+                }
+            });
         });
     </script>
 @stop

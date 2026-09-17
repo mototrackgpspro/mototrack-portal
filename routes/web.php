@@ -580,6 +580,7 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth', 'auth.manager', 'act
         Route::get('users/clients/{id?}/login_periods', ['as' => 'clients.login_periods', 'uses' => 'ClientLoginPeriodsController@get']);
         Route::get('users/clients/{id?}/report_types', ['as' => 'clients.report_types', 'uses' => 'ClientReportTypesController@get']);
         Route::get('users/clients/{id}/forwards', ['as' => 'clients.forwards', 'uses' => 'ClientForwardsController@get']);
+        Route::get('users/clients/get_sub_regions', ['as' => 'clients.get_sub_regions', 'uses' => 'ClientsController@getSubRegions']);
         Route::resource('clients', 'ClientsController', ['except' => ['index', 'destroy', 'update']]);
         Route::get('client/devices', ['as' => 'client.devices.index', 'uses' => 'ClientDevicesController@index']);
         Route::get('client/{user_id}/devices', ['as' => 'client.devices.get', 'uses' => 'ClientDevicesController@get']);
@@ -644,6 +645,30 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth', 'auth.manager', 'act
         Route::delete('popups/destroy/{id?}', ['as' => 'popups.destroy', 'uses' => 'PopupsController@destroy']);
         Route::post('popups/preview', ['as' => 'popups.store.preview', 'uses' => 'PopupsController@storePreview']);
         Route::resource('popups', 'PopupsController', ['except' => ['index', 'destroy', 'update']]);
+
+        # Regions
+        Route::get('regions', ['as' => 'regions.index', 'uses' => 'RegionsController@index']);
+        Route::get('regions/create', ['as' => 'regions.create', 'uses' => 'RegionsController@create']);
+        Route::post('regions', ['as' => 'regions.store', 'uses' => 'RegionsController@store']);
+        Route::get('regions/{id?}/edit', ['as' => 'regions.edit', 'uses' => 'RegionsController@edit']);
+        Route::put('regions/{id?}', ['as' => 'regions.update', 'uses' => 'RegionsController@update']);
+        Route::delete('regions/{id?}', ['as' => 'regions.destroy', 'uses' => 'RegionsController@destroy']);
+
+        # Sub Regions
+        Route::get('sub_regions', ['as' => 'sub_regions.index', 'uses' => 'SubRegionsController@index']);
+        Route::get('sub_regions/create', ['as' => 'sub_regions.create', 'uses' => 'SubRegionsController@create']);
+        Route::post('sub_regions', ['as' => 'sub_regions.store', 'uses' => 'SubRegionsController@store']);
+        Route::get('sub_regions/{id?}/edit', ['as' => 'sub_regions.edit', 'uses' => 'SubRegionsController@edit']);
+        Route::put('sub_regions/{id?}', ['as' => 'sub_regions.update', 'uses' => 'SubRegionsController@update']);
+        Route::delete('sub_regions/{id?}', ['as' => 'sub_regions.destroy', 'uses' => 'SubRegionsController@destroy']);
+
+        # Sliders
+        Route::get('sliders', ['as' => 'sliders.index', 'uses' => 'SlidersController@index']);
+        Route::get('sliders/create', ['as' => 'sliders.create', 'uses' => 'SlidersController@create']);
+        Route::post('sliders', ['as' => 'sliders.store', 'uses' => 'SlidersController@store']);
+        Route::get('sliders/{id?}/edit', ['as' => 'sliders.edit', 'uses' => 'SlidersController@edit']);
+        Route::put('sliders/{id?}', ['as' => 'sliders.update', 'uses' => 'SlidersController@update']);
+        Route::delete('sliders/{id?}', ['as' => 'sliders.destroy', 'uses' => 'SlidersController@destroy']);
 
         # Companies
         Route::get('companies', ['as' => 'companies.index', 'uses' => 'CompaniesController@index']);

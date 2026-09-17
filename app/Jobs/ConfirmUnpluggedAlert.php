@@ -9,6 +9,7 @@ use Illuminate\Queue\SerializesModels;
 use Tobuli\Entities\Device;
 use Tobuli\Entities\Event;
 use Formatter;
+use Tobuli\Entities\SmsTemplate;
 use Tobuli\Entities\User;
 use Tobuli\Services\EventWriteService;
 
@@ -45,6 +46,25 @@ class ConfirmUnpluggedAlert extends Job implements ShouldQueue
         $event->channels = $this->event_data['channels'];
 
         (new EventWriteService())->write([$event]);
+
+        $this->sendUnpluggedSms();
+    }
+
+    protected function sendUnpluggedSms()
+    {
+        if (empty($this->user) || empty($this->user->phone_number))
+            return;
+
+        $template = SmsTemplate::getTemplate(Event::TYPE_UNPLUGGED, $this->user, 'event');
+
+        if (empty($template))
+            return;
+
+        $event = new Event($this->event_data);
+
+        $sms = $template->buildTemplate($event, $this->user);
+
+        sendSMS($this->user->phone_number, $sms['body'], $this->user);
     }
 
     protected function isPluggedIn()

@@ -1016,6 +1016,8 @@ return array(
     'login_methods' => 'Login methods',
     'external_login' => 'External login',
     'user_not_found' => 'User not found',
+    'slider_not_found' => 'Slider not found',
+    'slider_not_found' => 'Slider not found',
     'login_method_unavailable' => 'Login method is unavailable for this user',
     'forwards' => 'Forwards',
     'temperature_with_summary' => 'Temperature with summary',

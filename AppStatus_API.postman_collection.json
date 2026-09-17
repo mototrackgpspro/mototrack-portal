@@ -1,0 +1,73 @@
+{
+  "info": {
+    "name": "App Status API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://gps-wox.test"
+    },
+    {
+      "key": "user_api_hash",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Login",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{base_url}}/api/login",
+          "host": ["{{base_url}}"],
+          "path": ["api", "login"]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"admin@example.com\",\n  \"password\": \"password\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "var jsonData = pm.response.json();",
+              "if (jsonData.user_api_hash) {",
+              "    pm.environment.set('user_api_hash', jsonData.user_api_hash);",
+              "    console.log('user_api_hash saved: ' + jsonData.user_api_hash);",
+              "} else {",
+              "    console.log('Login failed: ' + JSON.stringify(jsonData));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "App Status",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{base_url}}/api/app/status?user_api_hash={{user_api_hash}}",
+          "host": ["{{base_url}}"],
+          "path": ["api", "app", "status"],
+          "query": [
+            {
+              "key": "user_api_hash",
+              "value": "{{user_api_hash}}",
+              "disabled": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

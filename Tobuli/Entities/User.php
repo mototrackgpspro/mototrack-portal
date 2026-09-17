@@ -105,6 +105,8 @@ class User extends AbstractEntity implements
         'company_id',
         'login_periods',
         'only_one_session',
+        'region_id',
+        'sub_region_id',
     );
 
     protected $casts = [
@@ -116,6 +118,8 @@ class User extends AbstractEntity implements
         'map_id' => 'integer',
         'devices_limit' => 'integer',
         'timezone_id' => 'integer',
+        'region_id' => 'integer',
+        'sub_region_id' => 'integer',
         'login_periods' => 'array',
         'ungrouped_open' => 'array',
         'map_controls' => 'array',
@@ -726,6 +730,16 @@ class User extends AbstractEntity implements
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
+    }
+
+    public function region(): BelongsTo
+    {
+        return $this->belongsTo(Region::class);
+    }
+
+    public function subRegion(): BelongsTo
+    {
+        return $this->belongsTo(SubRegion::class);
     }
 
     public function scopeIsExpiringAfter($query, int $days, bool $addExtra = true)

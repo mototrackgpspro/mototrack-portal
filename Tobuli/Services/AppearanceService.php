@@ -482,7 +482,6 @@ class AppearanceService
             'favicon' => [
                 'filename' => "{$path}favicon{$suffix}",
                 'request_name' => 'favicon',
-                'extension' => 'ico',
             ],
         ];
     }

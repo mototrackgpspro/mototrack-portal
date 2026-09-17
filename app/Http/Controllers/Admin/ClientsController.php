@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\View;
 use Tobuli\Entities\Company;
 use Tobuli\Entities\EmailTemplate;
 use Tobuli\Entities\MapIcon;
+use Tobuli\Entities\Region;
+use Tobuli\Entities\SubRegion;
 use Tobuli\Entities\User;
 use Tobuli\Exceptions\ValidationException;
 use Tobuli\Helpers\Password;
@@ -182,9 +184,14 @@ class ClientsController extends BaseController
                 ->prepend('-- ' . trans('admin.select') . ' --', '')
                 ->all();
 
+        $regions = Region::orderBy('title')
+                ->pluck('title', 'id')
+                ->prepend('-- ' . trans('admin.select') . ' --', '')
+                ->all();
+
         return View::make('admin::' . ucfirst($this->section) . '.create')->with(compact(
             'managers', 'maps', 'plans', 'objects_limit', 'grouped_permissions', 'devices', 'fields',
-            'settings', 'numeric_sensors', 'permission_values', 'companies'
+            'settings', 'numeric_sensors', 'permission_values', 'companies', 'regions'
         ));
     }
 
@@ -196,6 +203,9 @@ class ClientsController extends BaseController
         unset($input['id']);
 
         $input = onlyEditables(new \Tobuli\Entities\User(), $this->user, $input);
+
+        $input['region_id'] = !empty($input['region_id']) ? $input['region_id'] : null;
+        $input['sub_region_id'] = !empty($input['sub_region_id']) ? $input['sub_region_id'] : null;
 
         if ($this->user->hasDeviceLimit()) {
             $input['enable_devices_limit'] = 1;
@@ -352,9 +362,23 @@ class ClientsController extends BaseController
             ->prepend('-- ' . trans('admin.select') . ' --', '')
             ->all();
 
+        $regions = Region::orderBy('title')
+            ->pluck('title', 'id')
+            ->prepend('-- ' . trans('admin.select') . ' --', '')
+            ->all();
+
+        $sub_regions = [];
+        if ($item->region_id) {
+            $sub_regions = SubRegion::where('region_id', $item->region_id)
+                ->orderBy('title')
+                ->pluck('title', 'id')
+                ->prepend('-- ' . trans('admin.select') . ' --', '')
+                ->all();
+        }
+
         return View::make('admin::' . ucfirst($this->section) . '.edit')->with(compact(
             'item', 'permission_values', 'managers', 'maps', 'plans', 'objects_limit', 'grouped_permissions',
-            'devices', 'fields', 'settings', 'numeric_sensors', 'companies'
+            'devices', 'fields', 'settings', 'numeric_sensors', 'companies', 'regions', 'sub_regions'
         ));
     }
 
@@ -371,6 +395,9 @@ class ClientsController extends BaseController
         }
 
         $input = onlyEditables($item, $this->user, $input);
+
+        $input['region_id'] = !empty($input['region_id']) ? $input['region_id'] : null;
+        $input['sub_region_id'] = !empty($input['sub_region_id']) ? $input['sub_region_id'] : null;
 
         if ($this->user->hasDeviceLimit()) {
             $input['enable_devices_limit'] = 1;
@@ -767,6 +794,18 @@ class ClientsController extends BaseController
             'plan'    => $is_plan_set,
             'grouped_permissions' => $this->permissionService->group($permissions),
         ]);
+    }
+
+    public function getSubRegions()
+    {
+        $regionId = request('region_id');
+        
+        $subRegions = \Tobuli\Entities\SubRegion::where('region_id', $regionId)
+            ->orderBy('title')
+            ->pluck('title', 'id')
+            ->all();
+        
+        return Response::json($subRegions);
     }
 
     private function notifyUser(array $data, string $templateName)

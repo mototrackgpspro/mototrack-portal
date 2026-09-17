@@ -32,7 +32,6 @@
 @stop
 
 @section('scripts')
-
 <script>
     function my_account_settings_edit_modal_callback(res) {
         if (res.status == 1)

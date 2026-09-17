@@ -137,6 +137,7 @@ $header-folded-height: 10px;
     @extend .navbar-fixed-top;
 
     position: absolute;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
   }
 
   .navbar-nav > li > a > .badge {

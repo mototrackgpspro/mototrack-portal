@@ -53,13 +53,13 @@ function getNavigation() {
         ];
     }
 
-    $items['content'] = [
+    $items[] = [
         'title' => '<i class="icon content"></i> ' . '<span class="text">' .  trans('admin.content') . '</span>',
         'route' => '',
     ];
 
     if (Auth::user()->canChangeAppearance()) {
-        $items['content']['childs'] = [
+        $items[3]['childs'] = [
             [
                 'title' => '<span class="text">' . trans('admin.email_templates') . '</span>',
                 'route' => 'admin.email_templates.index',
@@ -73,7 +73,7 @@ function getNavigation() {
         ];
 
         if (config('addon.notification_popops')) {
-            $items['content']['childs'][] = [
+            $items[3]['childs'][] = [
                 'title' =>  '<span class="text">' . trans('admin.popups') . '</span>',
                 'route' => 'admin.popups.index',
                 'childs' => ''
@@ -85,13 +85,28 @@ function getNavigation() {
             'route' => 'admin.main_server_settings.index',
             'childs' => []
         ];
-    }
 
-    $items['content']['childs'][] = [
-        'title' => '<span class="text">' . trans('admin.companies') . '</span>',
-        'route' => 'admin.companies.index',
-        'childs' => '',
-    ];
+        $items[3]['childs'][] = [
+            'title' => '<span class="text">' . trans('admin.regions') . '</span>',
+            'route' => 'admin.regions.index',
+            'childs' => '',
+        ];
+        $items[3]['childs'][] = [
+            'title' => '<span class="text">' . trans('admin.sub_regions') . '</span>',
+            'route' => 'admin.sub_regions.index',
+            'childs' => '',
+        ];
+        $items[3]['childs'][] = [
+            'title' => '<span class="text">' . trans('admin.sliders') . '</span>',
+            'route' => 'admin.sliders.index',
+            'childs' => '',
+        ];
+        $items[3]['childs'][] = [
+            'title' => '<span class="text">' . trans('admin.companies') . '</span>',
+            'route' => 'admin.companies.index',
+            'childs' => '',
+        ];
+    }
 
     if (Auth::user()->isAdmin()) {
         $items[] = [
@@ -100,7 +115,7 @@ function getNavigation() {
             'childs' => []
         ];
 
-        $items['content'] = [
+        $items[3] = [
             'title' => '<i class="icon content"></i> ' . '<span class="text">' .  trans('admin.content') . '</span>',
             'route' => '',
             'childs' => [
@@ -153,9 +168,23 @@ function getNavigation() {
                     'title' => '<span class="text">' . trans('admin.diem_rates') . '</span>',
                     'route' => 'admin.diem_rates.index',
                     'childs' => '',
+                ],                [
+                    'title' =>  '<span class="text">' . trans('admin.regions') . '</span>',
+                    'route' => 'admin.regions.index',
+                    'childs' => '',
                 ],
                 [
-                    'title' => '<span class="text">' . trans('admin.companies') . '</span>',
+                    'title' =>  '<span class="text">' . trans('admin.sub_regions') . '</span>',
+                    'route' => 'admin.sub_regions.index',
+                    'childs' => '',
+                ],
+                [
+                    'title' =>  '<span class="text">' . trans('admin.sliders') . '</span>',
+                    'route' => 'admin.sliders.index',
+                    'childs' => '',
+                ],
+                [
+                    'title' =>  '<span class="text">' . trans('admin.companies') . '</span>',
                     'route' => 'admin.companies.index',
                     'childs' => '',
                 ],
@@ -168,7 +197,7 @@ function getNavigation() {
         ];
 
         if (Auth::user()->perm('checklist_template', 'view')) {
-            $items['content']['childs'][] = [
+            $items[3]['childs'][] = [
                 'title' =>  '<span class="text">' . trans('admin.checklist_templates') . '</span>',
                 'route' => 'admin.checklist_template.index',
                 'childs' => ''
@@ -176,12 +205,12 @@ function getNavigation() {
         }
 
         if (config('addon.custom_fields')) {
-            $items['content']['childs'][] = [
+            $items[3]['childs'][] = [
                 'title' => '<span class="text">' . trans('admin.device_custom_fields') . '</span>',
                 'route' => 'admin.custom_fields.device.index',
                 'childs' => '',
             ];
-            $items['content']['childs'][] = [
+            $items[3]['childs'][] = [
                 'title' => '<span class="text">' . trans('admin.user_custom_fields') . '</span>',
                 'route' => 'admin.custom_fields.user.index',
                 'childs' => '',
@@ -189,7 +218,7 @@ function getNavigation() {
         }
 
         if (config('addon.custom_fields_task')) {
-            $items['content']['childs'][] = [
+            $items[3]['childs'][] = [
                 'title' => '<span class="text">' . trans('admin.task_custom_fields') . '</span>',
                 'route' => 'admin.custom_fields.task.index',
                 'childs' => '',
@@ -197,7 +226,7 @@ function getNavigation() {
         }
 
         if (config('addon.forwards')) {
-            $items['content']['childs'][] = [
+            $items[3]['childs'][] = [
                 'title' => '<span class="text">' . trans('admin.forwards') . '</span>',
                 'route' => 'admin.forwards.index',
                 'childs' => '',
@@ -205,7 +234,7 @@ function getNavigation() {
         }
 
         if (config('addon.notification_popops')) {
-            $items['content']['childs'][] = [
+            $items[3]['childs'][] = [
                 'title' =>  '<span class="text">' . trans('admin.popups') . '</span>',
                 'route' => 'admin.popups.index',
                 'childs' => ''
@@ -213,7 +242,7 @@ function getNavigation() {
         }
 
         if (config('auth.secondary_credentials') && Auth::user()->isMainLogin()) {
-            $items['content']['childs'][] = [
+            $items[3]['childs'][] = [
                 'title' =>  '<span class="text">' . trans('front.secondary_credentials') . '</span>',
                 'route' => 'admin.secondary_credentials.index',
                 'childs' => ''
@@ -221,7 +250,7 @@ function getNavigation() {
         }
 
         if (config('addon.device_models')) {
-            $items['content']['childs'][] = [
+            $items[3]['childs'][] = [
                 'title' =>  '<span class="text">' . trans('front.device_models') . '</span>',
                 'route' => 'admin.device_models.index',
                 'childs' => ''
