@@ -40,15 +40,16 @@ class ApiController extends Controller
     public function login()
     {
         $validator = Validator::make(request()->all(), [
-            'email' => 'required',
-            'password' => 'required',
+            'email'        => 'required_without:phone_number',
+            'phone_number' => 'required_without:email',
+            'password'     => 'required',
         ]);
 
         if ($validator->fails())
             return response()->json(['status' => 0, 'errors' => $validator->errors()], 422);
 
         if (isPublic()) {
-            if ($user = \CustomFacades\RemoteUser::getByCredencials($this->data['email'], $this->data['password'])) {
+            if ($user = \CustomFacades\RemoteUser::getByCredencials($this->data['email'] ?? null, $this->data['password'])) {
                 return [
                     'status' => 1,
                     'user_api_hash' => $user->api_hash,
@@ -56,7 +57,7 @@ class ApiController extends Controller
                 ];
             }
         } else {
-            if (Auth::attempt(['email' => $this->data['email'], 'password' => $this->data['password']])) {
+            if ($this->attemptLogin()) {
 
                 if ( ! Auth::User()->active)
                 {
@@ -85,6 +86,33 @@ class ApiController extends Controller
         }
 
         return response()->json(['status' => 0, 'message' => trans('front.login_failed')], 401);
+    }
+
+    /**
+     * Attempts authentication with email first, then falls back to phone number.
+     *
+     * @return bool
+     */
+    private function attemptLogin()
+    {
+        $email       = $this->data['email'] ?? null;
+        $phoneNumber = $this->data['phone_number'] ?? null;
+        $password    = $this->data['password'];
+
+        if (!empty($email) && Auth::attempt(['email' => $email, 'password' => $password]))
+            return true;
+
+        if (!empty($phoneNumber) && Auth::attempt(['phone_number' => $phoneNumber, 'password' => $password]))
+            return true;
+
+        // Clients may send the phone number in the `email` field
+        if (!empty($email) && !filter_var($email, FILTER_VALIDATE_EMAIL)
+            && Auth::attempt(['phone_number' => $email, 'password' => $password])
+        ) {
+            return true;
+        }
+
+        return false;
     }
 
     public function getSmsEvents()

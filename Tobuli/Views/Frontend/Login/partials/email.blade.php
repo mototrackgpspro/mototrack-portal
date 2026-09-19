@@ -1,7 +1,7 @@
 {!! Form::open(array('route' => 'authentication.store', 'class' => 'form')) !!}
 
 <div class="form-group">
-    {!! Form::email('email', null, ['class' => 'form-control', 'placeholder' => trans('validation.attributes.email'), 'id' => 'sign-in-form-email']) !!}
+    {!! Form::text('email', null, ['class' => 'form-control', 'placeholder' => trans('validation.attributes.email'), 'id' => 'sign-in-form-email']) !!}
 </div>
 
 <div class="form-group">

@@ -198,6 +198,10 @@
 @yield('scripts')
 @include('Frontend.Layouts.partials.app')
 
+@if(config('fcm.web.enabled'))
+<script src="{{ asset_resource('assets/js/web-push.js') }}" type="text/javascript"></script>
+@endif
+
 @if(!empty($selected_user_id))
 <script type="text/javascript">
     @if($selected_user_id === 'all')

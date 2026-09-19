@@ -72,7 +72,7 @@ class LoginController extends Controller
 
         $remember_me = config('session.remember_me') && Request::input('remember_me') == 1;
 
-        if (Auth::attempt(Request::only(['email','password']), $remember_me)) {
+        if ($this->attemptLogin($remember_me)) {
             if ( ! Auth::User()->active)
             {
                 Auth::logout();
@@ -101,6 +101,34 @@ class LoginController extends Controller
         else {
             return Redirect::route('login')->withInput()->with('message', trans('front.login_failed'));
         }
+    }
+
+    /**
+     * Attempts authentication with email first, then falls back to phone number.
+     *
+     * @param bool $remember_me
+     * @return bool
+     */
+    private function attemptLogin($remember_me = false)
+    {
+        $email       = Request::input('email');
+        $phoneNumber = Request::input('phone_number');
+        $password    = Request::input('password');
+
+        if (!empty($email) && Auth::attempt(['email' => $email, 'password' => $password], $remember_me))
+            return true;
+
+        if (!empty($phoneNumber) && Auth::attempt(['phone_number' => $phoneNumber, 'password' => $password], $remember_me))
+            return true;
+
+        // Clients may send the phone number in the `email` field
+        if (!empty($email) && !filter_var($email, FILTER_VALIDATE_EMAIL)
+            && Auth::attempt(['phone_number' => $email, 'password' => $password], $remember_me)
+        ) {
+            return true;
+        }
+
+        return false;
     }
 
     /**

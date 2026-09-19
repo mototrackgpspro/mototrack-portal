@@ -2,14 +2,35 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Exceptions\DemoAccountException;
 use App\Http\Controllers\Controller;
+use CustomFacades\Validators\UserAccountFormValidator;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Validator;
+use Tobuli\Entities\User;
+use Tobuli\Entities\UserSecondaryCredentials;
 use Tobuli\Exceptions\ValidationException;
-use Tobuli\Services\UserClientService;
 
 class ProfileController extends Controller
 {
+    public function show()
+    {
+        $client = $this->user->client;
+
+        return response()->json([
+            'status' => 1,
+            'item'   => [
+                'first_name'    => $client->first_name ?? null,
+                'last_name'     => $client->last_name ?? null,
+                'date_of_birth' => $client->birth_date ?? null,
+                'address'       => $client->address ?? null,
+                'phone_number'  => $this->user->phone_number,
+                'photo_url'     => $this->getPhotoUrl(),
+            ],
+        ], 200);
+    }
+
     public function update()
     {
         $data = request()->all();
@@ -30,43 +51,120 @@ class ProfileController extends Controller
             }
         }
 
+        // Only password and profile photo can be updated
         $data = Arr::only($data, [
-            'first_name',
-            'last_name',
-            'date_of_birth',
-            'address',
-            'phone_number',
+            'password',
+            'password_confirmation',
+            'photo',
         ]);
 
-        $validator = Validator::make($data, [
-            'first_name'    => 'nullable|string|max:50',
-            'last_name'     => 'nullable|string|max:50',
-            'date_of_birth' => 'nullable|date',
-            'address'       => 'nullable|string|max:255',
-            'phone_number'  => 'nullable|string|max:50',
-        ]);
+        $passwordChanged = false;
+        $photoChanged    = false;
 
-        if ($validator->fails()) {
-            throw new ValidationException($validator->errors());
+        //
+        // Password
+        //
+        if (!empty($data['password'])) {
+            if (isDemoUser()) {
+                throw new DemoAccountException();
+            }
+
+            UserAccountFormValidator::validate('password', $data);
+
+            // Same flow as MyAccountSettingsModalHelper::changePassword()
+            $item = $this->user->isMainLogin()
+                ? User::find($this->user->id)
+                : UserSecondaryCredentials::find($this->user->getLoginSecondaryCredentials()->id);
+
+            $item->update(Arr::only($data, ['password']));
+
+            $passwordChanged = true;
         }
 
-        if (array_key_exists('phone_number', $data)) {
-            $this->user->update([
-                'phone_number' => $data['phone_number'],
+        //
+        // Profile photo
+        //
+        $photo = request()->file('photo');
+
+        // Base64 encoded image (data URI or raw base64)
+        if (!$photo && !empty($data['photo']) && is_string($data['photo'])) {
+            $photo = base64ToImage($data['photo']);
+        }
+
+        if ($photo) {
+            $validator = Validator::make(['photo' => $photo], [
+                'photo' => 'image|max:5120',
+            ]);
+
+            if ($validator->fails()) {
+                throw new ValidationException($validator->errors());
+            }
+
+            $filename = $this->savePhoto($photo);
+
+            $this->deletePhotoFile();
+
+            $this->user->photo = $filename;
+            $this->user->save();
+
+            $photoChanged = true;
+        }
+
+        if (!$passwordChanged && !$photoChanged) {
+            throw new ValidationException([
+                'password' => 'Either password or photo is required.',
             ]);
         }
 
-        $clientData = Arr::only($data, ['first_name', 'last_name', 'address']);
+        return response()->json([
+            'status'     => 1,
+            'photo_url'  => $this->getPhotoUrl(),
+        ], 200);
+    }
 
-        if (array_key_exists('date_of_birth', $data)) {
-            $clientData['birth_date'] = $data['date_of_birth'];
+    /**
+     * @param \Symfony\Component\HttpFoundation\File\UploadedFile $photo
+     * @return string
+     * @throws ValidationException
+     */
+    private function savePhoto($photo)
+    {
+        $directory = public_path('images/users');
+
+        if (!File::isDirectory($directory)) {
+            File::makeDirectory($directory, 0755, true);
         }
 
-        if (!empty($clientData)) {
-            (new UserClientService($this->user))->update($clientData);
+        $extension = strtolower($photo->getClientOriginalExtension() ?: 'jpg');
+        $filename  = uniqid('user_') . '.' . $extension;
+
+        if (!$photo->move($directory, $filename)) {
+            throw new ValidationException(['photo' => trans('global.failed_file_save')]);
         }
 
-        return response()->json(['status' => 1], 200);
+        return $filename;
+    }
+
+    private function deletePhotoFile()
+    {
+        if (empty($this->user->photo)) {
+            return;
+        }
+
+        $path = public_path('images/users/' . $this->user->photo);
+
+        if (File::exists($path)) {
+            File::delete($path);
+        }
+    }
+
+    private function getPhotoUrl()
+    {
+        if (empty($this->user->photo)) {
+            return null;
+        }
+
+        return asset('images/users/' . $this->user->photo);
     }
 
     private function parseMultipartBody(string $content, string $contentType): array

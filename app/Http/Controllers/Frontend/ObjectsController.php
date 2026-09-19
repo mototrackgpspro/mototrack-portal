@@ -96,6 +96,13 @@ class ObjectsController extends Controller {
                     $query->where('devices.id', '>', 0);
                 })
                 ->cursorPaginate(500);
+
+            $pagination->getCollection()->each(function ($device) {
+                $device->setRelation('pivot', $device->users()->newExistingPivot([
+                    'group_id' => 0,
+                    'active' => true,
+                ]));
+            });
         } else {
             $pagination = $user
                 ->devices()

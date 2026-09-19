@@ -196,104 +196,6 @@
         margin:4px 0;
       }
 
-      /* ============ RESPONSIVE ============ */
-      @media (max-width: 1199px){
-        .brand-block{ width:200px; }
-        .main-nav > li{ width:96px; }
-      }
-      @media (max-width: 991px){
-        .brand-block{ width:170px; padding:0 14px; }
-        .brand-block img.logo-mark{ max-width:130px; }
-        .main-nav > li{ width:86px; }
-        .main-nav > li:last-child{ min-width:120px; padding:0 10px; }
-      }
-      @media (max-width: 767px){
-        .nav-toggle{ display:block; }
-        .top-nav{
-          flex-wrap:wrap;
-          height:auto;
-          min-height:56px;
-        }
-        .brand-block{
-          width:auto;
-          flex:1;
-        }
-        .main-nav{
-          display:none;
-          width:100%;
-          flex-direction:column;
-          align-items:stretch;
-          background:var(--navy-dark);
-          border-top:1px solid rgba(255,255,255,.08);
-          max-height:calc(100vh - 56px);
-          overflow-y:auto;
-        }
-        .top-nav.open .main-nav{ display:flex; }
-        .main-nav > li{
-          width:100%;
-          border-right:none;
-          border-bottom:1px solid rgba(255,255,255,.06);
-        }
-        .main-nav > li > a{
-          flex-direction:row;
-          justify-content:flex-start;
-          padding:13px 16px;
-          gap:10px;
-        }
-        .main-nav li .icon{ font-size:15px; }
-        .main-nav > li:last-child{
-          margin-left:0;
-          width:100%;
-          min-width:0;
-          padding:0;
-          border-left:none;
-        }
-        .main-nav > li:last-child > a{ flex-direction:row; justify-content:flex-start; }
-        .main-nav > li > ul.dropdown-menu,
-        .main-nav > li > ul.dropdown-menu > li > ul.dropdown-menu{
-          position:static;
-          float:none;
-          box-shadow:none;
-          border:none;
-          border-radius:0;
-          background:rgba(255,255,255,.06);
-          min-width:0;
-        }
-        .main-nav > li > ul.dropdown-menu > li > a,
-        .main-nav > li > ul.dropdown-menu > li > ul.dropdown-menu > li > a{
-          color:#e4ecf8;
-          padding-left:28px;
-        }
-        .main-nav > li > ul.dropdown-menu > li > a:hover,
-        .main-nav > li > ul.dropdown-menu > li > ul.dropdown-menu > li > a:hover{ background:rgba(255,255,255,.12); color:#fff; }
-        .app-body{ flex-direction:column; min-height:calc(100vh - 56px - 34px); }
-        .icon-rail{
-          width:100%;
-          flex-direction:row;
-          justify-content:flex-start;
-          padding:8px 10px;
-          border-right:none;
-          border-bottom:1px solid var(--border-grey);
-          overflow-x:auto;
-        }
-        .icon-rail .rail-item{
-          width:auto;
-          display:flex;
-          align-items:center;
-          gap:6px;
-          padding:8px 14px;
-          margin-bottom:0;
-          margin-right:8px;
-          white-space:nowrap;
-          flex-shrink:0;
-        }
-        .icon-rail .rail-item i{ font-size:15px; margin-bottom:0; }
-        .content{ padding:12px 10px; }
-        .content .panel-form{ float:none; flex-direction:column; }
-        .content .panel-form .form-group.search{ width:100%; }
-        .nav-pagination{ overflow-x:auto; }
-      }
-
       /* ============ APP BODY LAYOUT ============ */
       .app-body{
         display:flex;
@@ -320,10 +222,80 @@
         font-weight:600;
         border-radius:8px;
         margin-bottom:8px;
+        display:block;
+        text-decoration:none;
+        box-sizing:border-box;
       }
       .icon-rail .rail-item i{ display:block; font-size:20px; margin-bottom:6px; }
       .icon-rail .rail-item.active{ background:var(--blue-accent); color:#fff; box-shadow:0 4px 10px rgba(47,123,209,.35); }
       .icon-rail .rail-item:hover:not(.active){ background:#f5f8fc; color:var(--navy); text-decoration:none; }
+
+      /* dropdown toggle box — same size/box as a plain rail-item, no caret icon at all */
+      .rail-dropdown{
+        position:relative;
+        width:80px;
+        margin-bottom:8px;
+      }
+      .rail-dropdown .rail-item{
+        width:100%;
+        margin-bottom:0;
+      }
+      .rail-dropdown .rail-item:hover:not(.active){
+        background:#f5f8fc;
+        color:var(--navy);
+      }
+
+      /* submenu — plain flat list, intentionally NOT styled like the parent rail-item boxes */
+      .rail-dropdown .dropdown-menu{
+        left:88px;
+        top:0;
+        width:180px;
+        border:1px solid var(--border-grey);
+        border-radius:6px;
+        box-shadow:0 6px 16px rgba(0,0,0,.14);
+        padding:4px 0;
+        background:#fff;
+      }
+      .rail-dropdown .dropdown-menu > li{
+        display:block;
+        margin:0;
+      }
+      .rail-dropdown .dropdown-menu > li > a{
+        display:flex;
+        align-items:center;
+        gap:10px;
+        text-align:left;
+        padding:9px 14px;
+        color:var(--text-dark);
+        font-size:12.5px;
+        font-weight:500;
+        border-left:2px solid transparent;
+        text-decoration:none;
+        border-radius:0;
+      }
+      .rail-dropdown .dropdown-menu > li > a > i{
+        font-size:13px;
+        width:14px;
+        text-align:center;
+        color:var(--text-mute);
+        margin:0;
+        display:inline-block;
+      }
+      .rail-dropdown .dropdown-menu > li > a:hover,
+      .rail-dropdown .dropdown-menu > li > a:focus{
+        background:var(--blue-soft);
+        color:var(--navy);
+        text-decoration:none;
+      }
+      .rail-dropdown .dropdown-menu > li > a:hover > i{ color:var(--blue-accent); }
+      .rail-dropdown .dropdown-menu > li.active > a{
+        background:var(--blue-soft);
+        color:var(--blue-accent);
+        border-left-color:var(--blue-accent);
+        font-weight:600;
+        box-shadow:none;
+      }
+      .rail-dropdown .dropdown-menu > li.active > a > i{ color:var(--blue-accent); }
 
       /* ============ CONTENT ============ */
       .content{
@@ -430,6 +402,107 @@
       /* scrollbars */
       ::-webkit-scrollbar{ width:6px; height:6px; }
       ::-webkit-scrollbar-thumb{ background:#d3dae5; border-radius:3px; }
+
+      /* ============ RESPONSIVE ============ */
+      /* placed LAST so these overrides actually win on small screens */
+      @media (max-width: 1199px){
+        .brand-block{ width:200px; }
+        .main-nav > li{ width:96px; }
+      }
+      @media (max-width: 991px){
+        .brand-block{ width:170px; padding:0 14px; }
+        .brand-block img.logo-mark{ max-width:130px; }
+        .main-nav > li{ width:86px; }
+        .main-nav > li:last-child{ min-width:120px; padding:0 10px; }
+      }
+      @media (max-width: 767px){
+        .nav-toggle{ display:block; }
+        .top-nav{
+          flex-wrap:wrap;
+          height:auto;
+          min-height:56px;
+        }
+        .brand-block{
+          width:auto;
+          flex:1;
+        }
+        .main-nav{
+          display:none;
+          width:100%;
+          flex-direction:column;
+          align-items:stretch;
+          background:var(--navy-dark);
+          border-top:1px solid rgba(255,255,255,.08);
+          max-height:calc(100vh - 56px);
+          overflow-y:auto;
+        }
+        .top-nav.open .main-nav{ display:flex; }
+        .main-nav > li{
+          width:100%;
+          border-right:none;
+          border-bottom:1px solid rgba(255,255,255,.06);
+        }
+        .main-nav > li > a{
+          flex-direction:row;
+          justify-content:flex-start;
+          padding:13px 16px;
+          gap:10px;
+        }
+        .main-nav li .icon{ font-size:15px; }
+        .main-nav > li:last-child{
+          margin-left:0;
+          width:100%;
+          min-width:0;
+          padding:0;
+          border-left:none;
+        }
+        .main-nav > li:last-child > a{ flex-direction:row; justify-content:flex-start; }
+        .main-nav > li > ul.dropdown-menu,
+        .main-nav > li > ul.dropdown-menu > li > ul.dropdown-menu{
+          position:static;
+          float:none;
+          box-shadow:none;
+          border:none;
+          border-radius:0;
+          background:rgba(255,255,255,.06);
+          min-width:0;
+        }
+        .main-nav > li > ul.dropdown-menu > li > a,
+        .main-nav > li > ul.dropdown-menu > li > ul.dropdown-menu > li > a{
+          color:#e4ecf8;
+          padding-left:28px;
+        }
+        .main-nav > li > ul.dropdown-menu > li > a:hover,
+        .main-nav > li > ul.dropdown-menu > li > ul.dropdown-menu > li > a:hover{ background:rgba(255,255,255,.12); color:#fff; }
+        .app-body{ flex-direction:column; min-height:calc(100vh - 56px - 34px); }
+        .icon-rail{
+          width:100%;
+          flex-direction:row;
+          justify-content:flex-start;
+          padding:8px 10px;
+          border-right:none;
+          border-bottom:1px solid var(--border-grey);
+          overflow-x:auto;
+        }
+        .icon-rail .rail-item{
+          width:auto;
+          display:flex;
+          align-items:center;
+          gap:6px;
+          padding:8px 14px;
+          margin-bottom:0;
+          margin-right:8px;
+          white-space:nowrap;
+          flex-shrink:0;
+        }
+        .icon-rail .rail-item i{ font-size:15px; margin-bottom:0; }
+        .rail-dropdown{ width:auto; margin-bottom:0; }
+        .rail-dropdown .dropdown-menu{ left:0; top:100%; width:auto; min-width:200px; }
+        .content{ padding:12px 10px; }
+        .content .panel-form{ float:none; flex-direction:column; }
+        .content .panel-form .form-group.search{ width:100%; }
+        .nav-pagination{ overflow-x:auto; }
+      }
     </style>
 
     @yield('styles')
@@ -462,7 +535,32 @@
     <!-- left icon rail -->
     <div class="icon-rail">
         <a class="rail-item active" href="{{ route('objects.index') }}"><i class="fa fa-th-large"></i>Overview</a>
-        <a class="rail-item" href="{{ route('reports.index') }}"><i class="fa fa-bar-chart"></i>My report</a>
+
+        <div class="dropdown rail-dropdown" id="railReportDropdown">
+            <a class="rail-item {{ in_array(Route::currentRouteName(), ['reports.index', 'reports.distance_report_monthly', 'reports.distance_report_hourly']) ? 'active' : '' }}"
+               href="javascript:;">
+                <i class="fa fa-bar-chart"></i>My report
+            </a>
+            <ul class="dropdown-menu" role="menu">
+                <li class="{{ Route::currentRouteName() == 'reports.distance_report_daily' ? 'active' : '' }}">
+                    <a href="{{ route('reports.distance_report_daily') }}"><i class="fa fa-calendar"></i>Daily Report</a>
+                </li>
+                <li class="{{ Route::currentRouteName() == 'reports.distance_report_monthly' ? 'active' : '' }}">
+                    <a href="{{ route('reports.distance_report_monthly') }}"><i class="fa fa-calendar"></i>Monthly Report</a>
+                </li>
+                <li class="{{ Route::currentRouteName() == 'reports.distance_report_hourly' ? 'active' : '' }}">
+                    <a href="{{ route('reports.distance_report_hourly') }}"><i class="fa fa-clock-o"></i>Hourly Report</a>
+                </li>
+                <li class="{{ Route::currentRouteName() == 'reports.distance_report_location' ? 'active' : '' }}">
+                    <a href="{{ route('reports.distance_report_location') }}"><i class="fa fa-map-marker"></i>Location Report</a>
+                </li>
+                <li class="{{ Route::currentRouteName() == 'reports.distance_report_objects' ? 'active' : '' }}">
+                    <a href="{{ route('reports.distance_report_objects') }}"><i class="fa fa-list-alt"></i>Engine Report</a>
+                </li>
+                
+            </ul>
+        </div>
+
         <a class="rail-item" href="#"><i class="fa fa-file-text-o"></i>Auto report</a>
         <a class="rail-item" href="{{ route('tasks.index') }}"><i class="fa fa-list-alt"></i>Task center</a>
     </div>
@@ -537,6 +635,31 @@
     $('#navToggle').on('click', function() {
         $('.top-nav').toggleClass('open');
     });
+
+    // Rail "My report" dropdown — plain click toggle, independent of Bootstrap's dropdown JS
+    (function () {
+        var $rail = $('#railReportDropdown');
+
+        $rail.on('click', '> .rail-item', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            var isOpen = $rail.hasClass('open');
+            $('.rail-dropdown.open').not($rail).removeClass('open');
+            $rail.toggleClass('open', !isOpen);
+        });
+
+        // clicking an actual menu link closes the dropdown and lets navigation happen
+        $rail.on('click', '.dropdown-menu a', function () {
+            $rail.removeClass('open');
+        });
+
+        // click anywhere else closes it
+        $(document).on('click', function (e) {
+            if (!$(e.target).closest('#railReportDropdown').length) {
+                $rail.removeClass('open');
+            }
+        });
+    })();
 </script>
 
 <div class="modal" id="modalDeleteConfirm">

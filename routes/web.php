@@ -12,6 +12,8 @@ Route::group([], function () {
         }
     ]);
 
+    Route::get('firebase-messaging-sw.js', ['as' => 'web_push.service_worker', 'uses' => 'Frontend\WebPushController@firebaseMessagingSw']);
+
     if (isPublic()) {
         Route::get('login/{hash}', ['as' => 'login', 'uses' => 'Frontend\LoginController@store']);
     } else {
@@ -67,6 +69,9 @@ Route::group([], function () {
 // Authenticated Frontend |active_subscription
 Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'Frontend'], function () {
     Route::delete('objects/destroy/{objects?}', ['as' => 'objects.destroy', 'uses' => 'DevicesController@destroy']);
+
+    Route::get('web_push/config', ['as' => 'web_push.config', 'uses' => 'WebPushController@config']);
+    Route::post('web_push/token', ['as' => 'web_push.token', 'uses' => 'WebPushController@token']);
 
     Route::get('objects/sidebar/groups', ['as' => 'objects.sidebar.groups', 'uses' => 'DevicesSidebarController@groups']);
     Route::get('objects/sidebar/items', ['as' => 'objects.sidebar.items', 'uses' => 'DevicesSidebarController@items']);
@@ -263,6 +268,13 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::get('reports/do_destroy/{id}', ['as' => 'reports.do_destroy', 'uses' => 'ReportsController@doDestroy']);
     Route::delete('reports/destroy', ['as' => 'reports.destroy', 'uses' => 'ReportsController@destroy']);
     Route::get('reports/devices/{id?}', ['as' => 'reports.devices', 'uses' => 'ReportsController@devices']);
+    
+    Route::get('reports/distance-report/monthly', ['as' => 'reports.distance_report_monthly', 'uses' => 'DistanceReportController@monthly']);
+    Route::get('reports/distance-report/hourly', ['as' => 'reports.distance_report_hourly', 'uses' => 'DistanceReportController@hourly']);
+    Route::get('reports/distance-report/location', ['as' => 'reports.distance_report_location', 'uses' => 'DistanceReportController@location']);
+    Route::get('reports/distance-report/objects', ['as' => 'reports.distance_report_objects', 'uses' => 'DistanceReportController@objects']);
+    Route::get('reports/distance-report/daily', ['as' => 'reports.distance_report_daily', 'uses' => 'DistanceReportController@daily']);
+    
     Route::resource('reports', 'ReportsController', ['except' => ['edit', 'update', 'destroy']]);
 
     # My account

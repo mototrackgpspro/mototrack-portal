@@ -2,11 +2,12 @@
 $widgets = getActingUser()->getSettings('widgets');
 
 if (empty($widgets)) {
-    $widgets = settings('widgets');
+    // $widgets = settings('widgets');
+    $widgets =['status' => null, 'list' => null];
 }
 ?>
 
-@if( ! empty($widgets['status']) && ! empty($widgets['list']) )
+<!-- @if( ! empty($widgets['status']) && ! empty($widgets['list']) )
     <div id="widgets" style="display: none;">
         <a class="btn-collapse" onclick="app.changeSetting('toggleWidgets');"><i></i></a>
 
@@ -20,4 +21,4 @@ if (empty($widgets)) {
             @endforeach
         </div>
     </div>
-@endif
+@endif -->

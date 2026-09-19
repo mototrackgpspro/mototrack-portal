@@ -40,7 +40,7 @@ class AuthFailedEventHandler
             return;
         }
 
-        $email = $event->credentials['email'];
+        $email = $event->credentials['email'] ?? $event->credentials['phone_number'] ?? 'unknown';
         $cacheKey = "login_failed_$email";
 
         $attempt = Cache::get($cacheKey, 0) + 1;

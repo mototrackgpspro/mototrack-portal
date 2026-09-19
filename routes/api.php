@@ -210,11 +210,15 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
 
         Route::get('app/status', ['as' => 'api.app.status', 'uses' => 'DeviceStatusController@appStatus']);
         Route::get('vehicles', ['as' => 'api.customer.vehicles', 'uses' => 'V1\VehiclesController@index']);
-
+        Route::get('vehicle-details', ['as' => 'api.customer.vehicle_details', 'uses' => 'V1\VehicleDetailsController@index']);
+        Route::get('reports/distance-report/monthly', ['as' => 'api.reports.distance_report_monthly', 'uses' => 'V1\DistanceReportController@monthly']);
+        Route::get('reports/distance-report/hourly', ['as' => 'api.reports.distance_report_hourly', 'uses' => 'V1\DistanceReportController@hourly']);
+        Route::get('reports/distance-report/location', ['as' => 'api.reports.distance_report_location', 'uses' => 'V1\DistanceReportController@location']);
+        Route::get('reports/distance-report/daily', ['as' => 'api.reports.distance_report_daily', 'uses' => 'V1\DistanceReportController@daily']);
+        Route::get('profile', ['as' => 'api.profile.show', 'uses' => 'V1\ProfileController@show']);
         Route::put('profile', ['as' => 'api.profile.update', 'uses' => 'V1\ProfileController@update']);
 
         Route::any('change_password', ['as' => 'api.change_password', 'uses' => 'ApiController@MyAccountSettingsController#ChangePassword']);
-
         Route::any('get_sms_events', ['as' => 'api.get_sms_events', 'uses' => 'ApiController@getSmsEvents']);
 
         Route::any('fcm_token', ['as' => 'api.fcm_token', 'uses' => 'ApiController@setFcmToken']);
