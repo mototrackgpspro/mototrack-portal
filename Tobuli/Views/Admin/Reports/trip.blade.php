@@ -23,6 +23,8 @@
             float:none;
             margin-left:auto;
         }
+
+        #trip_report_table_data.table-list td.word-break{ word-break:break-word; white-space:normal; }
     </style>
 @stop
 
@@ -92,8 +94,8 @@
                             <td>{{ $row['duration'] }}</td>
                             <td>{{ $row['distance'] }} Km</td>
                             <td>{{ $row['speed'] }} Km/H</td>
-                            <td>{{ $row['from'] }}</td>
-                            <td>{{ $row['to'] }}</td>
+                            <td class="word-break">{{ $row['from'] }}</td>
+                            <td class="word-break">{{ $row['to'] }}</td>
                         </tr>
                     @empty
                         <tr>

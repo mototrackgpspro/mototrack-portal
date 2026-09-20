@@ -136,6 +136,22 @@
     };
 
     (function() {
+        var activeNode = document.querySelector('#usersPanel .user-node.active');
+        if (activeNode) {
+            var parent = activeNode.parentElement;
+            while (parent) {
+                if (parent.classList && parent.classList.contains('user-children')) {
+                    parent.classList.add('open');
+                    var parentNode = parent.parentElement;
+                    if (parentNode && parentNode.classList.contains('user-node')) {
+                        var caret = parentNode.querySelector(':scope > .user-item');
+                        if (caret) caret.classList.add('open');
+                    }
+                }
+                parent = parent.parentElement;
+            }
+        }
+
         var input = document.getElementById('userPanelSearch');
         if (!input) return;
 

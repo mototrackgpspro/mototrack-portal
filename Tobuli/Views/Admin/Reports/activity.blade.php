@@ -40,6 +40,7 @@
             font-size:12px;
             white-space:nowrap;
         }
+        #activity_report_table_data.table-list td.word-break{ word-break:break-word; white-space:normal; }
         #activity_report_table .table-list th.first-col,
         #activity_report_table .table-list td.first-col{
             text-align:left;
@@ -125,8 +126,8 @@
                             <td>{{ $row['overspeed'] }}</td>
                             <td>{{ $row['trips'] }}</td>
                             <td>{{ $row['trip_duration'] }}</td>
-                            <td>{{ $row['earliest_landmark'] }}</td>
-                            <td>{{ $row['latest_landmark'] }}</td>
+                            <td class="word-break">{{ $row['earliest_landmark'] }}</td>
+                            <td class="word-break">{{ $row['latest_landmark'] }}</td>
                             <td>{{ $row['last_seen'] }}</td>
                         </tr>
                     @empty

@@ -38,6 +38,7 @@
         .status-ack{ background:#f39c12; }
         .status-engine{ background:#3498db; }
         .status-blocked{ background:#e74c3c; }
+        #lastlocation_report_table_data.table-list td.word-break{ word-break:break-word; white-space:normal; }
     </style>
 @stop
 
@@ -102,7 +103,7 @@
                             <td>{{ $row['installation_date'] }}</td>
                             <td><span class="status-badge {{ $statusClass }}">{{ $statusCode }}</span></td>
                             <td>{{ $row['last_loc_time'] }}</td>
-                            <td>{{ $row['nearby'] }}</td>
+                            <td class="word-break">{{ $row['nearby'] }}</td>
                         </tr>
                     @empty
                         <tr>

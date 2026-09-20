@@ -19,6 +19,7 @@
         #location_report_table .table-list td.first-col{
             text-align:left;
         }
+        #location_report_table_data.table-list td.word-break{ word-break:break-word; white-space:normal; }
         #location_report_table .panel-form{
             width:100%;
         }
@@ -127,7 +128,7 @@
                             <td>{{ \Carbon\Carbon::parse($item->device_time ?: $item->time)->format('H:i:s') }}</td>
                             <td>{{ number_format((float) $item->latitude, 6) }}</td>
                             <td>{{ number_format((float) $item->longitude, 6) }}</td>
-                            <td>{{ $nearBy }}</td>
+                            <td class="word-break">{{ $nearBy }}</td>
                             <td>{{ number_format((float) $item->speed, 2) }} Km/h</td>
                             <td>
                                 <a href="https://maps.google.com/?q={{ $item->latitude }},{{ $item->longitude }}" target="_blank">

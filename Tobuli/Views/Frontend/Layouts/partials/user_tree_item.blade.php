@@ -5,7 +5,7 @@
             <i class="user-caret">&#9654;</i>
             {{ $user['name'] ?? $user['email'] }}<span class="user-count">({{ $user['active'] }}/{{ $user['total'] }})</span>
         </a>
-        <div class="user-children">
+        <div class="user-children {{ (!empty($selected_user_id) && $selected_user_id == $user['id']) ? 'open' : '' }}">
             @foreach($user['children'] as $child)
                 @include('Frontend.Layouts.partials.user_tree_item', ['user' => $child, 'selected_user_id' => $selected_user_id ?? null])
             @endforeach
