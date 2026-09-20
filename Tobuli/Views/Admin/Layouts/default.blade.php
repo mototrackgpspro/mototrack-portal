@@ -557,6 +557,18 @@
                 <li class="{{ Route::currentRouteName() == 'reports.distance_report_objects' ? 'active' : '' }}">
                     <a href="{{ route('reports.distance_report_objects') }}"><i class="fa fa-list-alt"></i>Engine Report</a>
                 </li>
+                <li class="{{ Route::currentRouteName() == 'reports.distance_report_speed' ? 'active' : '' }}">
+                    <a href="{{ route('reports.distance_report_speed') }}"><i class="fa fa-tachometer"></i>Speed Report</a>
+                </li>
+                <li class="{{ Route::currentRouteName() == 'reports.distance_report_trip' ? 'active' : '' }}">
+                    <a href="{{ route('reports.distance_report_trip') }}"><i class="fa fa-road"></i>Trip Report</a>
+                </li>
+                <li class="{{ Route::currentRouteName() == 'reports.distance_report_lastlocation' ? 'active' : '' }}">
+                    <a href="{{ route('reports.distance_report_lastlocation') }}"><i class="fa fa-map-pin"></i>Last Location</a>
+                </li>
+                <li class="{{ Route::currentRouteName() == 'reports.distance_report_activity' ? 'active' : '' }}">
+                    <a href="{{ route('reports.distance_report_activity') }}"><i class="fa fa-bar-chart"></i>Vehicle Activity</a>
+                </li>
                 
             </ul>
         </div>

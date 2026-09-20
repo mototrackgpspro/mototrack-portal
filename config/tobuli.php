@@ -410,7 +410,7 @@ return [
             'status' => 0,
         ],
         'device_move_animation' => [
-            'status' => 0
+            'status' => 1
         ],
         'device_widget_total_distance' => [
             'status' => 0

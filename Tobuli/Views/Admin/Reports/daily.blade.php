@@ -34,22 +34,22 @@
 
         <div class="panel-heading">
             <div class="panel-title">
-                <i class="fa fa-calendar"></i> Daily Report
+                <i class="fa fa-calendar"></i> {{ trans('front.daily_report') ?: 'Daily Report' }}
             </div>
 
             @include('admin::Layouts.partials.table_print_export', [
                 'tableSelector' => '#daily_report_table_data',
                 'filename'      => 'daily_report_' . date('Y-m-d_H-i-s'),
-                'title'         => 'Daily Report',
+                'title'         => trans('front.daily_report') ?: 'Daily Report',
             ])
 
             <form class="panel-form" method="get" action="{{ route('reports.distance_report_daily') }}">
                 <div class="form-group search">
-                    {!! Form::text('search_phrase', request('search_phrase'), ['class' => 'form-control', 'placeholder' => 'Search vehicles']) !!}
+                    {!! Form::text('search_phrase', request('search_phrase'), ['class' => 'form-control', 'placeholder' => trans('front.search_devices') ?: 'Search vehicles']) !!}
                 </div>
                 <div class="form-group search">
                     <input type="text" id="device_search" list="device_list" class="form-control" autocomplete="off"
-                           placeholder="Vehicle..."
+                           placeholder="{{ trans('front.vehicle') ?: 'Vehicle' }}..."
                            value="{{ $selectedDevice ? $selectedDevice->name . ($selectedDevice->plate_number ? ' (' . $selectedDevice->plate_number . ')' : '') : '' }}">
                     <input type="hidden" name="device_id" id="device_id" value="{{ request('device_id') }}">
                     <datalist id="device_list">
@@ -66,7 +66,7 @@
                     </select>
                 </div>
                 <div class="form-group search">
-                    <button type="submit" class="btn btn-sm btn-main">Apply</button>
+                    <button type="submit" class="btn btn-sm btn-main">{{ trans('front.apply') ?: 'Apply' }}</button>
                 </div>
             </form>
         </div>
@@ -77,11 +77,11 @@
                     <thead>
                     <tr>
                         <th class="first-col">Sl.</th>
-                        <th>Date</th>
-                        <th>Distance (km)</th>
-                        <th>Start Time</th>
-                        <th>End Time</th>
-                        <th>Duration</th>
+                        <th>{{ trans('front.date') ?: 'Date' }}</th>
+                        <th>{{ trans('front.distance_km') ?: 'Distance (km)' }}</th>
+                        <th>{{ trans('front.start_time') ?: 'Start Time' }}</th>
+                        <th>{{ trans('front.end_time') ?: 'End Time' }}</th>
+                        <th>{{ trans('front.duration') ?: 'Duration' }}</th>
                     </tr>
                     </thead>
 

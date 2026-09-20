@@ -272,8 +272,12 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::get('reports/distance-report/monthly', ['as' => 'reports.distance_report_monthly', 'uses' => 'DistanceReportController@monthly']);
     Route::get('reports/distance-report/hourly', ['as' => 'reports.distance_report_hourly', 'uses' => 'DistanceReportController@hourly']);
     Route::get('reports/distance-report/location', ['as' => 'reports.distance_report_location', 'uses' => 'DistanceReportController@location']);
-    Route::get('reports/distance-report/objects', ['as' => 'reports.distance_report_objects', 'uses' => 'DistanceReportController@objects']);
+        Route::get('reports/distance-report/engine/report', ['as' => 'reports.distance_report_objects', 'uses' => 'DistanceReportController@objects']);
     Route::get('reports/distance-report/daily', ['as' => 'reports.distance_report_daily', 'uses' => 'DistanceReportController@daily']);
+    Route::get('reports/distance-report/speed', ['as' => 'reports.distance_report_speed', 'uses' => 'DistanceReportController@speed']);
+    Route::get('reports/distance-report/trip', ['as' => 'reports.distance_report_trip', 'uses' => 'DistanceReportController@trip']);
+    Route::get('reports/distance-report/lastlocation', ['as' => 'reports.distance_report_lastlocation', 'uses' => 'DistanceReportController@lastlocation']);
+    Route::get('reports/distance-report/activity', ['as' => 'reports.distance_report_activity', 'uses' => 'DistanceReportController@activity']);
     
     Route::resource('reports', 'ReportsController', ['except' => ['edit', 'update', 'destroy']]);
 

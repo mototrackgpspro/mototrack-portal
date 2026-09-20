@@ -215,6 +215,11 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         Route::get('reports/distance-report/hourly', ['as' => 'api.reports.distance_report_hourly', 'uses' => 'V1\DistanceReportController@hourly']);
         Route::get('reports/distance-report/location', ['as' => 'api.reports.distance_report_location', 'uses' => 'V1\DistanceReportController@location']);
         Route::get('reports/distance-report/daily', ['as' => 'api.reports.distance_report_daily', 'uses' => 'V1\DistanceReportController@daily']);
+        Route::get('reports/distance-report/engine/report', ['as' => 'api.reports.distance_report_objects', 'uses' => 'V1\DistanceReportController@objects']);
+        Route::get('reports/distance-report/speed', ['as' => 'api.reports.distance_report_speed', 'uses' => 'V1\DistanceReportController@speed']);
+        Route::get('reports/distance-report/trip', ['as' => 'api.reports.distance_report_trip', 'uses' => 'V1\DistanceReportController@trip']);
+        Route::get('reports/distance-report/lastlocation', ['as' => 'api.reports.distance_report_lastlocation', 'uses' => 'V1\DistanceReportController@lastlocation']);
+        Route::get('reports/distance-report/activity', ['as' => 'api.reports.distance_report_activity', 'uses' => 'V1\DistanceReportController@activity']);
         Route::get('profile', ['as' => 'api.profile.show', 'uses' => 'V1\ProfileController@show']);
         Route::put('profile', ['as' => 'api.profile.update', 'uses' => 'V1\ProfileController@update']);
 

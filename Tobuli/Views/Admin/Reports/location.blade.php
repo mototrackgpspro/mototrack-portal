@@ -2,6 +2,12 @@
 
 @section('styles')
     <style>
+        #location_report_table .panel-heading .top-row{
+            display:flex;
+            align-items:center;
+            justify-content:space-between;
+            margin-bottom:8px;
+        }
         #location_report_table .panel-form .form-group.search{ width:auto; min-width:140px; }
         #location_report_table .table-list th,
         #location_report_table .table-list td{
@@ -13,18 +19,17 @@
         #location_report_table .table-list td.first-col{
             text-align:left;
         }
-        #location_report_table .panel-heading{
+        #location_report_table .panel-form{
+            width:100%;
+        }
+        #location_report_table .filter-form{
             display:flex;
             flex-wrap:wrap;
             align-items:center;
-            gap:10px;
+            gap:6px;
         }
-        #location_report_table .panel-form{
-            float:none;
-            margin-left:auto;
-        }
-        #location_report_table .report-actions{
-            white-space:nowrap;
+        #location_report_table .filter-form .form-group{
+            margin-bottom:0;
         }
     </style>
 @stop
@@ -33,15 +38,17 @@
     <div class="panel panel-default" id="location_report_table">
 
         <div class="panel-heading">
-            <div class="panel-title">
-                <i class="fa fa-map-marker"></i> {{ trans('front.location_report') ?: 'Location Report' }}
-            </div>
+            <div class="top-row">
+                <div class="panel-title">
+                    <i class="fa fa-map-marker"></i> {{ trans('front.location_report') ?: 'Location Report' }}
+                </div>
 
-            @include('admin::Layouts.partials.table_print_export', [
-                'tableSelector' => '#location_report_table',
-                'filename'      => 'location_report_' . date('Y-m-d_H-i-s'),
-                'title'         => 'Location Report',
-            ])
+                @include('admin::Layouts.partials.table_print_export', [
+                    'tableSelector' => '#location_report_table',
+                    'filename'      => 'location_report_' . date('Y-m-d_H-i-s'),
+                    'title'         => 'Location Report',
+                ])
+            </div>
 
             <form class="panel-form" method="get" action="{{ route('reports.distance_report_location') }}">
                 <div class="form-group search">
@@ -103,7 +110,7 @@
                         @php
                             $nearBy = '-';
                             try {
-                                $geo = \GeoLocation::byCoordinates($item->latitude, $item->longitude);
+                                $geo = \CustomFacades\GeoLocation::byCoordinates($item->latitude, $item->longitude);
                                 if ($geo) {
                                     $arr    = method_exists($geo, 'toArray') ? $geo->toArray() : (array) $geo;
                                     $nearBy = (isset($arr['address']) && $arr['address']) ? $arr['address'] : '-';

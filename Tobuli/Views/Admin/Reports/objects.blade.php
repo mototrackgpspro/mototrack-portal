@@ -81,22 +81,22 @@
 
         <div class="panel-heading">
             <div class="panel-title">
-                <i class="fa fa-list-alt"></i> Engine Report
+                <i class="fa fa-list-alt"></i> {{ trans('front.objects_status') ?: 'Objects Status' }}
             </div>
 
             @include('admin::Layouts.partials.table_print_export', [
                 'tableSelector' => '#objects_report_table_data',
                 'filename'      => 'objects_status_' . date('Y-m-d_H-i-s'),
-                'title'         => 'Engine Report',
+                'title'         => trans('front.objects_status') ?: 'Objects Status',
             ])
 
             <form class="panel-form" method="get" action="{{ route('reports.distance_report_objects') }}">
                 <div class="form-group search">
-                    {!! Form::text('search_phrase', request('search_phrase'), ['class' => 'form-control', 'placeholder' => 'Search vehicles']) !!}
+                    {!! Form::text('search_phrase', request('search_phrase'), ['class' => 'form-control', 'placeholder' => trans('front.search_devices') ?: 'Search vehicles']) !!}
                 </div>
                 <div class="form-group search">
                     <input type="text" id="device_search" list="device_list" class="form-control" autocomplete="off"
-                           placeholder="Vehicle..."
+                           placeholder="{{ trans('front.vehicle') ?: 'Vehicle' }}..."
                            value="{{ $selectedDevice ? $selectedDevice->name . ($selectedDevice->plate_number ? ' (' . $selectedDevice->plate_number . ')' : '') : '' }}">
                     <input type="hidden" name="device_id" id="device_id" value="{{ request('device_id') }}">
                     <datalist id="device_list">
@@ -107,11 +107,11 @@
                 </div>
                 <div class="form-group search">
                     <input type="text" name="date" id="dt_date" class="form-control datepicker" autocomplete="off"
-                           placeholder="Date..."
+                           placeholder="{{ trans('front.date') ?: 'Date' }}..."
                            value="{{ $date }}">
                 </div>
                 <div class="form-group search">
-                    <button type="submit" class="btn btn-sm btn-main">Apply</button>
+                    <button type="submit" class="btn btn-sm btn-main">{{ trans('front.apply') ?: 'Apply' }}</button>
                 </div>
             </form>
         </div>
@@ -122,15 +122,15 @@
                 <h4>{{ $selectedDevice->name }}{{ $selectedDevice->plate_number ? ' (' . $selectedDevice->plate_number . ')' : '' }}</h4>
                 <div class="stats-cards">
                     <div class="stat-card card-off">
-                        <div class="stat-label">Off</div>
+                        <div class="stat-label">{{ trans('front.off') ?: 'Off' }}</div>
                         <div class="stat-value">{{ $totals['off'] }}</div>
                     </div>
                     <div class="stat-card card-on">
-                        <div class="stat-label">On</div>
+                        <div class="stat-label">{{ trans('front.on') ?: 'On' }}</div>
                         <div class="stat-value">{{ $totals['on'] }}</div>
                     </div>
                     <div class="stat-card card-idle">
-                        <div class="stat-label">Idle</div>
+                        <div class="stat-label">{{ trans('front.idle') ?: 'Idle' }}</div>
                         <div class="stat-value">{{ $totals['idle'] }}</div>
                     </div>
                 </div>
@@ -142,11 +142,11 @@
                     <thead>
                     <tr>
                         <th class="first-col">SI.</th>
-                        <th>Status</th>
-                        <th class="first-col">Vehicle</th>
-                        <th>From</th>
-                        <th>To</th>
-                        <th>Duration</th>
+                        <th>{{ trans('front.status') ?: 'Status' }}</th>
+                        <th class="first-col">{{ trans('front.vehicle') ?: 'Vehicle' }}</th>
+                        <th>{{ trans('front.from') ?: 'From' }}</th>
+                        <th>{{ trans('front.to') ?: 'To' }}</th>
+                        <th>{{ trans('front.duration') ?: 'Duration' }}</th>
                     </tr>
                     </thead>
 
