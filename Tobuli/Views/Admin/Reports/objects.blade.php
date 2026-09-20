@@ -111,6 +111,14 @@
                            value="{{ $date }}">
                 </div>
                 <div class="form-group search">
+                    <select name="status" class="form-control">
+                        <option value="">All Status</option>
+                        <option value="on" {{ request('status') === 'on' ? 'selected' : '' }}>On</option>
+                        <option value="off" {{ request('status') === 'off' ? 'selected' : '' }}>Off</option>
+                        <option value="idle" {{ request('status') === 'idle' ? 'selected' : '' }}>Idle</option>
+                    </select>
+                </div>
+                <div class="form-group search">
                     <button type="submit" class="btn btn-sm btn-main">{{ trans('front.apply') ?: 'Apply' }}</button>
                 </div>
             </form>

@@ -518,9 +518,9 @@ class DistanceReportController extends Controller
 
         $segments = array_values(array_filter($segments, fn($s) => $s['duration'] > 60));
 
-        $totals = ['off' => 0, 'on' => 0, 'idle' => 0];
-        foreach ($segments as $s) {
-            $totals[strtolower($s['status'])] += $s['duration'];
+        $statusFilter = trim(request()->input('status', ''));
+        if ($statusFilter && in_array(strtolower($statusFilter), ['on', 'off', 'idle'])) {
+            $segments = array_values(array_filter($segments, fn($s) => strtolower($s['status']) === strtolower($statusFilter)));
         }
 
         $limit = (int) request('limit', 25);
@@ -891,7 +891,7 @@ class DistanceReportController extends Controller
         $deviceId = request('device_id');
 
         $devicesList = $this->user->accessibleDevices()
-            ->with('traccar', 'users')
+            ->with('traccar', 'users.client')
             ->get(['id', 'name', 'imei', 'plate_number', 'device_model', 'vin', 'object_owner', 'installation_date', 'traccar_device_id']);
 
         if ($search) {
@@ -905,6 +905,10 @@ class DistanceReportController extends Controller
             $devicesList = $devicesList->where('id', (int)$deviceId);
         }
 
+        $timeoutMinutes = (int) settings('main_settings.default_object_online_timeout');
+        if ($timeoutMinutes < 1) $timeoutMinutes = 5;
+
+        $now = Carbon::now();
         $rows = [];
 
         foreach ($devicesList as $device) {
@@ -912,7 +916,15 @@ class DistanceReportController extends Controller
             $nearby = null;
             $lat = null;
             $lng = null;
+
             $status = $device->getStatus();
+
+            if ($status !== 'online' && $device->traccar && $device->traccar->server_time && substr($device->traccar->server_time, 0, 4) !== '0000') {
+                $srvCarbon = Carbon::parse($device->traccar->server_time);
+                if ($srvCarbon->diffInMinutes($now) <= $timeoutMinutes) {
+                    $status = 'online';
+                }
+            }
 
             if ($device->traccar) {
                 $serverTime = $device->traccar->server_time;
@@ -928,9 +940,19 @@ class DistanceReportController extends Controller
                 }
             }
 
+            if (is_null($lastLocTime) && $lastPosTime && substr($lastPosTime, 0, 4) !== '0000') {
+                $lastLocTime = $lastPosTime;
+            }
+
             $customer = null;
             if ($device->users && $device->users->count() > 0) {
-                $customer = $device->users->pluck('name')->implode(', ');
+                $names = $device->users->map(function ($u) {
+                    if ($u->client) {
+                        return trim($u->client->first_name . ' ' . $u->client->last_name);
+                    }
+                    return $u->email;
+                })->filter()->values();
+                $customer = $names->count() > 0 ? $names->implode(', ') : null;
             } elseif ($device->object_owner) {
                 $customer = $device->object_owner;
             }
@@ -986,7 +1008,7 @@ class DistanceReportController extends Controller
         $to   = Carbon::parse($toDate)->endOfDay();
 
         $devicesList = $this->user->accessibleDevices()
-            ->with('traccar', 'users')
+            ->with('traccar', 'users.client')
             ->get(['id', 'name', 'imei', 'plate_number', 'object_owner', 'traccar_device_id']);
 
         if ($search) {
@@ -1006,7 +1028,13 @@ class DistanceReportController extends Controller
         foreach ($devicesList as $device) {
             $customer = null;
             if ($device->users && $device->users->count() > 0) {
-                $customer = $device->users->pluck('name')->implode(', ');
+                $names = $device->users->map(function ($u) {
+                    if ($u->client) {
+                        return trim($u->client->first_name . ' ' . $u->client->last_name);
+                    }
+                    return $u->email;
+                })->filter()->values();
+                $customer = $names->count() > 0 ? $names->implode(', ') : null;
             } elseif ($device->object_owner) {
                 $customer = $device->object_owner;
             }
