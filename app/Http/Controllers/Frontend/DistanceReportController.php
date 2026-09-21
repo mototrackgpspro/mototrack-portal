@@ -931,4 +931,151 @@ class DistanceReportController extends Controller
             'items', 'devicesList', 'search', 'minDist', 'fromDate', 'toDate'
         ));
     }
+
+    public function movementSummary()
+    {
+        $month = request('month', date('Y-m'));
+
+        if (!preg_match('/^\d{4}-\d{2}$/', $month)) {
+            $month = date('Y-m');
+        } else {
+            list($year, $number) = explode('-', $month);
+            if ((int)$number < 1 || (int)$number > 12) {
+                $month = date('Y-m');
+            }
+        }
+
+        $search   = trim(request('search_phrase', ''));
+        $deviceId = request('device_id');
+        $limit    = (int) request('limit', 25);
+        if ($limit < 1 || $limit > 1000) $limit = 25;
+
+        $devicesList = $this->user->accessibleDevices()->with('traccar')->get(['id', 'name', 'plate_number', 'traccar_device_id']);
+
+        if ($search) {
+            $devicesList = $devicesList->filter(function ($device) use ($search) {
+                return str_contains(strtolower($device->name), strtolower($search))
+                    || str_contains(strtolower($device->plate_number), strtolower($search));
+            });
+        }
+
+        $selectedDevice = $deviceId ? $devicesList->where('id', (int)$deviceId)->first() : $devicesList->first();
+
+        $months = [];
+        $yr = Carbon::now()->year;
+        for ($n = 1; $n <= 12; $n++) {
+            $months[] = [
+                'value' => sprintf('%d-%02d', $yr, $n),
+                'label' => Carbon::create($yr, $n, 1)->format('M Y'),
+            ];
+        }
+
+        $rows = [];
+
+        if ($selectedDevice && $selectedDevice->traccar) {
+            $monthStart = Carbon::parse($month . '-01')->startOfMonth()->startOfDay();
+            $monthEnd   = $monthStart->copy()->addMonth();
+
+            $dailyData = $selectedDevice->positions()
+                ->where('valid', '>', 0)
+                ->where('time', '>=', $monthStart)
+                ->where('time', '<', $monthEnd)
+                ->selectRaw('
+                    DATE(time) AS d,
+                    MIN(time) AS start_time,
+                    MAX(time) AS end_time,
+                    MAX(speed) AS max_speed,
+                    SUM(distance) AS gps_distance
+                ')
+                ->groupByRaw('DATE(time)')
+                ->orderByRaw('DATE(time)')
+                ->get();
+
+            $daysInMonth = $monthStart->daysInMonth;
+
+            for ($day = 1; $day <= $daysInMonth; $day++) {
+                $date     = $monthStart->copy()->day($day);
+                $dateStr  = $date->format('Y-m-d');
+                $found    = $dailyData->firstWhere('d', $dateStr);
+
+                $dayStart = $date->copy()->startOfDay();
+                $dayEnd   = $date->copy()->endOfDay();
+
+                $firstPos = $selectedDevice->positions()
+                    ->where('valid', '>', 0)
+                    ->where('time', '>=', $dayStart)
+                    ->where('time', '<=', $dayEnd)
+                    ->orderBy('time')
+                    ->first(['time', 'latitude', 'longitude', 'other']);
+
+                $lastPos = $selectedDevice->positions()
+                    ->where('valid', '>', 0)
+                    ->where('time', '>=', $dayStart)
+                    ->where('time', '<=', $dayEnd)
+                    ->orderByDesc('time')
+                    ->first(['time', 'latitude', 'longitude', 'other']);
+
+                if ($found && (float)$found->gps_distance > 0) {
+                    $startLandmark = '-';
+                    $endLandmark   = '-';
+                    if ($firstPos && $firstPos->latitude && $firstPos->longitude) {
+                        $startLandmark = $this->resolveAddress($firstPos->latitude, $firstPos->longitude);
+                    }
+                    if ($lastPos && $lastPos->latitude && $lastPos->longitude) {
+                        $endLandmark = $this->resolveAddress($lastPos->latitude, $lastPos->longitude);
+                    }
+
+                    $systemDistance = 0;
+                    if ($firstPos && $lastPos) {
+                        $firstKm = (float) data_get($firstPos, 'parameters.totaldistance', 0) / 1000;
+                        $lastKm  = (float) data_get($lastPos, 'parameters.totaldistance', 0) / 1000;
+                        if ($lastKm > $firstKm) {
+                            $systemDistance = round($lastKm - $firstKm, 2);
+                        }
+                    }
+
+                    $rows[] = [
+                        'bst_id'          => $selectedDevice->name,
+                        'vrn'             => $selectedDevice->plate_number ?: '-',
+                        'vehicle_name'    => $selectedDevice->name,
+                        'date'            => $date,
+                        'start_time'      => $firstPos ? Carbon::parse($firstPos->time) : null,
+                        'end_time'        => $lastPos ? Carbon::parse($lastPos->time) : null,
+                        'max_speed'       => round((float)$found->max_speed, 0),
+                        'distance'        => round((float)$found->gps_distance, 2),
+                        'start_landmark'  => $startLandmark,
+                        'end_landmark'    => $endLandmark,
+                        'system_distance' => $systemDistance,
+                    ];
+                } else {
+                    $rows[] = [
+                        'bst_id'          => $selectedDevice->name,
+                        'vrn'             => $selectedDevice->plate_number ?: '-',
+                        'vehicle_name'    => $selectedDevice->name,
+                        'date'            => $date,
+                        'start_time'      => null,
+                        'end_time'        => null,
+                        'max_speed'       => 0,
+                        'distance'        => 0,
+                        'start_landmark'  => '-',
+                        'end_landmark'    => '-',
+                        'system_distance' => 0,
+                    ];
+                }
+            }
+        }
+
+        $page   = Paginator::resolveCurrentPage();
+        $total  = count($rows);
+        $sliced = array_slice($rows, ($page - 1) * $limit, $limit);
+
+        $items = new LengthAwarePaginator(
+            $sliced, $total, $limit, $page,
+            ['path' => Paginator::resolveCurrentPath(), 'query' => request()->query()]
+        );
+
+        return view('admin::Reports.movement_summary')->with(compact(
+            'items', 'devicesList', 'selectedDevice', 'month', 'months'
+        ));
+    }
 }

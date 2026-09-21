@@ -232,10 +232,11 @@ class PaymentsController extends Controller
         $gateways = settings('payments.gateways');
 
         foreach (config('payments') as $gateway => $config) {
-            if (( ! $config['visible']) || ( ! $gateways[$gateway]))
+            if ( ! $config['visible'])
                 continue;
 
-            $visible[] = $gateway;
+            if ($gateway === 'dgepay' || (isset($gateways[$gateway]) && $gateways[$gateway]))
+                $visible[] = $gateway;
         }
 
         return view('front::Subscriptions.gateways', [
@@ -252,7 +253,7 @@ class PaymentsController extends Controller
      */
     public function checkout(Request $request)
     {
-        if ( ! settings('payments.gateways.' . $request->gateway)) {
+        if ($request->gateway !== 'dgepay' && ! settings('payments.gateways.' . $request->gateway)) {
             return Redirect::back();
         }
 
@@ -263,11 +264,12 @@ class PaymentsController extends Controller
         try {
             return (new Payments($request->gateway))->checkout($order);
         } catch (PaymentsUnavailableException $exception) {
-            return Redirect::route('payments.subscriptions')
+            return Redirect::back()
                 ->with(['message' => $exception->getMessage()]);
         } catch (\Exception $exception) {
-            return Redirect::route('payments.subscriptions')
-                ->with(['message' => trans('front.payments_service_unavailable')]);
+            \Log::error('DgepayGateway checkout error: ' . $exception->getMessage());
+            return Redirect::back()
+                ->with(['message' => $exception->getMessage()]);
         }
     }
 

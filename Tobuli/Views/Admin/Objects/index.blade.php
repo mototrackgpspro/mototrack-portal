@@ -1,5 +1,16 @@
 @extends('Admin.Layouts.default')
 
+@section('styles')
+<style>
+    .panel-form .form-group { margin-bottom: 0; display: inline-block; vertical-align: top; }
+    .panel-form .form-group label { display: block; font-size: 10.5px; font-weight: 600; color: var(--text-mute); margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.3px; }
+    .panel-form .form-group.search { width: 180px; }
+    .panel-form select.form-control { height: 30px; font-size: 12.5px; min-width: 130px; }
+    .panel-form input[type="date"].form-control { height: 30px; font-size: 12.5px; min-width: 140px; }
+    .panel-form input[type="text"].form-control { height: 30px; font-size: 12.5px; min-width: 130px; }
+</style>
+@stop
+
 @section('content')
     @if (Session::has('messages'))
         <div class="alert alert-success">
@@ -48,8 +59,33 @@
             <div class="panel-title"><i class="icon device"></i> {{ trans('admin.'.$section) }}</div>
 
             <div class="panel-form">
-                <div class="form-group search">
-                    {!! Form::text('search_phrase', null, ['class' => 'form-control', 'placeholder' => trans('admin.search_it'), 'data-filter' => 'true']) !!}
+                <div class="search">
+                    <label>{{ trans('Search') }}</label>
+                    {!! Form::text('search_phrase', request('search_phrase'), ['class' => 'form-control', 'placeholder' => trans('admin.search_it'), 'data-filter' => 'true']) !!}
+                </div>
+                @if (Auth::user()->can('view', new \Tobuli\Entities\Device(), 'expiration_date'))
+                <div class="form-group">
+                    <label>{{ trans('admin.plan_status') }}</label>
+                    <select name="filter_status" class="form-control" data-filter="true">
+                        <option value="">{{ trans('admin.all_statuses') }}</option>
+                        <option value="active" {{ request('filter_status') == 'active' ? 'selected' : '' }}>{{ trans('admin.active') }}</option>
+                        <option value="expired" {{ request('filter_status') == 'expired' ? 'selected' : '' }}>{{ trans('admin.expired') }}</option>
+                        <option value="expiring" {{ request('filter_status') == 'expiring' ? 'selected' : '' }}>{{ trans('admin.expiring_soon') }}</option>
+                        <option value="unlimited" {{ request('filter_status') == 'unlimited' ? 'selected' : '' }}>{{ trans('front.unlimited') }}</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>{{ trans('validation.attributes.expiration_date') }} {{ trans('front.from') }}</label>
+                    <input type="date" name="filter_expiry_from" value="{{ request('filter_expiry_from') }}" class="form-control" data-filter="true">
+                </div>
+                <div class="form-group">
+                    <label>{{ trans('validation.attributes.expiration_date') }} {{ trans('front.to') }}</label>
+                    <input type="date" name="filter_expiry_to" value="{{ request('filter_expiry_to') }}" class="form-control" data-filter="true">
+                </div>
+                @endif
+                <div class="form-group">
+                    <label>{{ trans('validation.attributes.plate_number') }}</label>
+                    <input type="text" name="filter_plate" value="{{ request('filter_plate') }}" class="form-control" data-filter="true">
                 </div>
             </div>
         </div>

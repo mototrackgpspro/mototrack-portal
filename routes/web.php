@@ -5,13 +5,16 @@ Route::group([], function () {
         'as' => 'home',
         'uses' => function () {
             if (Auth::check()) {
+                if (Auth::User()->perm('reports', 'view'))
+                    return Redirect::route('dashboard');
+
                 return Redirect::route('objects.index');
             } else {
                 return Redirect::route('authentication.create');
             }
         }
     ]);
-
+    Route::post('/save-token', ['App\Http\Controllers\FrontendWebPushController', 'saveToken'])->name('save-token');
     Route::get('firebase-messaging-sw.js', ['as' => 'web_push.service_worker', 'uses' => 'Frontend\WebPushController@firebaseMessagingSw']);
 
     if (isPublic()) {
@@ -278,6 +281,7 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::get('reports/distance-report/trip', ['as' => 'reports.distance_report_trip', 'uses' => 'DistanceReportController@trip']);
     Route::get('reports/distance-report/lastlocation', ['as' => 'reports.distance_report_lastlocation', 'uses' => 'DistanceReportController@lastlocation']);
     Route::get('reports/distance-report/activity', ['as' => 'reports.distance_report_activity', 'uses' => 'DistanceReportController@activity']);
+    Route::get('reports/distance-report/movement-summary', ['as' => 'reports.distance_report_movement_summary', 'uses' => 'DistanceReportController@movementSummary']);
     
     Route::resource('reports', 'ReportsController', ['except' => ['edit', 'update', 'destroy']]);
 

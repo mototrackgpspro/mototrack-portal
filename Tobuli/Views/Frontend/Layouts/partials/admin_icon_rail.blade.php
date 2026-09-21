@@ -98,7 +98,9 @@
         font-weight:600;
         border-radius:8px;
         margin-bottom:8px;
+        display:block;
         text-decoration:none;
+        box-sizing:border-box;
         white-space:nowrap;
     }
     #adminRail .rail-item i{ display:block; font-size:20px; margin-bottom:6px; }
@@ -108,6 +110,34 @@
         color:#fff;
         box-shadow:0 4px 10px rgba(47,123,209,.35);
     }
+
+    /* rail dropdown — same as admin panel .rail-dropdown */
+    #adminRail .rail-dropdown{ position:relative; width:80px; margin-bottom:8px; }
+    #adminRail .rail-dropdown .rail-item{ width:100%; margin-bottom:0; }
+    #adminRail .rail-dropdown .rail-item:hover:not(.active){ background:#f5f8fc; color:#123a6b; }
+    #adminRail .rail-dropdown .dropdown-menu{
+        left:88px; top:0; width:180px;
+        border:1px solid #e3e7ee; border-radius:6px;
+        box-shadow:0 6px 16px rgba(0,0,0,.14);
+        padding:4px 0; background:#fff;
+    }
+    #adminRail .rail-dropdown .dropdown-menu > li{ display:block; margin:0; }
+    #adminRail .rail-dropdown .dropdown-menu > li > a{
+        display:flex; align-items:center; gap:10px; text-align:left;
+        padding:9px 14px; color:#23324a; font-size:12.5px; font-weight:500;
+        border-left:2px solid transparent; text-decoration:none; border-radius:0;
+    }
+    #adminRail .rail-dropdown .dropdown-menu > li > a > i{
+        font-size:13px; width:14px; text-align:center; color:#7c8aa0; margin:0;
+    }
+    #adminRail .rail-dropdown .dropdown-menu > li > a:hover,
+    #adminRail .rail-dropdown .dropdown-menu > li > a:focus{ background:#eaf2fc; color:#123a6b; }
+    #adminRail .rail-dropdown .dropdown-menu > li > a:hover > i{ color:#2f7bd1; }
+    #adminRail .rail-dropdown .dropdown-menu > li.active > a{
+        color:#2f7bd1; font-weight:600; border-left-color:#2f7bd1; background:#eaf2fc;
+    }
+    #adminRail .rail-dropdown .dropdown-menu > li.active > a > i{ color:#2f7bd1; }
+
 /* rail icons — same FontAwesome glyphs as the admin panel rail */
     #adminRail .rail-item i.fa{
         font-family:FontAwesome;
@@ -121,6 +151,13 @@
     #adminRail .fa-list-alt:before{ content:"\f022"; }
     #adminRail .fa-users:before{ content:"\f0c0"; }
     #adminRail .fa-th-list:before{ content:"\f00b"; }
+    #adminRail .fa-tachometer:before{ content:"\f0e4"; }
+    #adminRail .fa-sign-out:before{ content:"\f08b"; }
+    #adminRail .fa-road:before{ content:"\f018"; }
+    #adminRail .fa-map-pin:before{ content:"\f041"; }
+    #adminRail .fa-exchange:before{ content:"\f0ec"; }
+    #adminRail .fa-map-marker:before{ content:"\f041"; }
+    #adminRail .fa-clock-o:before{ content:"\f017"; }
 
     /* hide sidebar menu on mobile devices */
     @media (max-width:767px){
@@ -131,12 +168,7 @@
 </style>
 
 <div id="adminRail">
-    <a class="rail-item active" id="railTogglePanel" href="javascript:void(0)" onclick="app.toggleUsersPanel()"><i class="fa fa-users"></i>Accounts</a>
-    <a class="rail-item active" id="railToggleSidebar" href="javascript:void(0)" onclick="app.toggleSidebarBtn()"><i class="fa fa-th-list"></i>Devices</a>
-    <a class="rail-item" href="{{ route('objects.index') }}"><i class="fa fa-th-large"></i>Overview</a>
-    <a class="rail-item" href="{{ route('reports.index') }}"><i class="fa fa-bar-chart"></i>My report</a>
-    <a class="rail-item" href="#"><i class="fa fa-file-text-o"></i>Auto report</a>
-    <a class="rail-item" href="{{ route('tasks.index') }}"><i class="fa fa-list-alt"></i>Task center</a>
+    @include('Frontend.Layouts.partials.rail_menu')
 </div>
 
 <script>
@@ -173,4 +205,24 @@
     } else {
         app.updateCssState();
     }
+
+    // Rail "My report" dropdown — plain click toggle
+    (function () {
+        var $rail = $('#railReportDropdown');
+        $rail.on('click', '> .rail-item', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            var isOpen = $rail.hasClass('open');
+            $('.rail-dropdown.open').not($rail).removeClass('open');
+            $rail.toggleClass('open', !isOpen);
+        });
+        $rail.on('click', '.dropdown-menu a', function () {
+            $rail.removeClass('open');
+        });
+        $(document).on('click', function (e) {
+            if (!$(e.target).closest('#railReportDropdown').length) {
+                $rail.removeClass('open');
+            }
+        });
+    })();
 </script>

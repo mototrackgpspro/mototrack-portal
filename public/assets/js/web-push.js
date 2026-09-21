@@ -9,6 +9,13 @@
         return;
     }
 
+    var isSecureContext = window.isSecureContext || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+
+    if (!isSecureContext) {
+        console.warn('[WebPush] Disabled: requires HTTPS or localhost. Current origin: ' + location.origin);
+        return;
+    }
+
     fetch(app.urls.asset + 'web_push/config', {
         credentials: 'same-origin',
         headers: {
@@ -26,12 +33,14 @@
             var config = data.items;
 
             if (!config.enabled || !config.apiKey || !config.vapidKey) {
+                console.warn('[WebPush] Disabled: missing FCM config (enabled=' + config.enabled + ')');
                 return;
             }
 
             initFirebase(config);
         })
-        .catch(function () {
+        .catch(function (err) {
+            console.error('[WebPush] Failed to load config:', err);
         });
 
     function initFirebase(config) {
@@ -42,7 +51,8 @@
             .then(function () {
                 registerFirebase(config);
             })
-            .catch(function () {
+            .catch(function (err) {
+                console.error('[WebPush] Failed to load Firebase SDK:', err);
             });
     }
 
@@ -57,8 +67,10 @@
     }
 
     function registerFirebase(config) {
+        var swUrl = app.urls.asset + 'firebase-messaging-sw.js';
+
         navigator.serviceWorker
-            .register(app.urls.asset + 'firebase-messaging-sw.js', { scope: app.urls.asset })
+            .register(swUrl, { scope: app.urls.asset })
             .then(function (registration) {
                 var firebaseConfig = {
                     apiKey: config.apiKey,
@@ -91,7 +103,13 @@
 
                 return Notification.requestPermission()
                     .then(function (permission) {
+                        if (permission === 'denied') {
+                            console.warn('[WebPush] Notification permission denied. Reset in browser: Settings > Privacy > Notifications');
+                            return null;
+                        }
+
                         if (permission !== 'granted') {
+                            console.warn('[WebPush] Notification permission not granted:', permission);
                             return null;
                         }
 
@@ -102,6 +120,7 @@
                             return;
                         }
 
+                        console.log('[WebPush] Token obtained:', currentToken.substring(0, 20) + '...');
                         sendTokenToServer(currentToken, config);
 
                         messaging.onTokenRefresh(function () {
@@ -114,7 +133,8 @@
                         });
                     });
             })
-            .catch(function () {
+            .catch(function (err) {
+                console.error('[WebPush] Service worker registration failed:', err);
             });
     }
 
@@ -128,6 +148,10 @@
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
             },
             body: JSON.stringify({ token: token })
+        }).then(function (response) {
+            console.log('[WebPush] Token sent to server, status:', response.status);
+        }).catch(function (err) {
+            console.error('[WebPush] Failed to send token:', err);
         });
     }
 })();

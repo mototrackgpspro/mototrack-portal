@@ -25,9 +25,13 @@
             {!! tableHeaderSort($items->sorting, 'devices.imei', 'validation.attributes.imei') !!}
             {!! tableHeader('global.online', 'style="text-align:center;"') !!}
             {!! tableHeaderSort($items->sorting, 'traccar_devices.server_time', 'admin.last_connection') !!}
+
             @if (Auth::user()->can('view', new \Tobuli\Entities\Device(), 'expiration_date'))
                     {!! tableHeaderSort($items->sorting, 'expiration_date', 'validation.attributes.expiration_date') !!}
             @endif
+
+            {!! tableHeader('admin.plan_status') !!}
+            {!! tableHeader('Renew') !!}
             {!! tableHeader('validation.attributes.user') !!}
             {!! tableHeader('admin.actions', 'style="text-align: right;"') !!}
         </tr>
@@ -72,14 +76,46 @@
                             {{ $item->hasExpireDate() ? Formatter::time()->human($item->expiration_date) : trans('front.unlimited') }}
                         </td>
                     @endif
+
+                    @if (Auth::user()->can('view', $item, 'expiration_date'))
+                        <td>
+                            @if ($item->isExpired())
+                                <span class="label label-danger">{{ trans('admin.expired') }}</span>
+                            @elseif ($item->isExpiringSoon(30))
+                                <span class="label label-warning">{{ trans('admin.expiring_soon') }}</span>
+                            @elseif ($item->hasExpireDate())
+                                <span class="label label-success">{{ trans('admin.active') }}</span>
+                            @else
+                                <span class="label label-info">{{ trans('front.unlimited') }}</span>
+                            @endif
+                        </td>
+                    @endif
+
+                    @if (Auth::user()->can('view', $item, 'expiration_date'))
+                        <td>
+                            @if ($item->isPlanAble() && ($item->isExpired() || $item->isExpiringSoon(30)))
+                                <a href="javascript:"
+                                   data-url="{{ route('device_plans.index', ['device_id' => $item->id]) }}"
+                                   data-modal="device_plans_index"
+                                   class="btn btn-xs btn-warning">
+                                    <i class="fa fa-refresh"></i> {{ trans('front.renew') }}
+                                </a>
+                            @endif
+                        </td>
+                    @endif
+
                         @php
                         $userList = $item->users->filter(function($value){
                             return auth()->user()->can('show', $value);
                         })->implode('email', ', ');
                         @endphp
+
+
                     <td class="user-list" title="{{ $userList }}">
                         {{ $userList }}
                     </td>
+
+
                     <td class="actions">
                         <div class="btn-group dropdown droparrow" data-position="fixed">
                             <i class="btn icon edit" data-toggle="dropdown" aria-haspopup="true"
@@ -131,7 +167,7 @@
             @endforeach
         @else
             <tr class="">
-                <td class="no-data" colspan="7">
+                <td class="no-data" colspan="9">
                     {!! trans('admin.no_data') !!}
                 </td>
             </tr>

@@ -13,7 +13,7 @@
     /* remove old top white strip / fold effects */
     #header.folded{
         position:relative;
-        z-index:1000;
+        z-index:1100;
         background:var(--navy);
     }
     #header.folded:before{ display:none; }
@@ -377,7 +377,7 @@
                     </li>
                     @endif
                     <li>
-                        <a href="{{ route('dashboard') }}" onClick="event.preventDefault(); app.dashboard.init();">
+                        <a href="{{ route('dashboard') }}">
                             <span class="icon dashboard"></span>
                             <span class="text">{!!trans('front.dashboard')!!}</span>
                         </a>

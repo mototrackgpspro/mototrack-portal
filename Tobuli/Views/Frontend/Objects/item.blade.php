@@ -18,6 +18,16 @@
                         {{ trans('front.upgrade') }}
                     </a>
                 @endif
+            @elseif($item->isExpiringSoon(30) && $item->isPlanAble())
+                @if (Auth::User()->perm('custom_device_add', 'view'))
+                    <a href="{!! route('register.step.create', ['step' => 'plan', 'device_id' => $item->id]) !!}">
+                        {{ trans('front.renew') }}
+                    </a>
+                @else
+                    <a href="javascript:" data-url="{{ route('device_plans.index', ['device_id' => $item->id]) }}" data-modal="device_plans_index">
+                        {{ trans('front.renew') }}
+                    </a>
+                @endif
             @endif
         </span>
     </div>
@@ -130,6 +140,19 @@
                         @endif
                             <span class="icon icon-fa fa-money"></span>
                             <span class="text">{{ trans('admin.device_plans') }}</span>
+                        </a>
+                    </li>
+                @endif
+
+                @if ($item->isPlanAble() && ($item->isExpired() || $item->isExpiringSoon(30)))
+                    <li>
+                        @if (Auth::User()->perm('custom_device_add', 'view'))
+                        <a href="{!! route('register.step.create', ['step' => 'plan', 'device_id' => $item->id]) !!}">
+                        @else
+                        <a href="javascript:" data-url="{{ route('device_plans.index', ['device_id' => $item->id]) }}" data-modal="device_plans_index">
+                        @endif
+                            <span class="icon icon-fa fa-refresh"></span>
+                            <span class="text">{{ trans('front.renew') }}</span>
                         </a>
                     </li>
                 @endif

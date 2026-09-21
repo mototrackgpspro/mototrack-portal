@@ -82,4 +82,14 @@ return [
             'sandbox'    => 'Sandbox',
         ],
     ],
+
+    'dgepay' => [
+        'logo'         => 'assets/images/payments/dgepay.png',
+        'visible'      => 1,
+        'description'  => 'DGePay - Mobile Financial Services',
+        'environments' => [
+            'uat'    => 'UAT',
+            'live'   => 'Live',
+        ],
+    ],
 ];

@@ -495,6 +495,17 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
         return true;
     }
 
+    public function isExpiringSoon($days = 30): bool
+    {
+        if (!$this->hasExpireDate()) {
+            return false;
+        }
+
+        $expirationDate = \Carbon::parse($this->expiration_date);
+
+        return $expirationDate->isFuture() && $expirationDate->diffInDays(now()) <= $days;
+    }
+
     public function isPlanAble()
     {
         static $enable_device_plans = null;

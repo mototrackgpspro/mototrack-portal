@@ -61,12 +61,17 @@
 
 @include('Frontend.Layouts.partials.trans')
 
+
 @yield('self-scripts')
 
 <script src="{{ asset_resource('assets/js/core.js') }}" type="text/javascript"></script>
 <script src="{{ asset_resource('assets/js/app.js') }}" type="text/javascript"></script>
 
 @yield('scripts')
+
+@if(config('fcm.web.enabled'))
+<script src="{{ asset_resource('assets/js/web-push.js') }}" type="text/javascript"></script>
+@endif
 
 </body>
 </html>

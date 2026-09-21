@@ -10,7 +10,7 @@ class VehicleDetailsTransformer extends BaseTransformer {
 
     protected static function requireLoads()
     {
-        return ['traccar', 'driver', 'icon', 'sensors', 'services'];
+        return ['traccar', 'driver', 'icon', 'sensors', 'services', 'deviceType'];
     }
 
     public function transform(Device $device)
@@ -28,6 +28,7 @@ class VehicleDetailsTransformer extends BaseTransformer {
             'id'                  => (int)$device->id,
             'device_name'         => $device->name,
             'plate_number'        => $device->plate_number,
+            'device_type'         => $device->deviceType ? $device->deviceType->title : null,
 
             // status & engine
             'status'              => $device->getStatus(),

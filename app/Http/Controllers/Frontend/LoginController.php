@@ -90,6 +90,9 @@ class LoginController extends Controller
                 if ($route = config('server.login_redirect_route'))
                     return route($route);
 
+                if (Auth::User()->perm('reports', 'view'))
+                    return route('dashboard');
+
                 if (Auth::User()->isManager() || Auth::User()->isAdmin())
                     return route('admin');
 

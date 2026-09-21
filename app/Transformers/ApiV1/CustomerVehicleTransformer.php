@@ -9,7 +9,7 @@ class CustomerVehicleTransformer extends BaseTransformer {
 
     protected static function requireLoads()
     {
-        return ['traccar', 'driver'];
+        return ['traccar', 'driver', 'deviceType'];
     }
 
     public function transform(Device $device)
@@ -21,12 +21,20 @@ class CustomerVehicleTransformer extends BaseTransformer {
             ? $device->traccar->time
             : null;
 
+        $engineStatus = $device->getEngineStatus();
+        if (is_null($engineStatus) && $device->traccar) {
+            $engineOn  = isset($device->traccar->engine_on_at) ? strtotime($device->traccar->engine_on_at) : 0;
+            $engineOff = isset($device->traccar->engine_off_at) ? strtotime($device->traccar->engine_off_at) : 0;
+            $engineStatus = $engineOn && $engineOn > $engineOff;
+        }
+
         return [
             'id'                  => (int)$device->id,
             'device_name'         => $device->name,
             'plate_number'        => $device->plate_number,
+            'device_type'         => $device->deviceType ? $device->deviceType->title : null,
             'status'              => $device->getStatus(),
-            'engine_status'       => $device->getEngineStatus(),
+            'engine_status'       => $engineStatus,
             'live_speed'          => $device->getSpeed(),
             'driver_name'         => $device->driver ? $device->driver->name : null,
             'lat'                 => $lat,

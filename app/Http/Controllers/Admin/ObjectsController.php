@@ -51,13 +51,60 @@ class ObjectsController extends BaseController
         $input = array_merge(['limit' => 25], request()->input());
         $sort = $input['sorting'] ?? ['sort_by' => 'name', 'sort' => 'asc'];
 
-        $items = $this->user
+        $query = $this->user
             ->accessibleDevices()
             ->traccarJoin()
             ->select(['devices.*', 'traccar_devices.server_time', 'traccar_devices.time'])
             ->with(['users', 'traccar'])
-            ->search($input['search_phrase'] ?? '')
-            ->clearOrdersBy()
+            ->search($input['search_phrase'] ?? '');
+
+        if (!empty($input['filter_plate'])) {
+            $query->where('devices.plate_number', 'like', '%' . $input['filter_plate'] . '%');
+        }
+
+        if (!empty($input['filter_status'])) {
+            $now = now()->format('Y-m-d H:i:s');
+            $in30 = now()->addDays(30)->format('Y-m-d H:i:s');
+
+            switch ($input['filter_status']) {
+                case 'active':
+                    $query->where('devices.expiration_date', '!=', '0000-00-00 00:00:00')
+                          ->where('devices.expiration_date', '!=', '0000-00-00')
+                          ->whereNotNull('devices.expiration_date')
+                          ->where('devices.expiration_date', '>', $now);
+                    break;
+                case 'expired':
+                    $query->where('devices.expiration_date', '!=', '0000-00-00 00:00:00')
+                          ->where('devices.expiration_date', '!=', '0000-00-00')
+                          ->whereNotNull('devices.expiration_date')
+                          ->where('devices.expiration_date', '<=', $now);
+                    break;
+                case 'expiring':
+                    $query->where('devices.expiration_date', '!=', '0000-00-00 00:00:00')
+                          ->where('devices.expiration_date', '!=', '0000-00-00')
+                          ->whereNotNull('devices.expiration_date')
+                          ->where('devices.expiration_date', '>', $now)
+                          ->where('devices.expiration_date', '<=', $in30);
+                    break;
+                case 'unlimited':
+                    $query->where(function ($q) {
+                        $q->whereNull('devices.expiration_date')
+                          ->orWhere('devices.expiration_date', '0000-00-00 00:00:00')
+                          ->orWhere('devices.expiration_date', '0000-00-00');
+                    });
+                    break;
+            }
+        }
+
+        if (!empty($input['filter_expiry_from'])) {
+            $query->where('devices.expiration_date', '>=', $input['filter_expiry_from'] . ' 00:00:00');
+        }
+
+        if (!empty($input['filter_expiry_to'])) {
+            $query->where('devices.expiration_date', '<=', $input['filter_expiry_to'] . ' 23:59:59');
+        }
+
+        $items = $query->clearOrdersBy()
             ->toPaginator($input['limit'], $sort['sort_by'], $sort['sort']);
 
         $section = $this->section;

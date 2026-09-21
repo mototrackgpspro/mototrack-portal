@@ -62,7 +62,7 @@ class EventCustomAlertCheck extends AlertCheck
         if ( ! $position)
             return null;
 
-        if ($eventCustom->protocol != $position->protocol)
+        if ($eventCustom->protocol != '*' && $eventCustom->protocol != $position->protocol)
             return null;
 
         if ( ! $this->checkCustomEventConditions($position, $eventCustom))
