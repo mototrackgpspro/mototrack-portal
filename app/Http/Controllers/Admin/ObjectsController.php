@@ -201,10 +201,12 @@ class ObjectsController extends BaseController
         $devices = $this->user
             ->accessibleDevices()
             ->whereIn('id', $this->data['id'])
+            ->with('users')
             ->get();
 
         foreach ($devices as $device) {
             event($device->active ? new DeviceEnabled($device) : new DeviceDisabled($device));
+            $this->sendActivationSms($device, $this->data['active']);
         }
 
         return Response::json(['status' => 1]);
@@ -363,6 +365,12 @@ class ObjectsController extends BaseController
         return view('admin::' . ucfirst($this->section) . '.bulk_delete');
     }
 
+    public function deactivateModal()
+    {
+        $id = request('id');
+        return view('admin::Objects.deactivate', ['id' => $id]);
+    }
+
     public function paymentModal($id)
     {
         $device = Device::find($id);
@@ -469,5 +477,40 @@ class ObjectsController extends BaseController
         }
 
         return true;
+    }
+
+    private function sendActivationSms($device, $active)
+    {
+        try {
+            $deviceUser = $device->users->first();
+            if (! $deviceUser || empty($deviceUser->phone_number)) {
+                return;
+            }
+
+            $smsUser = $this->user;
+            if (! $smsUser->canSendSMS()) {
+                $smsConfig = settings('sms_gateway');
+                if (! $smsConfig || ! $smsConfig['enabled'] || ! $smsConfig['use_as_system_gateway']) {
+                    return;
+                }
+            }
+
+            $status = $active ? 'activated' : 'deactivated';
+            $body = "Device {$device->name} has been {$status} by admin.\nIMEI: {$device->unique_id}";
+
+            sendSMS($deviceUser->phone_number, $body, $smsUser);
+
+            \Log::info('ObjectsController: Activation SMS sent', [
+                'device_id' => $device->id,
+                'user_id' => $deviceUser->id,
+                'phone' => $deviceUser->phone_number,
+                'status' => $status,
+            ]);
+        } catch (\Exception $e) {
+            \Log::error('ObjectsController: Activation SMS failed', [
+                'device_id' => $device->id ?? null,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 }

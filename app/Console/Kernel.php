@@ -63,6 +63,7 @@ class Kernel extends ConsoleKernel {
         'App\Console\Commands\AlterPositionTablesCommand',
         'App\Console\Commands\BackupManageCommand',
         'App\Console\Commands\DeleteInvalidFuelEventsCommand',
+        'App\Console\Commands\DeviceExpirySupervisorCommand',
     ];
 
     /**
@@ -117,6 +118,10 @@ class Kernel extends ConsoleKernel {
             ->command('devices:check_offline')
             ->everyMinute()
             ->withoutOverlapping();
+
+        $schedule
+            ->command('devices:expiry_supervisor')
+            ->daily();
     }
 
     /**

@@ -14,17 +14,17 @@
                         {{ trans('front.upgrade') }}
                     </a>
                 @else
-                    <a href="javascript:" data-url="{{ route('device_plans.index', ['device_id' => $item->id]) }}" data-modal="device_plans_index">
+                    <a href="{{ route('admin.objects.index') }}">
                         {{ trans('front.upgrade') }}
                     </a>
                 @endif
-            @elseif($item->isExpiringSoon(30) && $item->isPlanAble())
+            @elseif($item->isExpiringSoon(7) && $item->isPlanAble())
                 @if (Auth::User()->perm('custom_device_add', 'view'))
                     <a href="{!! route('register.step.create', ['step' => 'plan', 'device_id' => $item->id]) !!}">
                         {{ trans('front.renew') }}
                     </a>
                 @else
-                    <a href="javascript:" data-url="{{ route('device_plans.index', ['device_id' => $item->id]) }}" data-modal="device_plans_index">
+                    <a href="{{ route('admin.objects.index') }}">
                         {{ trans('front.renew') }}
                     </a>
                 @endif
@@ -136,7 +136,7 @@
                         @if (Auth::User()->perm('custom_device_add', 'view'))
                         <a href="{!! route('register.step.create', ['step' => 'plan', 'device_id' => $item->id]) !!}">
                         @else
-                        <a href="javascript:" data-url="{{ route('device_plans.index', ['device_id' => $item->id]) }}" data-modal="device_plans_index">
+                        <a href="{{ route('admin.objects.index') }}">
                         @endif
                             <span class="icon icon-fa fa-money"></span>
                             <span class="text">{{ trans('admin.device_plans') }}</span>
@@ -144,12 +144,12 @@
                     </li>
                 @endif
 
-                @if ($item->isPlanAble() && ($item->isExpired() || $item->isExpiringSoon(30)))
+                @if ($item->isPlanAble() && ($item->isExpired() || $item->isExpiringSoon(7)))
                     <li>
                         @if (Auth::User()->perm('custom_device_add', 'view'))
                         <a href="{!! route('register.step.create', ['step' => 'plan', 'device_id' => $item->id]) !!}">
                         @else
-                        <a href="javascript:" data-url="{{ route('device_plans.index', ['device_id' => $item->id]) }}" data-modal="device_plans_index">
+                        <a href="{{ route('admin.objects.index') }}">
                         @endif
                             <span class="icon icon-fa fa-refresh"></span>
                             <span class="text">{{ trans('front.renew') }}</span>

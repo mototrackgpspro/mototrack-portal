@@ -52,7 +52,7 @@
                     @endif
                     <td>
                         <span class="label label-sm label-{!! $item->active ? 'success' : 'danger' !!}">
-                            {!! trans('validation.attributes.active') !!}
+                            {!! $item->active ? 'Active' : 'Inactive' !!}
                         </span>
                     </td>
                     <td>
@@ -82,7 +82,7 @@
                         <td>
                             @if ($item->isExpired())
                                 <span class="label label-danger">{{ trans('admin.expired') }}</span>
-                            @elseif ($item->isExpiringSoon(30))
+                            @elseif ($item->isExpiringSoon(7))
                                 <span class="label label-warning">{{ trans('admin.expiring_soon') }}</span>
                             @elseif ($item->hasExpireDate())
                                 <span class="label label-success">{{ trans('admin.active') }}</span>
@@ -137,6 +137,14 @@
                                         <a href="javascript:" data-modal="devices_edit"
                                            data-url="{{ route("devices.edit", [$item->id, 1]) }}">
                                             {{ trans('global.edit') }}
+                                        </a>
+                                    </li>
+                                @endif
+                                @if( Auth::User()->perm('devices', 'edit') && $item->active )
+                                    <li>
+                                        <a href="javascript:" data-modal="device_deactivate"
+                                           data-url="{{ route('admin.objects.deactivate_modal', ['id' => $item->id]) }}">
+                                            {{ trans('admin.inactivate_selected') }}
                                         </a>
                                     </li>
                                 @endif

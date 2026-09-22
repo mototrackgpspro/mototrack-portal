@@ -1884,6 +1884,7 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
         $this->plans()->sync([$plan->id]);
 
         $this->update([
+            'active'          => true,
             'expiration_date' => $expirationDate,
         ]);
 

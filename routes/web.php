@@ -625,6 +625,9 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth', 'auth.manager', 'act
         Route::get('objects/do_destroy', ['as' => 'objects.do_destroy', 'uses' => 'ObjectsController@doDestroy']);
         Route::any('objects/destroy/{id?}', ['as' => 'objects.destroy', 'uses' => 'ObjectsController@destroy']);
         Route::post('objects/active/{active}', ['as' => 'objects.set_active', 'uses' => 'ObjectsController@setActiveMulti']);
+        Route::get('objects/deactivate', ['as' => 'objects.deactivate_modal', 'uses' => 'ObjectsController@deactivateModal']);
+
+
         Route::resource('objects', 'ObjectsController', ['except' => ['index', 'destroy']]);
         Route::get('objects/positions_backups/{id}', ['as' => 'objects.positions_backups.index', 'uses' => 'DevicesPositionsBackupsController@index']);
         Route::get('objects/positions_backups/{id}/table', ['as' => 'objects.positions_backups.table', 'uses' => 'DevicesPositionsBackupsController@table']);
