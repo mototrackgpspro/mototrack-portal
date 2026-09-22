@@ -631,6 +631,10 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth', 'auth.manager', 'act
         Route::post('objects/positions_backups/{id}/upload', ['as' => 'objects.positions_backups.upload', 'uses' => 'DevicesPositionsBackupsController@upload']);
         Route::post('objects/positions_backups/{id}/download', ['as' => 'objects.positions_backups.download', 'uses' => 'DevicesPositionsBackupsController@download']);
 
+        # Admin manual payment
+        Route::get('objects/{id}/payment', ['as' => 'objects.payment.modal', 'uses' => 'ObjectsController@paymentModal']);
+        Route::post('objects/{id}/payment', ['as' => 'objects.payment.store', 'uses' => 'ObjectsController@paymentStore']);
+
         # User secondary credentials
         Route::get('secondary_credentials', ['as' => 'secondary_credentials.index', 'uses' => 'SecondaryCredentialsController@index']);
         Route::get('secondary_credentials/table', ['as' => 'secondary_credentials.table', 'uses' => 'SecondaryCredentialsController@table']);

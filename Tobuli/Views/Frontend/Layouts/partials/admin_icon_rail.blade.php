@@ -209,21 +209,31 @@
 
     // Rail "My report" dropdown — plain click toggle
     (function () {
-        var $rail = $('#railReportDropdown');
-        $rail.on('click', '> .rail-item', function (e) {
-            e.preventDefault();
-            e.stopPropagation();
-            var isOpen = $rail.hasClass('open');
-            $('.rail-dropdown.open').not($rail).removeClass('open');
-            $rail.toggleClass('open', !isOpen);
-        });
-        $rail.on('click', '.dropdown-menu a', function () {
-            $rail.removeClass('open');
-        });
-        $(document).on('click', function (e) {
-            if (!$(e.target).closest('#railReportDropdown').length) {
+        function initRailDropdown() {
+            var $rail = $('#railReportDropdown');
+            if (!$rail.length) return;
+            $rail.on('click', '> .rail-item', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                var isOpen = $rail.hasClass('open');
+                $('.rail-dropdown.open').not($rail).removeClass('open');
+                $rail.toggleClass('open', !isOpen);
+            });
+            $rail.on('click', '.dropdown-menu a', function () {
                 $rail.removeClass('open');
-            }
-        });
+            });
+            $(document).on('click', function (e) {
+                if (!$(e.target).closest('#railReportDropdown').length) {
+                    $rail.removeClass('open');
+                }
+            });
+        }
+        if (typeof $ !== 'undefined') {
+            initRailDropdown();
+        } else {
+            document.addEventListener('DOMContentLoaded', function () {
+                if (typeof $ !== 'undefined') initRailDropdown();
+            });
+        }
     })();
 </script>

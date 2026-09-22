@@ -231,6 +231,7 @@ class PaymentsController extends Controller
         $visible  = [];
         $gateways = settings('payments.gateways');
 
+
         foreach (config('payments') as $gateway => $config) {
             if ( ! $config['visible'])
                 continue;

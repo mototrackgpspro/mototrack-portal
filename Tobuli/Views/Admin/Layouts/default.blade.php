@@ -600,6 +600,10 @@
 
 @include('Frontend.Layouts.partials.app')
 
+@if(config('fcm.web.enabled'))
+<script src="{{ asset_resource('assets/js/web-push.js') }}" type="text/javascript"></script>
+@endif
+
 @yield('javascript')
 @stack('javascript')
 
@@ -723,6 +727,8 @@
         </div>
     </div>
 </div>
-
+@if(config('fcm.web.enabled'))
+<script src="{{ asset_resource('assets/js/web-push.js') }}" type="text/javascript"></script>
+@endif
 </body>
 </html>

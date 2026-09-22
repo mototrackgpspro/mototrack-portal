@@ -31,7 +31,8 @@
             @endif
 
             {!! tableHeader('admin.plan_status') !!}
-            {!! tableHeader('Renew') !!}
+            {!! tableHeader('Payment Status') !!}
+            {!! tableHeader('Payment') !!}
             {!! tableHeader('validation.attributes.user') !!}
             {!! tableHeader('admin.actions', 'style="text-align: right;"') !!}
         </tr>
@@ -93,15 +94,25 @@
 
                     @if (Auth::user()->can('view', $item, 'expiration_date'))
                         <td>
-                            @if ($item->isPlanAble() && ($item->isExpired() || $item->isExpiringSoon(30)))
-                                <a href="javascript:"
-                                   data-url="{{ route('device_plans.index', ['device_id' => $item->id]) }}"
-                                   data-modal="device_plans_index"
-                                   class="btn btn-xs btn-warning">
-                                    <i class="fa fa-refresh"></i> {{ trans('front.renew') }}
-                                </a>
+                            @if (in_array($item->id, $paidDeviceIds ?? []))
+                                <span class="label label-success">Paid</span>
+                            @else
+                                <span class="label label-danger">Due</span>
                             @endif
                         </td>
+                    @endif
+
+                    @if (Auth::user()->perm('devices', 'edit') && !in_array($item->id, $paidDeviceIds ?? []))
+                        <td>
+                            <a href="javascript:"
+                               data-url="{{ route('admin.objects.payment.modal', $item->id) }}"
+                               data-modal="admin_payment"
+                               class="btn btn-xs btn-success">
+                                <i class="fa fa-credit-card"></i> Pay
+                            </a>
+                        </td>
+                    @else 
+                        <td></td>
                     @endif
 
                         @php
@@ -167,7 +178,7 @@
             @endforeach
         @else
             <tr class="">
-                <td class="no-data" colspan="9">
+                <td class="no-data" colspan="10">
                     {!! trans('admin.no_data') !!}
                 </td>
             </tr>

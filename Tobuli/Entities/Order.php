@@ -21,6 +21,11 @@ class Order extends AbstractEntity
         return $this->belongsTo('\Tobuli\Entities\User', 'user_id', 'id');
     }
 
+    public function subscription()
+    {
+        return $this->hasOne('\Tobuli\Entities\Subscription', 'order_id', 'id');
+    }
+
     public function plan()
     {
         $class = Relation::morphMap()[$this->plan_type] ?? null;

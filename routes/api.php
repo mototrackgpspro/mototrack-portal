@@ -231,6 +231,9 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         Route::any('fcm_token', ['as' => 'api.fcm_token', 'uses' => 'ApiController@setFcmToken']);
         Route::any('services_keys', ['as' => 'api.services_keys', 'uses' => 'ApiController@getServicesKeys']);
 
+        # IPN - Mobile payment confirmation
+        Route::post('ipn', ['as' => 'api.ipn.confirm', 'uses' => 'V1\IpnController@confirm']);
+
         Route::group(['namespace' => 'Frontend'], function () {
             Route::get('devices/{device_id}/alerts', ['uses' => 'DeviceAlertsController@index']);
             Route::post('devices/{device_id}/alerts/{alert_id}/time_period', ['uses' => 'DeviceAlertsController@updateTimePeriod']);

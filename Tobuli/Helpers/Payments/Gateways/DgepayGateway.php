@@ -72,11 +72,6 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
 
         $token = $this->authenticate();
 
-        \Log::info('DgepayGateway: auth result', [
-            'config'   => $this->config,
-            'token'    => $token,
-        ]);
-
         if (!$token) {
             $this->handleException(new Exception('DGePay authentication failed. Check client_id/secret_key in .env'));
         }
@@ -86,7 +81,7 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
         $signature = $this->generateSignature($checksumString);
         $encryptedBody = $this->encryptPayload($jsonBody);
 
-        $url = $this->config['base_url'] . "initiate_payment";
+        $url = rtrim($this->config['base_url'], '/') . "/payment_gateway/initiate_payment";
         $headers = [
             "Authorization: Bearer " . $token,
             "Signature: " . $signature,
@@ -184,6 +179,8 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
 
         $this->activateSubscription($unique_txn_id);
 
+        $this->sendPaymentSms($subscription);
+
         return Redirect::route('payments.success');
     }
 
@@ -194,26 +191,53 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
 
     private function authenticateWith($config)
     {
-        $url = $config['base_url'] . "authenticate";
-        $basic = base64_encode($config['client_id'] . ":" . $config['secret_key']);
+        $base_url = rtrim($config['base_url'], '/') . "/payment_gateway/authenticate";
 
-        $headers = [
-            "Authorization: Basic " . $basic,
-        ];
+        $client_id  = $config['client_id'];
+        $secret_key = $config['secret_key'];
+        $api_key    = $config['api_key'];
 
-        $resp = $this->httpPost($url, $headers);
+        $basicAuth = base64_encode($client_id . ':' . $secret_key);
 
-        \Log::info('DgepayGateway: authenticate response', [
-            'status' => $resp['status'],
-            'body'   => $resp['body'],
-            'curl'   => $resp['curl_err'],
+        $ch = curl_init($base_url);
+
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 12,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_HTTPHEADER     => [
+                'Authorization: Basic ' . $basicAuth,
+                'Content-Type: application/json',
+                'Accept: application/json',
+            ],
         ]);
 
-        if ($resp['status'] < 200 || $resp['status'] >= 300) {
+        $auth_res = curl_exec($ch);
+
+        if ($auth_res === false) {
+            \Log::error('DgepayGateway: auth curl failed', [
+                'error' => curl_error($ch),
+                'errno' => curl_errno($ch),
+            ]);
+            curl_close($ch);
             return null;
         }
 
-        $data = json_decode($resp['body'], true);
+        $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+        curl_close($ch);
+
+        \Log::info('DgepayGateway: authenticate response', [
+            'http_code' => $http_code,
+            'response'  => $auth_res,
+        ]);
+
+        if ($http_code < 200 || $http_code >= 300) {
+            return null;
+        }
+
+        $data = json_decode($auth_res, true);
 
         return $data['token']
             ?? $data['access_token']
@@ -332,5 +356,42 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
             'body'     => $responseBody,
             'curl_err' => $curlError,
         ];
+    }
+
+    private function sendPaymentSms($subscription)
+    {
+        try {
+            $user = $subscription->user;
+
+            if (!$user || empty($user->phone_number)) {
+                return;
+            }
+
+            if (!$user->canSendSMS()) {
+                $smsConfig = settings('sms_gateway');
+                if (!$smsConfig || !$smsConfig['enabled'] || !$smsConfig['use_as_system_gateway']) {
+                    return;
+                }
+            }
+
+            $order = $subscription->order;
+            $plan = $order->plan;
+            $planName = $plan ? $plan->title : 'Plan';
+            $amount = $order->getPrice();
+            $txnId = $subscription->gateway_id;
+
+            $body = "Payment successful!\n"
+                . "Plan: {$planName}\n"
+                . "Amount: {$amount}\n"
+                . "Transaction ID: {$txnId}\n"
+                . "Thank you for your payment.";
+
+            sendSMS($user->phone_number, $body, $user);
+        } catch (Exception $e) {
+            \Log::error('DgepayGateway: SMS send failed', [
+                'error' => $e->getMessage(),
+                'subscription_id' => $subscription->id ?? null,
+            ]);
+        }
     }
 }

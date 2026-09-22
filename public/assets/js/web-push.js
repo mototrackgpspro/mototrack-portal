@@ -91,7 +91,7 @@
                     var title = payload.notification ? payload.notification.title : 'Notification';
                     var options = {
                         body: payload.notification ? payload.notification.body : '',
-                        icon: payload.notification && payload.notification.icon ? payload.notification.icon : '/images/favicon.png',
+                        icon: payload.notification && payload.notification.icon ? payload.notification.icon : '/images/favicon.ico',
                     };
 
                     if (typeof Notifications !== 'undefined') {
@@ -122,15 +122,6 @@
 
                         console.log('[WebPush] Token obtained:', currentToken.substring(0, 20) + '...');
                         sendTokenToServer(currentToken, config);
-
-                        messaging.onTokenRefresh(function () {
-                            messaging.getToken({ vapidKey: config.vapidKey })
-                                .then(function (refreshedToken) {
-                                    if (refreshedToken) {
-                                        sendTokenToServer(refreshedToken, config);
-                                    }
-                                });
-                        });
                     });
             })
             .catch(function (err) {

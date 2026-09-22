@@ -3,6 +3,7 @@
 use App\Events\Device\DeviceDisabled;
 use App\Events\Device\DeviceEnabled;
 use App\Exceptions\ResourseNotFoundException;
+use Carbon\Carbon;
 use CustomFacades\Repositories\DeviceRepo;
 use CustomFacades\Repositories\UserRepo;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -10,12 +11,16 @@ use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Facades\Validator;
+use Tobuli\Entities\Device;
+use Tobuli\Entities\DevicePlan;
+use Tobuli\Entities\Order;
+use Tobuli\Entities\Subscription;
 use Tobuli\Exceptions\ValidationException;
 use Tobuli\Exporters\EntityManager\Device\ExportManager;
 use Tobuli\Helpers\Tracker;
 use Tobuli\Importers\Device\DeviceImporter;
 use Tobuli\Importers\Importer;
-use Tobuli\Repositories\Device\DeviceRepositoryInterface as Device;
+use Tobuli\Repositories\Device\DeviceRepositoryInterface as DeviceRepoInterface;
 use Tobuli\Services\DeviceService;
 use Tobuli\Validation\ClientFormValidator;
 
@@ -31,14 +36,14 @@ class ObjectsController extends BaseController
     private $deviceService;
 
     /**
-     * @var Device
+     * @var DeviceRepoInterface
      */
     private $device;
 
     function __construct(
         ClientFormValidator $clientFormValidator,
         DeviceService $deviceService,
-        Device $device
+        DeviceRepoInterface $device
     ) {
         parent::__construct();
         $this->clientFormValidator = $clientFormValidator;
@@ -104,13 +109,27 @@ class ObjectsController extends BaseController
             $query->where('devices.expiration_date', '<=', $input['filter_expiry_to'] . ' 23:59:59');
         }
 
+        $monthStart = now()->startOfMonth()->format('Y-m-d H:i:s');
+        $monthEnd = now()->endOfMonth()->format('Y-m-d H:i:s');
+
         $items = $query->clearOrdersBy()
             ->toPaginator($input['limit'], $sort['sort_by'], $sort['sort']);
+
+        $deviceIds = $items->pluck('id')->toArray();
+
+        $paidDeviceIds = \DB::table('orders')
+            ->where('entity_type', 'device')
+            ->whereIn('entity_id', $deviceIds)
+            ->whereNotNull('paid_at')
+            ->where('paid_at', '>=', $monthStart)
+            ->where('paid_at', '<=', $monthEnd)
+            ->pluck('entity_id')
+            ->toArray();
 
         $section = $this->section;
 
         return View::make('admin::' . ucfirst($this->section) . '.' . (Request::ajax() ? 'table' : 'index'))
-            ->with(compact('items', 'section'));
+            ->with(compact('items', 'section', 'paidDeviceIds'));
     }
 
     public function create()
@@ -342,6 +361,103 @@ class ObjectsController extends BaseController
     public function bulkDeleteModal()
     {
         return view('admin::' . ucfirst($this->section) . '.bulk_delete');
+    }
+
+    public function paymentModal($id)
+    {
+        $device = Device::find($id);
+
+        if (!$device || !$this->user->can('edit', $device)) {
+            return Response::json(['status' => 0, 'errors' => ['message' => 'Unauthorized']]);
+        }
+
+        $plans = DevicePlan::active()->forDevice($device)->orderBy('price')->get();
+
+        return view('admin::Objects.admin_payment', compact('device', 'plans'));
+    }
+
+    public function paymentStore(\Illuminate\Http\Request $request, $id)
+    {
+        $device = Device::find($id);
+
+        if (!$device || !$this->user->can('edit', $device)) {
+            return Response::json(['status' => 0, 'errors' => ['message' => 'Unauthorized']]);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'plan_id'      => 'required_without:custom_price|exists:device_plans,id',
+            'custom_price' => 'required_without:plan_id|numeric|min:0',
+            'gateway'      => 'nullable|string',
+        ]);
+
+        if ($validator->fails()) {
+            return Response::json(['status' => 0, 'errors' => $validator->errors()]);
+        }
+
+        $planId = $request->input('plan_id');
+        $plan = $planId ? DevicePlan::find($planId) : null;
+        $price = $plan ? $plan->price : $request->input('custom_price', 0);
+
+        $order = Order::create([
+            'user_id'     => $this->user->id,
+            'plan_id'     => $planId,
+            'plan_type'   => 'device_plan',
+            'price'       => $price,
+            'entity_id'   => $device->id,
+            'entity_type' => 'device',
+            'paid_at'     => Carbon::now()->format('Y-m-d H:i:s'),
+        ]);
+
+        $gatewayId = 'ADMIN-' . $order->id . '-' . uniqid();
+
+        $subscription = Subscription::create([
+            'user_id'    => $this->user->id,
+            'gateway'    => 'admin',
+            'gateway_id' => $gatewayId,
+            'order_id'   => $order->id,
+        ]);
+
+        $subscription->activateEntity();
+
+        $this->sendPaymentSms($subscription, $gatewayId);
+
+        return Response::json(['status' => 1, 'message' => 'Payment recorded successfully']);
+    }
+
+    private function sendPaymentSms($subscription, $txnId)
+    {
+        try {
+            $user = $subscription->user;
+
+            if (!$user || empty($user->phone_number)) {
+                return;
+            }
+
+            if (!$user->canSendSMS()) {
+                $smsConfig = settings('sms_gateway');
+                if (!$smsConfig || !$smsConfig['enabled'] || !$smsConfig['use_as_system_gateway']) {
+                    return;
+                }
+            }
+
+            $order = $subscription->order;
+            $plan = $order->plan;
+            $planName = $plan ? $plan->title : 'Plan';
+            $amount = $order->price;
+
+            $body = "Payment successful!\n"
+                . "Plan: {$planName}\n"
+                . "Amount: {$amount}\n"
+                . "Transaction ID: {$txnId}\n"
+                . "Thank you for your payment.";
+
+            sendSMS($user->phone_number, $body, $user);
+        } catch (\Exception $e) {
+            \Log::error('ObjectsController: SMS send failed', [
+                'error' => $e->getMessage(),
+                'subscription_id' => $subscription->id ?? null,
+            ]);
+        }
     }
 
     private function removeDevice($device)
