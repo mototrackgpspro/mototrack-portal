@@ -221,6 +221,7 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         Route::get('reports/distance-report/lastlocation', ['as' => 'api.reports.distance_report_lastlocation', 'uses' => 'V1\DistanceReportController@lastlocation']);
         Route::get('reports/distance-report/activity', ['as' => 'api.reports.distance_report_activity', 'uses' => 'V1\DistanceReportController@activity']);
         Route::get('reports/distance-report/movement-summary', ['as' => 'api.reports.distance_report_movement_summary', 'uses' => 'V1\DistanceReportController@movementSummary']);
+        Route::get('reports/payment-report', ['as' => 'api.reports.payment_report', 'uses' => 'V1\PaymentReportController@index']);
         Route::get('profile', ['as' => 'api.profile.show', 'uses' => 'V1\ProfileController@show']);
         Route::put('profile', ['as' => 'api.profile.update', 'uses' => 'V1\ProfileController@update']);
 

@@ -273,7 +273,6 @@ class PositionsWriter
             'distance',
             'totaldistance',
             'sequence',
-            'power',
             'index',
             'axisx',
             'axisy',

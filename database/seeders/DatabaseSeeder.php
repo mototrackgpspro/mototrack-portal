@@ -27,6 +27,7 @@ class DatabaseSeeder extends Seeder {
             TimezonesTableSeeder::class,
             TimezonesDstTableSeeder::class,
             CustomEventsTableSeeder::class,
+            AlertsTableSeeder::class,
         ]);
 
         DB::connection('traccar_mysql')->statement('SET FOREIGN_KEY_CHECKS=1;');

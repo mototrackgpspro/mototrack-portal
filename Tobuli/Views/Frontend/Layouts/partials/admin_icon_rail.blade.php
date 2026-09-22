@@ -159,8 +159,9 @@
     #adminRail .fa-map-marker:before{ content:"\f041"; }
     #adminRail .fa-clock-o:before{ content:"\f017"; }
 
-    /* hide sidebar menu on mobile devices */
+    /* hide sidebar & rail menu on mobile devices */
     @media (max-width:767px){
+        #adminRail{ display:none!important; }
         #sidebar{ display:none!important; }
         body.adminrail-open #usersPanel{ left:0!important; }
         body.adminrail-open #mapWrap{ left:0; width:100%; }

@@ -91,7 +91,7 @@
                     var title = payload.notification ? payload.notification.title : 'Notification';
                     var options = {
                         body: payload.notification ? payload.notification.body : '',
-                        icon: payload.notification && payload.notification.icon ? payload.notification.icon : undefined,
+                        icon: payload.notification && payload.notification.icon ? payload.notification.icon : '/images/favicon.png',
                     };
 
                     if (typeof Notifications !== 'undefined') {

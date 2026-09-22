@@ -4,7 +4,7 @@
 <a class="rail-item {{ Route::currentRouteName() === 'objects.index' ? 'active' : '' }}" href="{{ route('objects.index') }}"><i class="fa fa-th-large"></i>Overview</a>
 @if (Auth::User()->perm('reports', 'view'))
     <div class="dropdown rail-dropdown" id="railReportDropdown">
-        <a class="rail-item {{ in_array(Route::currentRouteName(), ['reports.index', 'reports.distance_report_monthly', 'reports.distance_report_hourly', 'reports.distance_report_daily', 'reports.distance_report_location', 'reports.distance_report_objects', 'reports.distance_report_speed', 'reports.distance_report_trip', 'reports.distance_report_lastlocation', 'reports.distance_report_activity', 'reports.distance_report_movement_summary']) ? 'active' : '' }}" href="javascript:;">
+        <a class="rail-item {{ in_array(Route::currentRouteName(), ['reports.index', 'reports.distance_report_monthly', 'reports.distance_report_hourly', 'reports.distance_report_daily', 'reports.distance_report_location', 'reports.distance_report_objects', 'reports.distance_report_speed', 'reports.distance_report_trip', 'reports.distance_report_lastlocation', 'reports.distance_report_activity', 'reports.distance_report_movement_summary', 'reports.payment_report']) ? 'active' : '' }}" href="javascript:;">
             <i class="fa fa-bar-chart"></i>My report
         </a>
         <ul class="dropdown-menu" role="menu">
@@ -37,6 +37,9 @@
             </li>
             <li class="{{ Route::currentRouteName() == 'reports.distance_report_movement_summary' ? 'active' : '' }}">
                 <a href="{{ route('reports.distance_report_movement_summary') }}"><i class="fa fa-exchange"></i>Movement Summary</a>
+            </li>
+            <li class="{{ Route::currentRouteName() == 'reports.payment_report' ? 'active' : '' }}">
+                <a href="{{ route('reports.payment_report') }}"><i class="fa fa-credit-card"></i>Payment Report</a>
             </li>
         </ul>
     </div>

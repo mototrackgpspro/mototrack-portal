@@ -416,64 +416,75 @@
         .main-nav > li:last-child{ min-width:120px; padding:0 10px; }
       }
       @media (max-width: 767px){
-        .nav-toggle{ display:block; }
+        .nav-toggle{ display:block !important; }
         .top-nav{
-          flex-wrap:wrap;
-          height:auto;
-          min-height:56px;
+          flex-wrap:nowrap !important;
+          height:56px !important;
+          min-height:56px !important;
+          position:relative !important;
         }
         .brand-block{
-          width:auto;
-          flex:1;
+          width:auto !important;
+          flex:1 !important;
         }
         .main-nav{
-          display:none;
-          width:100%;
-          flex-direction:column;
-          align-items:stretch;
-          background:var(--navy-dark);
-          border-top:1px solid rgba(255,255,255,.08);
-          max-height:calc(100vh - 56px);
-          overflow-y:auto;
+          display:none !important;
+          position:absolute !important;
+          top:56px !important;
+          left:0 !important;
+          right:0 !important;
+          width:100% !important;
+          flex-direction:column !important;
+          align-items:stretch !important;
+          background:var(--navy-dark) !important;
+          border-top:1px solid rgba(255,255,255,.08) !important;
+          max-height:calc(100vh - 56px) !important;
+          overflow-y:auto !important;
+          z-index:1200 !important;
         }
-        .top-nav.open .main-nav{ display:flex; }
+        .top-nav.open .main-nav{ display:flex !important; }
         .main-nav > li{
-          width:100%;
-          border-right:none;
-          border-bottom:1px solid rgba(255,255,255,.06);
+          width:100% !important;
+          border-right:none !important;
+          border-bottom:1px solid rgba(255,255,255,.06) !important;
         }
         .main-nav > li > a{
-          flex-direction:row;
-          justify-content:flex-start;
-          padding:13px 16px;
-          gap:10px;
+          flex-direction:row !important;
+          justify-content:flex-start !important;
+          padding:13px 16px !important;
+          gap:10px !important;
         }
-        .main-nav li .icon{ font-size:15px; }
+        .main-nav li .icon{ font-size:15px !important; }
         .main-nav > li:last-child{
-          margin-left:0;
-          width:100%;
-          min-width:0;
-          padding:0;
-          border-left:none;
+          margin-left:0 !important;
+          width:100% !important;
+          min-width:0 !important;
+          padding:0 !important;
+          border-left:none !important;
         }
-        .main-nav > li:last-child > a{ flex-direction:row; justify-content:flex-start; }
+        .main-nav > li:last-child > a{ flex-direction:row !important; justify-content:flex-start !important; }
         .main-nav > li > ul.dropdown-menu,
         .main-nav > li > ul.dropdown-menu > li > ul.dropdown-menu{
-          position:static;
-          float:none;
-          box-shadow:none;
-          border:none;
-          border-radius:0;
-          background:rgba(255,255,255,.06);
-          min-width:0;
+          position:static !important;
+          float:none !important;
+          box-shadow:none !important;
+          border:none !important;
+          border-radius:0 !important;
+          background:rgba(255,255,255,.06) !important;
+          min-width:0 !important;
+          display:none !important;
         }
+        .main-nav > li.open > ul.dropdown-menu,
+        .main-nav > li > ul.dropdown-menu.show,
+        .main-nav > li > ul.dropdown-menu > li.open > ul.dropdown-menu,
+        .main-nav > li > ul.dropdown-menu > li > ul.dropdown-menu.show{ display:block !important; }
         .main-nav > li > ul.dropdown-menu > li > a,
         .main-nav > li > ul.dropdown-menu > li > ul.dropdown-menu > li > a{
-          color:#e4ecf8;
-          padding-left:28px;
+          color:#e4ecf8 !important;
+          padding-left:28px !important;
         }
         .main-nav > li > ul.dropdown-menu > li > a:hover,
-        .main-nav > li > ul.dropdown-menu > li > ul.dropdown-menu > li > a:hover{ background:rgba(255,255,255,.12); color:#fff; }
+        .main-nav > li > ul.dropdown-menu > li > ul.dropdown-menu > li > a:hover{ background:rgba(255,255,255,.12) !important; color:#fff !important; }
         .app-body{ flex-direction:column; min-height:calc(100vh - 56px - 34px); }
         .icon-rail{
           width:100%;
@@ -606,7 +617,20 @@
 
     $('#navToggle').on('click', function() {
         $('.top-nav').toggleClass('open');
+        if(window.innerWidth <= 767) {
+            $('.main-nav > li.dropdown.open').removeClass('open');
+        }
     });
+
+    if(window.innerWidth <= 767) {
+        $(document).on('click', '.main-nav > li.dropdown > a', function(e) {
+            var $li = $(this).parent();
+            e.preventDefault(); e.stopPropagation();
+            var isOpen = $li.hasClass('open');
+            $('.main-nav > li.dropdown.open').not($li).removeClass('open');
+            $li.toggleClass('open', !isOpen);
+        });
+    }
 
     // Rail "My report" dropdown — plain click toggle, independent of Bootstrap's dropdown JS
     (function () {

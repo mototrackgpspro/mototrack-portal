@@ -153,11 +153,11 @@
     #header .top-nav .navbar-toggle{
         display:none;
         background:transparent;
-        border:1px solid rgba(255,255,255,.35);
-        border-radius:3px;
+        border:none;
+        border-radius:0;
         cursor:pointer;
-        margin:12px 12px 0 auto;
-        padding:8px 9px;
+        margin-left:auto;
+        padding:0 16px;
         outline:none;
     }
     #header .top-nav .navbar-toggle .icon-bar{
@@ -169,6 +169,10 @@
         margin:4px 0;
     }
     #header .top-nav .navbar-toggle .sr-only{ display:none; }
+    #header .main-navbar .navbar-toggle:focus,
+    #header .main-navbar .navbar-toggle:hover,
+    .navbar-main .navbar-toggle:focus,
+    .navbar-main .navbar-toggle:hover{ background-color:transparent !important; }
 
     /* ============ RESPONSIVE (same breakpoints as admin) ============ */
     @media (max-width: 1199px){
@@ -182,57 +186,105 @@
         #header .top-nav .main-nav > li:last-child{ min-width:120px; padding:0 10px; }
     }
     @media (max-width: 767px){
-        #header .top-nav .navbar-toggle{ display:block; }
+        #header .top-nav .navbar-toggle{ display:block !important; margin-left:auto !important; padding:0 16px !important; }
         #header .top-nav{
-            flex-wrap:wrap;
-            height:auto;
-            min-height:56px;
+            flex-wrap:nowrap !important;
+            height:56px !important;
+            min-height:56px !important;
+            position:relative !important;
         }
-        #header .top-nav .brand-block{ width:auto; flex:1; }
+        #header .top-nav .brand-block{ width:auto !important; flex:1 !important; padding:0 14px !important; }
+        #header .top-nav .brand-block .navbar-brand img{ max-width:130px !important; height:auto !important; }
         #header .top-nav .main-nav{
-            display:none;
-            width:100%;
-            flex-direction:column;
-            align-items:stretch;
+            display:none !important;
+            position:absolute !important;
+            top:56px !important;
+            left:0 !important;
+            right:0 !important;
+            width:100% !important;
+            flex-direction:column !important;
+            align-items:stretch !important;
+            float:none !important;
             background:var(--navy-dark) !important;
-            border-top:1px solid rgba(255,255,255,.08);
-            max-height:calc(100vh - 56px);
-            overflow-y:auto;
+            border-top:1px solid rgba(255,255,255,.08) !important;
+            max-height:calc(100vh - 56px) !important;
+            overflow-y:auto !important;
+            margin:0 !important;
+            padding:0 !important;
+            list-style:none !important;
+            z-index:1200 !important;
         }
-        #header .top-nav.open .main-nav{ display:flex; }
+        #header .top-nav.open .main-nav{ display:flex !important; }
         #header .top-nav .main-nav > li{
-            width:100%;
-            border-right:none;
-            border-bottom:1px solid rgba(255,255,255,.06);
+            width:100% !important;
+            border-right:none !important;
+            border-bottom:1px solid rgba(255,255,255,.06) !important;
+            float:none !important;
+            display:block !important;
         }
         #header .top-nav .main-nav > li > a{
-            flex-direction:row;
-            justify-content:flex-start;
-            padding:13px 16px;
-            gap:10px;
+            flex-direction:row !important;
+            justify-content:flex-start !important;
+            padding:13px 16px !important;
+            gap:10px !important;
+            width:100% !important;
+            height:auto !important;
+            color:#c4d3ea !important;
+            font-size:13px !important;
+            background:transparent !important;
+            text-decoration:none !important;
         }
-        #header .top-nav .main-nav li .icon{ font-size:15px; }
+        #header .top-nav .main-nav > li > a:hover,
+        #header .top-nav .main-nav > li > a:focus{ color:#fff !important; background:var(--navy-dark) !important; }
+        #header .top-nav .main-nav li .icon{ font-size:15px !important; }
+        #header .top-nav .main-nav li .text{ display:inline !important; }
         #header .top-nav .main-nav > li:last-child{
-            margin-left:0;
-            width:100%;
-            min-width:0;
-            padding:0;
-            border-left:none;
+            margin-left:0 !important;
+            width:100% !important;
+            min-width:0 !important;
+            padding:0 !important;
+            border-left:none !important;
         }
-        #header .top-nav .main-nav > li:last-child > a{ flex-direction:row; justify-content:flex-start; }
+        #header .top-nav .main-nav > li:last-child > a{ flex-direction:row !important; justify-content:flex-start !important; }
         #header .top-nav .main-nav > li > ul.dropdown-menu{
-            position:static;
-            float:none;
-            box-shadow:none;
-            border:none;
-            border-radius:0;
-            background:rgba(255,255,255,.06);
-            min-width:0;
+            position:static !important;
+            float:none !important;
+            box-shadow:none !important;
+            border:none !important;
+            border-radius:0 !important;
+            background:rgba(255,255,255,.06) !important;
+            min-width:0 !important;
+            display:none !important;
+            padding:0 !important;
+            margin:0 !important;
         }
-        #header .top-nav .main-nav > li > ul.dropdown-menu > li > a{ color:#e4ecf8; padding-left:28px; }
-        #header .top-nav .main-nav > li > ul.dropdown-menu > li > a:hover{ background:rgba(255,255,255,.12); color:#fff; }
+        #header .top-nav .main-nav > li.open > ul.dropdown-menu,
+        #header .top-nav .main-nav > li > ul.dropdown-menu.show{ display:block !important; }
+        #header .top-nav .main-nav > li > ul.dropdown-menu > li > a{
+            color:#e4ecf8 !important;
+            padding:10px 28px !important;
+            font-size:12.5px !important;
+        }
+        #header .top-nav .main-nav > li > ul.dropdown-menu > li > a:hover{ background:rgba(255,255,255,.12) !important; color:#fff !important; }
     }
 </style>
+
+<script>
+(function(){
+    document.addEventListener('click', function(e){
+        var li = e.target.closest('#header .top-nav .main-nav > li.dropdown');
+        if(!li) return;
+        if(window.innerWidth > 767) return;
+        var a = li.querySelector(':scope > a.dropdown-toggle');
+        if(!a || !e.target.closest(a) && !e.target.closest(li.querySelector(':scope > ul.dropdown-menu'))) return;
+        if(e.target.closest(li.querySelector(':scope > ul.dropdown-menu'))) return;
+        e.preventDefault(); e.stopPropagation();
+        var isOpen = li.classList.contains('open');
+        document.querySelectorAll('#header .top-nav .main-nav > li.dropdown.open').forEach(function(o){ o.classList.remove('open'); });
+        if(!isOpen) li.classList.add('open');
+    }, true);
+})();
+</script>
 
 <div id="header" class="folded">
     <nav class="navbar main-navbar top-nav">
@@ -242,7 +294,7 @@
             @endif
         </div>
 
-        <button type="button" class="navbar-toggle collapsed" id="navToggle" onclick="this.closest('.top-nav').classList.toggle('open');">
+        <button type="button" class="navbar-toggle collapsed" id="navToggle" onclick="this.closest('.top-nav').classList.toggle('open'); document.querySelectorAll('#header .top-nav .main-nav > li.dropdown.open').forEach(function(o){ o.classList.remove('open'); });">
             <span class="sr-only">Toggle navigation</span>
             <span class="icon-bar"></span>
             <span class="icon-bar"></span>

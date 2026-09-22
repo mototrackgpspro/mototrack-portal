@@ -71,7 +71,7 @@ class WebPushController extends Controller
         $js .= "  const notificationTitle = payload.notification ? payload.notification.title : 'Notification';\n";
         $js .= "  const notificationOptions = {\n";
         $js .= "    body: payload.notification ? payload.notification.body : '',\n";
-        $js .= "    icon: payload.notification && payload.notification.icon ? payload.notification.icon : undefined,\n";
+        $js .= "    icon: payload.notification && payload.notification.icon ? payload.notification.icon : '/images/favicon.png',\n";
         $js .= "  };\n";
         $js .= "  self.registration.showNotification(notificationTitle, notificationOptions);\n";
         $js .= "});\n";
