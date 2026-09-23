@@ -432,6 +432,132 @@ class ObjectsController extends BaseController
         return Response::json(['status' => 1, 'message' => 'Payment recorded successfully']);
     }
 
+    public function bulkPaymentModal()
+    {
+        $ids = array_values(array_filter((array) request('id')));
+
+        if (empty($ids)) {
+            return view('admin::Objects.admin_bulk_payment', [
+                'devices' => collect(),
+                'plans' => collect(),
+            ]);
+        }
+
+        $devices = $this->user
+            ->accessibleDevices()
+            ->whereIn('id', $ids)
+            ->get();
+
+        if ($devices->isEmpty()) {
+            abort(403);
+        }
+
+        $plans = DevicePlan::active()->orderBy('price')->get();
+
+        return view('admin::Objects.admin_bulk_payment', compact('devices', 'plans'));
+    }
+
+    public function bulkPaymentStore(\Illuminate\Http\Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'id'      => 'required|array|min:1',
+            'id.*'    => 'integer',
+            'plan_id' => 'required|exists:device_plans,id',
+            'months'  => 'required|integer|min:1',
+        ]);
+
+        if ($validator->fails()) {
+            return Response::json(['status' => 0, 'errors' => $validator->errors()]);
+        }
+
+        $ids = array_values(array_filter($request->input('id')));
+        $plan = DevicePlan::find($request->input('plan_id'));
+        $months = (int) $request->input('months');
+
+        $devices = $this->user
+            ->accessibleDevices()
+            ->whereIn('id', $ids)
+            ->with('users')
+            ->get();
+
+        if ($devices->isEmpty()) {
+            return Response::json(['status' => 0, 'errors' => ['message' => 'Unauthorized']]);
+        }
+
+        $totalAmount = 0;
+
+        foreach ($devices as $device) {
+            $amount = round((float) $plan->price * $months, 2);
+            $totalAmount += $amount;
+
+            $order = Order::create([
+                'user_id'     => $this->user->id,
+                'plan_id'     => $plan->id,
+                'plan_type'   => 'device_plan',
+                'price'       => $amount,
+                'entity_id'   => $device->id,
+                'entity_type' => 'device',
+                'paid_at'     => Carbon::now()->format('Y-m-d H:i:s'),
+            ]);
+
+            $gatewayId = 'ADMIN-' . $order->id . '-' . uniqid();
+
+            $subscription = Subscription::create([
+                'user_id'    => $this->user->id,
+                'gateway'    => 'admin',
+                'gateway_id' => $gatewayId,
+                'order_id'   => $order->id,
+            ]);
+
+            $this->activateSubscriptionMonths($subscription, $plan, $months);
+            $this->sendActivationSms($device, true);
+        }
+
+        $this->sendBulkPaymentSms($devices, $plan, $months, round($totalAmount, 2));
+
+        return Response::json(['status' => 1, 'message' => 'Bulk payment recorded successfully']);
+    }
+
+    private function activateSubscriptionMonths($subscription, $plan, $months)
+    {
+        $entity = $subscription->order->entity;
+
+        if (!$entity) {
+            throw new ResourseNotFoundException(trans('global.' . $subscription->order->plan_type));
+        }
+
+        if (!$entity->isExpiredWithoutExtra() && $entity->plan_id == $plan->id) {
+            $startDate = Carbon::parse($entity->expiration_date);
+        } else {
+            $startDate = Carbon::now();
+        }
+
+        switch ($plan->duration_type) {
+            case 'days':
+                $startDate->addDays($plan->duration_value * $months);
+                break;
+            case 'months':
+                $startDate->addMonths($plan->duration_value * $months);
+                break;
+            case 'years':
+                $startDate->addYears($plan->duration_value * $months);
+                break;
+        }
+
+        $expirationDate = $startDate->toDateTimeString();
+
+        $entity->activate($plan, $expirationDate);
+
+        $subscription->update([
+            'active'          => true,
+            'expiration_date' => $expirationDate,
+        ]);
+
+        $subscription->order->update([
+            'paid_at' => date('Y-m-d H:i:s'),
+        ]);
+    }
+
     private function sendPaymentSms($subscription, $txnId)
     {
         try {
@@ -439,13 +565,6 @@ class ObjectsController extends BaseController
 
             if (!$user || empty($user->phone_number)) {
                 return;
-            }
-
-            if (!$user->canSendSMS()) {
-                $smsConfig = settings('sms_gateway');
-                if (!$smsConfig || !$smsConfig['enabled'] || !$smsConfig['use_as_system_gateway']) {
-                    return;
-                }
             }
 
             $order = $subscription->order;
@@ -459,11 +578,48 @@ class ObjectsController extends BaseController
                 . "Transaction ID: {$txnId}\n"
                 . "Thank you for your payment.";
 
-            sendSMS($user->phone_number, $body, $user);
+            $smsConfig = settings('sms_gateway');
+            if (! $smsConfig || ! $smsConfig['enabled'] || ! $smsConfig['request_method']) {
+                return;
+            }
+
+            $smsManager = new \Tobuli\Helpers\SMS\SMSGatewayManager();
+            $sender = $smsManager->loadSender($this->user, $smsConfig);
+            $sender->send($user->phone_number, $body);
         } catch (\Exception $e) {
             \Log::error('ObjectsController: SMS send failed', [
                 'error' => $e->getMessage(),
                 'subscription_id' => $subscription->id ?? null,
+            ]);
+        }
+    }
+
+    private function sendBulkPaymentSms($devices, $plan, $months, $totalAmount)
+    {
+        try {
+            $user = $this->user;
+
+            if (!$user || empty($user->phone_number)) {
+                return;
+            }
+
+            $smsConfig = settings('sms_gateway');
+            if (! $smsConfig || ! $smsConfig['enabled'] || ! $smsConfig['request_method']) {
+                return;
+            }
+
+            $body = "Bulk payment successful!\n"
+                . "Plan: {$plan->title} ({$months} month(s))\n"
+                . "Devices: {$devices->count()}\n"
+                . "Total Amount: {$totalAmount}\n"
+                . "Thank you for your payment.";
+
+            $smsManager = new \Tobuli\Helpers\SMS\SMSGatewayManager();
+            $sender = $smsManager->loadSender($this->user, $smsConfig);
+            $sender->send($user->phone_number, $body);
+        } catch (\Exception $e) {
+            \Log::error('ObjectsController: Bulk SMS send failed', [
+                'error' => $e->getMessage(),
             ]);
         }
     }
@@ -487,25 +643,17 @@ class ObjectsController extends BaseController
                 return;
             }
 
-            $smsUser = $this->user;
-            if (! $smsUser->canSendSMS()) {
-                $smsConfig = settings('sms_gateway');
-                if (! $smsConfig || ! $smsConfig['enabled'] || ! $smsConfig['use_as_system_gateway']) {
-                    return;
-                }
+            $status = $active ? 'activated' : 'deactivated';
+            $body = "Device {$device->name} has been {$status} by the system.\nIMEI: {$device->imei}";
+
+            $smsConfig = settings('sms_gateway');
+            if (! $smsConfig || ! $smsConfig['enabled'] || ! $smsConfig['request_method']) {
+                return;
             }
 
-            $status = $active ? 'activated' : 'deactivated';
-            $body = "Device {$device->name} has been {$status} by admin.\nIMEI: {$device->unique_id}";
-
-            sendSMS($deviceUser->phone_number, $body, $smsUser);
-
-            \Log::info('ObjectsController: Activation SMS sent', [
-                'device_id' => $device->id,
-                'user_id' => $deviceUser->id,
-                'phone' => $deviceUser->phone_number,
-                'status' => $status,
-            ]);
+            $smsManager = new \Tobuli\Helpers\SMS\SMSGatewayManager();
+            $sender = $smsManager->loadSender($this->user, $smsConfig);
+            $sender->send($deviceUser->phone_number, $body);
         } catch (\Exception $e) {
             \Log::error('ObjectsController: Activation SMS failed', [
                 'device_id' => $device->id ?? null,

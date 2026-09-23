@@ -120,6 +120,7 @@ return array(
     'assign_selected' => 'Assign selected',
     'activate_selected' => 'Activate selected',
     'inactivate_selected' => 'Inactivate selected',
+    'bulk_payment' => 'Bulk Payment',
     'autogenerate' => 'Autogenerate',
     'manual' => 'Manual',
     'delete_all' => 'Delete all',

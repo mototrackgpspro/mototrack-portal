@@ -6,6 +6,7 @@ use GuzzleHttp\Exception\ClientException;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Exception\ServerException;
 use Tobuli\Entities\Device;
+use Tobuli\Entities\Event;
 use Tobuli\Entities\SendQueue;
 use Tobuli\Helpers\Alerts\Notification\Input\InputAwareInterface;
 use Tobuli\Helpers\Alerts\Notification\Input\InputInitTrait;
@@ -43,6 +44,18 @@ class PushNotification extends AbstractNotification implements InputAwareInterfa
     public function send(SendQueue $sendQueue, $receiver): void
     {
         $device = $sendQueue->data instanceof Device ? $sendQueue->data : $sendQueue->data->device;
+
+        if (in_array($sendQueue->type, [Event::TYPE_IDLE_DURATION, Event::TYPE_POI_IDLE_DURATION], true)) {
+            if (!$device || $device->getEngineStatus() !== true) {
+                return;
+            }
+
+            $speed = $device->getSpeed($device->positionTraccar());
+
+            if (!is_numeric($speed) || (float) $speed !== 0.0) {
+                return;
+            }
+        }
 
         switch ($sendQueue->type) {
             case 'expiring_user':

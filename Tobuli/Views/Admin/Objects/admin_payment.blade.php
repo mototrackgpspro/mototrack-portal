@@ -54,6 +54,16 @@
         });
     </script>
     @endif
+
+    <script>
+        function admin_payment_modal_callback(res) {
+            if (res && res.status) {
+                setTimeout(function () {
+                    window.location.reload();
+                }, 600);
+            }
+        }
+    </script>
 @stop
 
 @section('footer')

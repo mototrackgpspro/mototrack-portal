@@ -84,6 +84,8 @@ class DeviceUsersService
                 'group_id' => $group_id
             ]
         ], false);
+
+        $this->syncAlerts($device, $user_id);
     }
 
     /**
@@ -137,6 +139,49 @@ class DeviceUsersService
             $query->sync($users);
         }
 
+        if (!$users instanceof UsersLoader) {
+            foreach ($users as $user_id) {
+                $this->syncAlerts($device, $user_id);
+            }
+        }
+    }
+
+    /**
+     * Attach a device to all active alerts owned by the given user,
+     * so newly assigned devices automatically trigger alert notifications.
+     *
+     * @param Device $device
+     * @param int $user_id
+     */
+    public function syncAlerts(Device $device, $user_id)
+    {
+        $alert_ids = \DB::table('alerts')
+            ->where('user_id', $user_id)
+            ->where('active', 1)
+            ->pluck('id');
+
+        if ($alert_ids->isEmpty()) {
+            return;
+        }
+
+        $existing = \DB::table('alert_device')
+            ->where('device_id', $device->id)
+            ->whereIn('alert_id', $alert_ids)
+            ->pluck('alert_id')
+            ->all();
+
+        $insert = $alert_ids->reject(function ($alert_id) use ($existing) {
+            return in_array($alert_id, $existing);
+        })->map(function ($alert_id) use ($device) {
+            return [
+                'alert_id'  => $alert_id,
+                'device_id' => $device->id,
+            ];
+        });
+
+        if ($insert->isNotEmpty()) {
+            \DB::table('alert_device')->insert($insert->all());
+        }
     }
 
     /**

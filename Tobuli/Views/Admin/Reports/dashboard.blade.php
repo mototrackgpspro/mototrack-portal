@@ -77,7 +77,7 @@
             <div class="dash-card card-expiring">
                 <div class="card-label">Expiring Soon</div>
                 <div class="card-value">{{ $expiringSoon }}</div>
-                <div class="card-sub">within 30 days</div>
+                <div class="card-sub">within 7 days</div>
             </div>
             <div class="dash-card card-online">
                 <div class="card-label">Online</div>

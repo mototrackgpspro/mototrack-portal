@@ -3,9 +3,9 @@
 @section('content')
     <div class="panel panel-default" id="table_unregistered_devices_log">
 
-        <div class="panel-heading">
+        {{-- <div class="panel-heading">
             <div class="panel-title"><i class="icon logs"></i> {{ trans('admin.unregistered_devices_log') }}</div>
-        </div>
+        </div> --}}
 
         <div class="panel-body" data-table>
             @include('Admin.UnregisteredDevicesLog.table')

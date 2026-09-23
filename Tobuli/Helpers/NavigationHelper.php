@@ -367,11 +367,11 @@ function getNavigation() {
                 'childs' => ''
             ];
 
-            $childs[] = [
-                    'title' =>  '<span class="text">' . trans('admin.unregistered_devices_log') . '</span>',
-                    'route' => 'admin.unregistered_devices_log.index',
-                    'childs' => ''
-                ];
+            // $childs[] = [
+            //         'title' =>  '<span class="text">' . trans('admin.unregistered_devices_log') . '</span>',
+            //         'route' => 'admin.unregistered_devices_log.index',
+            //         'childs' => ''
+            //     ];
 
             $childs[] = [
                 'title' =>  '<span class="text">' . trans('admin.model_change_logs') . '</span>',

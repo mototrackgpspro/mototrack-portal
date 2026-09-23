@@ -29,7 +29,7 @@ class DashboardController extends Controller
                     $expired++;
                 } elseif ($device->expiration_date && $device->expiration_date !== '0000-00-00' && $device->expiration_date !== '0000-00-00 00:00:00') {
                     $expiresAt = Carbon::parse($device->expiration_date);
-                    if ($expiresAt->isFuture() && $expiresAt->diffInDays(Carbon::now()) <= 30) {
+                    if ($expiresAt->isFuture() && $expiresAt->diffInDays(Carbon::now()) <= 7) {
                         $expiringSoon++;
                     }
                 }

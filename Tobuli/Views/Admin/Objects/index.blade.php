@@ -45,6 +45,11 @@
                         <i class="fa fa-download" title="{{ trans('admin.export_devices') }}"></i>
                     </a>
                 </li>
+                <li role="presentation" class="">
+                    <a href="javascript:" type="button" class="" data-multi="bulk_payment">
+                        <i class="fa fa-credit-card" title="{{ trans('admin.bulk_payment') }}"></i>
+                    </a>
+                </li>
                 @endif
                 @if(config('addon.devices_bulk_delete') && Auth::User()->isAdmin())
                     <li role="presentation" class="">
@@ -117,8 +122,17 @@
         set_inactive: {
             url: '{{ route("admin.objects.set_active", 0) }}',
             method: 'POST'
+        },
+        bulk_payment: {
+            url: '{{ route("admin.objects.bulk_payment.modal") }}',
+            modal: '{{$section}}_bulk_payment',
+            method: 'GET'
         }
     });
+
+    function {{ $section }}_bulk_payment_modal_callback() {
+        tables.get('table_{{ $section }}');
+    }
 
     function {{ $section }}_assign_modal_callback() {
         tables.get('table_{{ $section }}');

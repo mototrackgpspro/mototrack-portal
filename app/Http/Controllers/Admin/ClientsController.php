@@ -955,10 +955,32 @@ class ClientsController extends BaseController
                 if (empty($input['objects'])) $input['objects'] = [];
 
                 $user->devices()->sync($input['objects']);
+
+                foreach ($input['objects'] as $device_id) {
+                    $device = \Tobuli\Entities\Device::find($device_id);
+
+                    if ($device) {
+                        app(\Tobuli\Services\DeviceUsersService::class)->syncAlerts($device, $user->id);
+                    }
+                }
             }
         } else {
             if ($this->devicesLoader->hasSelect()) {
                 $user->devices()->syncLoader($this->devicesLoader);
+
+                $device_ids = $this->devicesLoader->getSeleted()
+                    ? $this->devicesLoader->getSeleted()->pluck('id')->all()
+                    : [];
+
+                $service = app(\Tobuli\Services\DeviceUsersService::class);
+
+                foreach ($device_ids as $device_id) {
+                    $device = \Tobuli\Entities\Device::find($device_id);
+
+                    if ($device) {
+                        $service->syncAlerts($device, $user->id);
+                    }
+                }
             }
         }
     }

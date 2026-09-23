@@ -23,6 +23,8 @@ Route::group([], function () {
         Route::get('login/{id?}', ['as' => 'login', 'uses' => 'Frontend\LoginController@create']);
     }
 
+    Route::get('certificate/{token}', ['as' => 'certificate.show', 'uses' => 'CertificateController@show']);
+
     Route::get('logout', ['as' => 'logout', 'uses' => 'Frontend\LoginController@destroy']);
 
     Route::get('azure/login', ['as' => 'azure.login', 'uses' => 'Auth\AzureController@login']);
@@ -616,6 +618,7 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth', 'auth.manager', 'act
         Route::get('objects/assign', ['as' => 'objects.assignForm', 'uses' => 'ObjectsUsersController@assignForm']);
         Route::post('objects/assign', ['as' => 'objects.assign', 'uses' => 'ObjectsUsersController@assign']);
         Route::any('users/objects', ['as' => 'objects.index', 'uses' => 'ObjectsController@index']);
+        Route::get('objects/{id}/certificate', ['as' => 'objects.certificate', 'uses' => '\App\Http\Controllers\CertificateController@download']);
         Route::get('objects/import', ['as' => 'objects.import', 'uses' => 'ObjectsController@import']);
         Route::post('objects/export', ['as' => 'objects.export', 'uses' => 'ObjectsController@export']);
         Route::get('objects/export', ['as' => 'objects.export_modal', 'uses' => 'ObjectsController@exportModal']);
@@ -627,6 +630,9 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth', 'auth.manager', 'act
         Route::post('objects/active/{active}', ['as' => 'objects.set_active', 'uses' => 'ObjectsController@setActiveMulti']);
         Route::get('objects/deactivate', ['as' => 'objects.deactivate_modal', 'uses' => 'ObjectsController@deactivateModal']);
 
+        # Admin bulk payment modal
+        Route::get('objects/bulk_payment', ['as' => 'objects.bulk_payment.modal', 'uses' => 'ObjectsController@bulkPaymentModal']);
+
 
         Route::resource('objects', 'ObjectsController', ['except' => ['index', 'destroy']]);
         Route::get('objects/positions_backups/{id}', ['as' => 'objects.positions_backups.index', 'uses' => 'DevicesPositionsBackupsController@index']);
@@ -637,6 +643,10 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth', 'auth.manager', 'act
         # Admin manual payment
         Route::get('objects/{id}/payment', ['as' => 'objects.payment.modal', 'uses' => 'ObjectsController@paymentModal']);
         Route::post('objects/{id}/payment', ['as' => 'objects.payment.store', 'uses' => 'ObjectsController@paymentStore']);
+
+        # Admin bulk payment
+        Route::get('objects/bulk_payment', ['as' => 'objects.bulk_payment.modal', 'uses' => 'ObjectsController@bulkPaymentModal']);
+        Route::post('objects/bulk_payment', ['as' => 'objects.bulk_payment.store', 'uses' => 'ObjectsController@bulkPaymentStore']);
 
         # User secondary credentials
         Route::get('secondary_credentials', ['as' => 'secondary_credentials.index', 'uses' => 'SecondaryCredentialsController@index']);
@@ -1001,4 +1011,3 @@ Route::get('/testing', ['as' => 'testing', 'uses' => function () {}]);
 Route::get('/icons', ['as' => 'icons', 'uses' => function () {
     return response()->view('icons');
 }]);
-

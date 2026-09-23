@@ -30,9 +30,11 @@ class VehiclesController extends Controller
         ];
 
         foreach ($devices as $device) {
+            $status = $device->getStatus();
+
             if (!$device->active) {
                 $summary['suspended']++;
-            } elseif ($device->getStatus() === Device::STATUS_ONLINE) {
+            } elseif (in_array($status, [Device::STATUS_ONLINE, Device::STATUS_ENGINE, Device::STATUS_ACK])) {
                 $summary['online']++;
             } else {
                 $summary['offline']++;

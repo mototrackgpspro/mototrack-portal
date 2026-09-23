@@ -10,6 +10,7 @@
                 }
                 if (Auth::User()->perm('devices', 'edit')) {
                     $multiActions = array_merge($multiActions, [
+                        'bulk_payment' => trans('admin.bulk_payment'),
                         'assign' => trans('admin.assign_selected'),
                         'set_active' => trans('admin.activate_selected'),
                         'set_inactive' => trans('admin.inactivate_selected')
@@ -149,6 +150,11 @@
                                     </li>
                                 @endif
                                 @if( Auth::User()->perm('devices', 'view') )
+                                    <li>
+                                        <a href="{{ route('admin.objects.certificate', ['id' => $item->id]) }}">
+                                            Generate Certificate
+                                        </a>
+                                    </li>
                                     <li>
                                         <a href="{{ route('devices.follow_map', [$item->id]) }}" onClick="dialogWindow(event, '{{$item->name}}');" >
                                             {{ trans('front.follow') }}
