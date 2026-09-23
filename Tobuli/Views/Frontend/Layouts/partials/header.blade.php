@@ -1,5 +1,5 @@
 <style>
-    /* ===== navy top-nav for the objects (map) page — mirrors Admin/Layouts/default ===== */
+    /* ===== top-nav for the objects (map) page — same design as Admin/Layouts/default ===== */
     :root{
         --navy:#123a6b;
         --navy-dark:#0d2b52;
@@ -8,68 +8,116 @@
         --blue-soft:#eaf2fc;
         --text-dark:#23324a;
         --border-grey:#e3e7ee;
+        --topnav-h:64px;
+        --brand-w:240px;
+        --ui-font:14px;
+        --ui-icon:17px;
+        --topnav-bg:#0e4e9f;
+        --topnav-hover:#0c3f88;
+        --topnav-active:#0a2a5a;
     }
 
-    /* remove old top white strip / fold effects */
     #header.folded{
         position:relative;
         z-index:1100;
-        background:var(--navy);
+        background:var(--topnav-bg);
     }
     #header.folded:before{ display:none; }
 
-    /* ============ TOP NAVBAR (same look as admin panel) ============ */
+    /* Bootstrap modals sit at z-index 1040 (backdrop) / 1050 (dialog). The header must stay above the
+       map (1100) normally, but drop below the modal while one is open — otherwise it covers the
+       top of the dialog and isn't dimmed by the backdrop. */
+    body.modal-open #header.folded{ z-index:1030; }
+
+    /* ============ TOP NAVBAR ============ */
     #header .top-nav{
-        height:56px;
-        background:var(--navy) !important;
-        background-color:var(--navy) !important;
+        height:var(--topnav-h);
+        min-height:var(--topnav-h);
+        background:var(--topnav-bg) !important;
+        background-color:var(--topnav-bg) !important;
         display:flex;
         align-items:stretch;
         padding:0;
         margin:0;
-        box-shadow:0 1px 3px rgba(0,0,0,.15);
+        box-shadow:0 2px 4px rgba(0,0,0,.18);
         position:relative;
         z-index:50;
         border:none;
+        border-radius:0;
         font-size:13px;
         font-weight:400;
     }
+
+    /* white logo tab with rounded, tapered sides */
     #header .top-nav .brand-block{
-        width:230px;
-        background:#fff;
-        display:flex;
-        align-items:center;
-        padding:0 18px;
-        flex-shrink:0;
+      position:relative;
+      width:var(--brand-w);
+      margin:0 14px 0 4px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:0 28px 8px;
+      flex-shrink:0;
+      background:transparent;
+      z-index:1;
+    }
+    /* white "hanging tab": rounded bottom corners, slightly tapered sides,
+       soft grey-blue fade at the bottom and a shadow under the edge */
+    #header .top-nav .brand-block::before{
+      content:"";
+      position:absolute;
+      top:0; bottom:7px;
+      left:16px; right:16px;
+      background:linear-gradient(to bottom, #fff 0%, #fff 55%, #f1f4f9 80%, #d6e0ee 100%);
+      border-radius:0 0 20px 20px;
+      box-shadow:0 2px 2px rgba(0,0,0,.28), 0 4px 8px rgba(0,0,0,.18);
+      transform:perspective(160px) rotateX(-3deg);
+      transform-origin:top center;
+      z-index:-1;
+    }
+    /* curved "shoulders" where the tab meets the top edge of the bar */
+    #header .top-nav .brand-block::after{
+      content:"";
+      position:absolute;
+      top:0; left:0; right:0;
+      height:18px;
+      background:
+        radial-gradient(circle at 0 100%, transparent 16px, #fff 16.5px) left top / 17px 18px no-repeat,
+        radial-gradient(circle at 100% 100%, transparent 16px, #fff 16.5px) right top / 17px 18px no-repeat;
+      pointer-events:none;
+      z-index:-1;
     }
     #header .top-nav .brand-block .navbar-brand{
         background:transparent;
         border:none;
-        max-width:260px;
+        float:none;
         height:100%;
         width:100%;
+        max-width:none;
         padding:0;
-        margin:0;
+        margin:0 !important;
         color:#202020;
         display:flex;
         align-items:center;
+        justify-content:center;
     }
     #header .top-nav .brand-block .navbar-brand:before,
     #header .top-nav .brand-block .navbar-brand:after{ display:none; }
+    /* logo fills the white tab (scaled up or down, never distorted) */
     #header .top-nav .brand-block .navbar-brand img{
-        max-width:220px;
-        max-height:150px;
+        display:block;
+        height:calc(var(--topnav-h) - 22px);
         width:auto;
-        height:auto;
-        margin-right:8px;
+        max-width:100%;
+        max-height:none;
+        margin:0;
         object-fit:contain;
-        display:inline;
-        vertical-align:middle;
     }
 
     #header .top-nav .main-nav{
         display:flex;
         flex:1;
+        min-width:0;
         margin:0;
         padding:0;
         list-style:none;
@@ -81,57 +129,61 @@
     #header .top-nav .main-nav:after{ display:none !important; }
     #header .top-nav .main-nav > li{
         display:flex;
-        flex-direction:column;
-        align-items:center;
-        justify-content:center;
-        color:#c4d3ea;
-        width:110px;
-        font-size:12px;
-        border-right:1px solid rgba(255,255,255,.06);
+        align-items:stretch;
+        color:#fff;
+        font-size:var(--ui-font);
         position:relative;
         float:none;
     }
     #header .top-nav .main-nav > li > a{
         display:flex;
-        flex-direction:column;
+        flex-direction:row;
         align-items:center;
         justify-content:center;
-        gap:3px;
-        width:100%;
+        gap:9px;
         height:100%;
-        color:#c4d3ea;
-        font-size:12px;
+        padding:0 20px;
+        color:#fff;
+        font-size:var(--ui-font);
+        font-weight:400;
+        line-height:1.2;
+        white-space:nowrap;
         background:transparent;
         text-decoration:none;
-        padding:0;
-        line-height:1.3;
+        transition:background .15s ease;
     }
-    #header .top-nav .main-nav > li > a:hover{ color:#fff; background:var(--navy-dark); }
+    #header .top-nav .main-nav > li > a:hover,
+    #header .top-nav .main-nav > li > a:focus{ color:#fff; background:var(--topnav-hover); }
     #header .top-nav .main-nav > li.active > a,
     #header .top-nav .main-nav > li.open > a{
-        background:var(--navy-dark);
+        background:var(--topnav-active);
         color:#fff;
-        box-shadow:inset 0 -3px 0 var(--blue-accent);
+        box-shadow:none;
     }
-    #header .top-nav .main-nav li .icon{ font-size:16px; line-height:1.2; }
+    #header .top-nav .main-nav li .icon{ font-size:var(--ui-icon); line-height:1; color:#fff; }
     #header .top-nav .main-nav > li > a .icon+.text{ display:inline; }
-    #header .top-nav .main-nav li .text{ vertical-align:middle; }
+    #header .top-nav .main-nav li .text{ display:inline; vertical-align:middle; }
     #header .top-nav .main-nav li .caret{ border-top-color:currentColor; margin-left:2px; }
-    #header .top-nav .main-nav > li:last-child{
-        margin-left:auto;
-        width:auto;
-        min-width:150px;
-        padding:0 16px;
-        border-right:none;
-        border-left:1px solid rgba(255,255,255,.06);
-        font-weight:600;
-        color:#fff;
+    #header .top-nav .main-nav > li.language-selection .icon img{
+        width:24px; height:auto; padding:0; border:none; border-radius:2px; background:transparent;
     }
-    #header .top-nav .main-nav > li:last-child > a{
-        flex-direction:row;
-        font-weight:600;
-        color:#fff;
+    #header .top-nav .main-nav > li > a > .badge{ margin-left:-4px; }
+
+    /* "My account" + language sit on the far right, account in bold with a ▼ */
+    #header .top-nav .main-nav > li:nth-last-child(2){ margin-left:auto; }
+    #header .top-nav .main-nav > li:nth-last-child(2) > a{ font-weight:700; padding-right:40px; }
+    #header .top-nav .main-nav > li:nth-last-child(2)::after{
+        content:"";
+        position:absolute;
+        right:18px;
+        top:50%;
+        margin-top:-3px;
+        border-left:7px solid transparent;
+        border-right:7px solid transparent;
+        border-top:8px solid #fff;
+        pointer-events:none;
     }
+
     #header .top-nav .main-nav > li > ul.dropdown-menu{
         top:100%;
         margin-top:0;
@@ -174,27 +226,37 @@
     .navbar-main .navbar-toggle:focus,
     .navbar-main .navbar-toggle:hover{ background-color:transparent !important; }
 
-    /* ============ RESPONSIVE (same breakpoints as admin) ============ */
+    /* ============ RESPONSIVE ============ */
+    @media (max-width: 1500px){
+        :root{ --brand-w:220px; }
+        #header .top-nav .brand-block{ padding:0 24px 8px; }
+        #header .top-nav .main-nav > li > a{ padding:0 14px; }
+        #header .top-nav .main-nav > li:nth-last-child(2) > a{ padding-right:36px; }
+    }
     @media (max-width: 1199px){
-        #header .top-nav .brand-block{ width:200px; }
-        #header .top-nav .main-nav > li{ width:96px; }
+        :root{ --topnav-h:58px; --brand-w:190px; --ui-font:13px; --ui-icon:16px; }
+        #header .top-nav .brand-block{ margin:0 8px 0 4px; padding:0 22px 7px; }
+        #header .top-nav .main-nav > li > a{ padding:0 10px; gap:6px; }
+        #header .top-nav .main-nav > li:nth-last-child(2) > a{ padding-right:30px; }
+        #header .top-nav .main-nav > li:nth-last-child(2)::after{ right:12px; }
     }
     @media (max-width: 991px){
-        #header .top-nav .brand-block{ width:170px; padding:0 14px; }
-        #header .top-nav .brand-block .navbar-brand img{ max-width:130px; }
-        #header .top-nav .main-nav > li{ width:88px; font-size:11px; }
-        #header .top-nav .main-nav > li:last-child{ min-width:120px; padding:0 10px; }
+        :root{ --brand-w:160px; --ui-font:12.5px; --ui-icon:15px; }
+        #header .top-nav .brand-block{ padding:0 20px 7px; }
+        #header .top-nav .main-nav > li > a{ padding:0 8px; }
     }
     @media (max-width: 767px){
+        :root{ --topnav-h:56px; }
         #header .top-nav .navbar-toggle{ display:block !important; margin-left:auto !important; padding:0 16px !important; }
         #header .top-nav{
             flex-wrap:nowrap !important;
-            height:56px !important;
-            min-height:56px !important;
             position:relative !important;
         }
-        #header .top-nav .brand-block{ width:auto !important; flex:1 !important; padding:0 14px !important; }
-        #header .top-nav .brand-block .navbar-brand img{ max-width:130px !important; height:auto !important; }
+        #header .top-nav .brand-block{ width:auto !important; flex:1 !important; margin:0 !important; padding:0 14px !important; justify-content:flex-start !important; }
+        #header .top-nav .brand-block::before{ transform:none !important; border-radius:0 !important; bottom:0 !important; left:0 !important; right:0 !important; box-shadow:none !important; background:#fff !important; }
+        #header .top-nav .brand-block::after{ display:none !important; }
+        #header .top-nav .brand-block .navbar-brand{ justify-content:flex-start !important; }
+        #header .top-nav .brand-block .navbar-brand img{ height:40px !important; max-width:170px !important; }
         #header .top-nav .main-nav{
             display:none !important;
             position:absolute !important;
@@ -217,11 +279,12 @@
         #header .top-nav.open .main-nav{ display:flex !important; }
         #header .top-nav .main-nav > li{
             width:100% !important;
-            border-right:none !important;
             border-bottom:1px solid rgba(255,255,255,.06) !important;
             float:none !important;
             display:block !important;
+            margin-left:0 !important;
         }
+        #header .top-nav .main-nav > li::after{ display:none !important; }
         #header .top-nav .main-nav > li > a{
             flex-direction:row !important;
             justify-content:flex-start !important;
@@ -230,22 +293,15 @@
             width:100% !important;
             height:auto !important;
             color:#c4d3ea !important;
-            font-size:13px !important;
+            font-size:14px !important;
+            font-weight:400 !important;
             background:transparent !important;
             text-decoration:none !important;
         }
         #header .top-nav .main-nav > li > a:hover,
-        #header .top-nav .main-nav > li > a:focus{ color:#fff !important; background:var(--navy-dark) !important; }
+        #header .top-nav .main-nav > li > a:focus{ color:#fff !important; background:var(--topnav-active) !important; }
         #header .top-nav .main-nav li .icon{ font-size:15px !important; }
         #header .top-nav .main-nav li .text{ display:inline !important; }
-        #header .top-nav .main-nav > li:last-child{
-            margin-left:0 !important;
-            width:100% !important;
-            min-width:0 !important;
-            padding:0 !important;
-            border-left:none !important;
-        }
-        #header .top-nav .main-nav > li:last-child > a{ flex-direction:row !important; justify-content:flex-start !important; }
         #header .top-nav .main-nav > li > ul.dropdown-menu{
             position:static !important;
             float:none !important;
@@ -293,6 +349,42 @@
                 <a class="navbar-brand" href="/" title="{{ Appearance::getSetting('server_name') }}"><img src="{{ Appearance::getAssetFileUrl('logo') }}"></a>
             @endif
         </div>
+<script>
+/* Trim transparent / white padding around the uploaded logo so it can fill the header tab.
+   Safe: on any error (e.g. image from another domain) the original logo is left untouched. */
+(function () {
+    var img = document.querySelector('.brand-block img');
+    if (!img) return;
+    function trimLogo() {
+        try {
+            if (img.getAttribute('data-trimmed')) return;
+            var w = img.naturalWidth, h = img.naturalHeight;
+            if (!w || !h) return;
+            var c = document.createElement('canvas'); c.width = w; c.height = h;
+            var ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0);
+            var d = ctx.getImageData(0, 0, w, h).data, top = h, left = w, right = -1, bottom = -1;
+            for (var y = 0; y < h; y++) {
+                for (var x = 0; x < w; x++) {
+                    var i = (y * w + x) * 4;
+                    var empty = d[i + 3] < 12 || (d[i] > 245 && d[i + 1] > 245 && d[i + 2] > 245);
+                    if (!empty) {
+                        if (x < left) left = x; if (x > right) right = x;
+                        if (y < top) top = y; if (y > bottom) bottom = y;
+                    }
+                }
+            }
+            if (right < 0) return;
+            var cw = right - left + 1, ch = bottom - top + 1;
+            if (cw * ch > w * h * 0.85) return; // nothing worth trimming
+            var out = document.createElement('canvas'); out.width = cw; out.height = ch;
+            out.getContext('2d').drawImage(c, left, top, cw, ch, 0, 0, cw, ch);
+            img.setAttribute('data-trimmed', '1');
+            img.src = out.toDataURL('image/png');
+        } catch (e) {}
+    }
+    if (img.complete) trimLogo(); else img.addEventListener('load', trimLogo);
+})();
+</script>
 
         <button type="button" class="navbar-toggle collapsed" id="navToggle" onclick="this.closest('.top-nav').classList.toggle('open'); document.querySelectorAll('#header .top-nav .main-nav > li.dropdown.open').forEach(function(o){ o.classList.remove('open'); });">
             <span class="sr-only">Toggle navigation</span>

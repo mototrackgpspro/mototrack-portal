@@ -1,163 +1,125 @@
 <style>
-    /* ===== admin-style icon rail (objects page, admin only) ===== */
+    /* ===== admin sidebar on the objects (map) page — same as the admin panel sidebar,
+       wide (icon + label) and collapsible to a narrow icon strip ===== */
+    body.adminrail-open{ --rail-cur:calc(var(--brand-w, 240px) + 4px); }
+    body.adminrail-open.rail-narrow{ --rail-cur:68px; }
 
-    /* offset everything right by rail width while rail is open */
-    body.adminrail-open #usersPanel{ left:96px; }
-    body.adminrail-open #sidebar{ left:96px; }
-    body.adminrail-open.userpanel-open #sidebar{ left:346px; }
-    @media(min-width:768px){ body.adminrail-open.userpanel-open #sidebar{ left:396px; } }
-    @media(min-width:992px){ body.adminrail-open.userpanel-open #sidebar{ left:426px; } }
+    /* everything to the right of the rail is offset by its current width */
+    body.adminrail-open #usersPanel{ left:var(--rail-cur); }
+    body.adminrail-open #sidebar{ left:var(--rail-cur); }
+    body.adminrail-open.userpanel-open #sidebar{ left:calc(var(--rail-cur) + 250px); }
+    @media(min-width:768px){ body.adminrail-open.userpanel-open #sidebar{ left:calc(var(--rail-cur) + 300px); } }
+    @media(min-width:992px){ body.adminrail-open.userpanel-open #sidebar{ left:calc(var(--rail-cur) + 330px); } }
+    body.adminrail-open #usersPanel.collapsed + #sidebar{ left:var(--rail-cur)!important; }
 
     /* map resizes side-by-side with the rail */
     body.adminrail-open #mapWrap{
-        left:96px;
-        width:calc(100% - 96px);
+        left:var(--rail-cur);
+        width:calc(100% - var(--rail-cur));
     }
 
-    /* when the rail is collapsed, everything returns to default */
-    body.rail-collapsed #usersPanel{ left:0; }
-    body.rail-collapsed #sidebar{ left:0; }
-    body.rail-collapsed.userpanel-open #sidebar{ left:250px; }
-    @media(min-width:768px){ body.rail-collapsed.userpanel-open #sidebar{ left:300px; } }
-    @media(min-width:992px){ body.rail-collapsed.userpanel-open #sidebar{ left:330px; } }
-    body.rail-collapsed #mapWrap{ left:0; width:100%; }
+    body.adminrail-open #usersPanel,
+    body.adminrail-open #sidebar,
+    body.adminrail-open #mapWrap{ transition:left .2s ease, width .2s ease; }
 
-    /* users panel collapsed alongside rail (users panel partial forces sidebar left:0) */
-    body.adminrail-open #usersPanel.collapsed + #sidebar{ left:96px!important; }
-    body.rail-collapsed #usersPanel.collapsed + #sidebar{ left:0!important; }
-
-    /* when sidebar is collapsed, show its .btn-collapse on the rail's right edge */
+    /* collapse handles of the panels stay attached to their own edge */
     body.adminrail-open #sidebar.collapsed .btn-collapse{ left:0px; }
-    body.rail-collapsed #sidebar.collapsed .btn-collapse{ left:0; }
     body.adminrail-open.userpanel-open #sidebar.collapsed .btn-collapse{ left:0px; }
-
-    /* when users panel is collapsed, show its .btn-collapse on the rail's right edge */
     body.adminrail-open #usersPanel.collapsed .btn-collapse{ left:0px; }
-    body.rail-collapsed #usersPanel.collapsed .btn-collapse{ left:0; }
     body.adminrail-open.sidebar-collapsed #usersPanel.collapsed .btn-collapse{ left:0px; }
 
-    /* rail — exact copy of the admin panel .icon-rail */
+    /* the rail */
     #adminRail{
         position:absolute;
         z-index:1001;
         bottom:0;
         left:0;
-        top: 56px;
+        top:var(--topnav-h, 56px);
         height:auto;
-        width:96px;
+        width:var(--rail-cur, 220px);
         background:#fff;
-        flex-shrink:0;
         display:flex;
         flex-direction:column;
-        align-items:center;
-        padding-top:14px;
-        border-right:1px solid #e3e7ee;
-        -webkit-transition:width .3s ease;
-        transition:width .3s ease;
-    }
-    #adminRail.collapsed{
-        width:0;
-        border-right:none;
-    }
-    #adminRail.collapsed .rail-item{ display:none; }
-
-    /* collapse button — identical to sidebar .btn-collapse */
-    #adminRail .btn-collapse{
-        position:absolute;
-        z-index:1001;
-        left:100%;
-        top:30%;
-        width:20px;
-        height:40px;
-        line-height:40px;
-        -webkit-box-shadow:3px 0 7px rgba(0,0,0,.175);
-        box-shadow:3px 0 7px rgba(0,0,0,.175);
-    }
-    #adminRail .btn-collapse:before{
-        left:0;
-        bottom:100%;
-        border-bottom:20px solid #f9f9f9;
-        border-right:20px solid transparent;
-    }
-    #adminRail .btn-collapse:after{
-        left:0;
-        top:100%;
-        border-top:20px solid #f9f9f9;
-        border-right:20px solid transparent;
-    }
-    #adminRail .btn-collapse i:before{ content:"\e926"; }
-    #adminRail.collapsed .btn-collapse i:before{ content:"\e944"; }
-
-    /* rail items — exact copy of the admin panel .rail-item */
-    #adminRail .rail-item{
-        width:80px;
-        text-align:center;
-        padding:14px 0;
-        color:#7c8aa0;
-        font-size:11.5px;
-        font-weight:600;
-        border-radius:8px;
-        margin-bottom:8px;
-        display:block;
-        text-decoration:none;
+        align-items:stretch;
+        padding:10px 12px;
         box-sizing:border-box;
+        border-right:1px solid #e3e7ee;
+        overflow-y:auto;
+        overflow-x:hidden;
+        transition:width .2s ease, padding .2s ease;
+    }
+
+    #adminRail .rail-toggle{
+        display:flex;
+        align-items:center;
+        gap:12px;
+        width:100%;
+        padding:10px 14px;
+        margin:0 0 10px;
+        border:none;
+        border-bottom:1px solid #e3e7ee;
+        border-radius:0;
+        background:transparent;
+        color:#7c8aa0;
+        font-size:12px;
+        font-weight:600;
+        text-transform:uppercase;
+        letter-spacing:.5px;
+        cursor:pointer;
+        outline:none;
         white-space:nowrap;
     }
-    #adminRail .rail-item i{ display:block; font-size:20px; margin-bottom:6px; }
+    #adminRail .rail-toggle:hover{ color:#123a6b; }
+    #adminRail .rail-toggle i{ font-size:16px; width:20px; text-align:center; flex-shrink:0; }
+    #adminRail .rail-toggle .rail-label{ flex:1; text-align:left; }
+
+    #adminRail .rail-item{
+        display:flex;
+        align-items:center;
+        gap:12px;
+        width:100%;
+        padding:11px 14px;
+        margin-bottom:6px;
+        color:#23324a;
+        font-size:var(--ui-font, 14px);
+        font-weight:600;
+        border-radius:8px;
+        text-decoration:none;
+        white-space:nowrap;
+        overflow:hidden;
+        box-sizing:border-box;
+    }
+    #adminRail .rail-item i{ font-size:var(--ui-icon, 17px); width:20px; text-align:center; flex-shrink:0; color:#7c8aa0; margin:0; }
+    #adminRail .rail-item .rail-label{ overflow:hidden; text-overflow:ellipsis; }
     #adminRail .rail-item:hover:not(.active){ background:#f5f8fc; color:#123a6b; text-decoration:none; }
+    #adminRail .rail-item:hover:not(.active) i{ color:#2f7bd1; }
     #adminRail .rail-item.active{
         background:#2f7bd1;
         color:#fff;
         box-shadow:0 4px 10px rgba(47,123,209,.35);
     }
+    #adminRail .rail-item.active i{ color:#fff; }
 
-    /* rail dropdown — same as admin panel .rail-dropdown */
-    #adminRail .rail-dropdown{ position:relative; width:80px; margin-bottom:8px; }
-    #adminRail .rail-dropdown .rail-item{ width:100%; margin-bottom:0; }
-    #adminRail .rail-dropdown .rail-item:hover:not(.active){ background:#f5f8fc; color:#123a6b; }
-    #adminRail .rail-dropdown .dropdown-menu{
-        left:88px; top:0; width:180px;
-        border:1px solid #e3e7ee; border-radius:6px;
-        box-shadow:0 6px 16px rgba(0,0,0,.14);
-        padding:4px 0; background:#fff;
-    }
-    #adminRail .rail-dropdown .dropdown-menu > li{ display:block; margin:0; }
-    #adminRail .rail-dropdown .dropdown-menu > li > a{
-        display:flex; align-items:center; gap:10px; text-align:left;
-        padding:9px 14px; color:#23324a; font-size:12.5px; font-weight:500;
-        border-left:2px solid transparent; text-decoration:none; border-radius:0;
-    }
-    #adminRail .rail-dropdown .dropdown-menu > li > a > i{
-        font-size:13px; width:14px; text-align:center; color:#7c8aa0; margin:0;
-    }
-    #adminRail .rail-dropdown .dropdown-menu > li > a:hover,
-    #adminRail .rail-dropdown .dropdown-menu > li > a:focus{ background:#eaf2fc; color:#123a6b; }
-    #adminRail .rail-dropdown .dropdown-menu > li > a:hover > i{ color:#2f7bd1; }
-    #adminRail .rail-dropdown .dropdown-menu > li.active > a{
-        color:#2f7bd1; font-weight:600; border-left-color:#2f7bd1; background:#eaf2fc;
-    }
-    #adminRail .rail-dropdown .dropdown-menu > li.active > a > i{ color:#2f7bd1; }
+    /* narrow (collapsed) state */
+    body.rail-narrow #adminRail{ padding:10px 8px; }
+    body.rail-narrow #adminRail .rail-label,
+    body.rail-narrow #adminRail .rail-caret{ display:none; }
+    body.rail-narrow #adminRail .rail-toggle,
+    body.rail-narrow #adminRail .rail-item{ justify-content:center; padding-left:0; padding-right:0; gap:0; }
 
-/* rail icons — same FontAwesome glyphs as the admin panel rail */
-    #adminRail .rail-item i.fa{
+    /* rail icons — FontAwesome glyphs (template CSS has the font but not all classes) */
+    #adminRail i.fa{
         font-family:FontAwesome;
         font-style:normal;
         font-weight:normal;
         line-height:1;
+        -webkit-font-smoothing:antialiased;
     }
-    #adminRail .fa-th-large:before{ content:"\f009"; }
-    #adminRail .fa-bar-chart:before{ content:"\f080"; }
-    #adminRail .fa-file-text-o:before{ content:"\f0f6"; }
-    #adminRail .fa-list-alt:before{ content:"\f022"; }
+    #adminRail .fa-bars:before{ content:"\f0c9"; }
+    #adminRail .fa-angle-double-left:before{ content:"\f100"; }
     #adminRail .fa-users:before{ content:"\f0c0"; }
-    #adminRail .fa-th-list:before{ content:"\f00b"; }
     #adminRail .fa-tachometer:before{ content:"\f0e4"; }
     #adminRail .fa-sign-out:before{ content:"\f08b"; }
-    #adminRail .fa-road:before{ content:"\f018"; }
-    #adminRail .fa-map-pin:before{ content:"\f041"; }
-    #adminRail .fa-exchange:before{ content:"\f0ec"; }
-    #adminRail .fa-map-marker:before{ content:"\f041"; }
-    #adminRail .fa-clock-o:before{ content:"\f017"; }
 
     /* hide sidebar & rail menu on mobile devices */
     @media (max-width:767px){
@@ -168,7 +130,14 @@
     }
 </style>
 
+<script>
+    try { if (localStorage.getItem('mt_rail_narrow') === '1') document.body.classList.add('rail-narrow'); } catch (e) {}
+</script>
+
 <div id="adminRail">
+    <button type="button" class="rail-toggle" id="railToggle" title="Collapse / expand menu">
+        <i class="fa fa-bars"></i><span class="rail-label">Menu</span><i class="fa fa-angle-double-left rail-caret"></i>
+    </button>
     @include('Frontend.Layouts.partials.rail_menu')
 </div>
 
@@ -182,6 +151,24 @@
         btn.classList.toggle('active', !panel.classList.contains('collapsed'));
         app.updateCssState();
     };
+
+    // collapse / expand the rail (remembered per browser, shared with the admin panel).
+    // Kept outside `app` on purpose: app.js later runs `var app = {...}`, which replaces the object.
+    window.mtToggleRail = function() {
+        var narrow = !document.body.classList.contains('rail-narrow');
+        document.body.classList.toggle('rail-narrow', narrow);
+        try { localStorage.setItem('mt_rail_narrow', narrow ? '1' : '0'); } catch (e) {}
+        // let Leaflet re-measure the map once the width transition has finished
+        setTimeout(function() {
+            try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+        }, 250);
+    };
+
+    app.toggleRail = window.mtToggleRail;
+    (function () {
+        var btn = document.getElementById('railToggle');
+        if (btn) btn.addEventListener('click', function (e) { e.preventDefault(); window.mtToggleRail(); });
+    })();
 
     app.toggleSidebarBtn = function() {
         app.changeSetting('toggleSidebar');

@@ -10,11 +10,13 @@
 <style>
     /* front sidebar full height — like the admin panel sidebar */
     #sidebar{
-        top: 43px;
+        top: calc(var(--topnav-h, 56px) - 13px);
         bottom:0;
         height:auto;
         max-height:none !important;
     }
+    /* users panel starts right under the header (overrides its inline top) */
+    #usersPanel{ top: var(--topnav-h, 56px) !important; }
 </style>
 
 @include('Frontend.Popups.index_banners_top')

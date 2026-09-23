@@ -790,7 +790,6 @@ function Device(data) {
         parametersHTML += '<tr><th>'+window.lang.driver+':</th><td>'+_this.dataDOM("driver.name")+'</td></tr>';
         parametersHTML += '<tr><th>'+window.lang.model+':</th><td>'+_this.dataDOM("device_model")+'</td></tr>';
         parametersHTML += '<tr><th>'+window.lang.plate+':</th><td>'+_this.dataDOM("plate_number")+'</td></tr>';
-        parametersHTML += '<tr><th>'+window.lang.protocol+':</th><td>'+_this.dataDOM("protocol")+'</td></tr>';
         if (options.services) {
             $.each(options.services, function (index, item) {
                 parametersHTML += '<tr><th>' + item.name + ':</th><td>' + item.value + '</td></tr>';

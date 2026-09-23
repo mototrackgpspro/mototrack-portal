@@ -42,42 +42,84 @@
         background:#f2f4f7;
         font-family:"Helvetica Neue", Arial, "PingFang SC", sans-serif;
         color:var(--text-dark);
-        font-size:13px;
+        font-size:14px;
       }
 
       a{ cursor:pointer; }
       a:focus, a:hover{ text-decoration:none; }
 
       /* ============ TOP NAVBAR ============ */
+      :root{
+        --topnav-h:     64px;
+        --brand-w:      240px;
+        --ui-font:      14px;
+        --ui-icon:      17px;
+        --topnav-bg:    #0e4e9f;
+        --topnav-hover: #0c3f88;
+        --topnav-active:#0a2a5a;
+      }
       .top-nav{
-        height:56px;
-        background:var(--navy);
+        height:var(--topnav-h);
+        background:var(--topnav-bg);
         display:flex;
         align-items:stretch;
         padding:0;
-        box-shadow:0 1px 3px rgba(0,0,0,.15);
+        box-shadow:0 2px 4px rgba(0,0,0,.18);
         position:relative;
         z-index:50;
       }
+
+      /* white logo tab with rounded, tapered sides */
       .brand-block{
-        width:230px;
-        background:#fff;
+        position:relative;
+        width:var(--brand-w);
+        margin:0 14px 0 4px;
         display:flex;
         align-items:center;
-        padding:0 18px;
+        justify-content:center;
+        padding:0 28px 8px;
         flex-shrink:0;
+        background:transparent;
+        z-index:1;
       }
+      /* white "hanging tab": rounded bottom corners, slightly tapered sides,
+         soft grey-blue fade at the bottom and a shadow under the edge */
+      .brand-block::before{
+        content:"";
+        position:absolute;
+        top:0; bottom:7px;
+        left:16px; right:16px;
+        background:linear-gradient(to bottom, #fff 0%, #fff 55%, #f1f4f9 80%, #d6e0ee 100%);
+        border-radius:0 0 20px 20px;
+        box-shadow:0 2px 2px rgba(0,0,0,.28), 0 4px 8px rgba(0,0,0,.18);
+        transform:perspective(160px) rotateX(-3deg);
+        transform-origin:top center;
+        z-index:-1;
+      }
+      /* curved "shoulders" where the tab meets the top edge of the bar */
+      .brand-block::after{
+        content:"";
+        position:absolute;
+        top:0; left:0; right:0;
+        height:18px;
+        background:
+          radial-gradient(circle at 0 100%, transparent 16px, #fff 16.5px) left top / 17px 18px no-repeat,
+          radial-gradient(circle at 100% 100%, transparent 16px, #fff 16.5px) right top / 17px 18px no-repeat;
+        pointer-events:none;
+        z-index:-1;
+      }
+      /* logo fills the white tab (scaled up or down, never distorted) */
       .brand-block img.logo-mark{
-        max-width:220px;
-        max-height:150px;
+        display:block;
+        height:calc(var(--topnav-h) - 22px);
         width:auto;
-        height:auto;
-        margin-right:8px;
+        max-width:100%;
+        max-height:none;
         object-fit:contain;
       }
       .brand-block .brand-text{
         font-weight:700;
-        font-size:15px;
+        font-size:var(--ui-font);
         letter-spacing:.5px;
         color:var(--navy);
         line-height:1.1;
@@ -93,59 +135,78 @@
       .main-nav{
         display:flex;
         flex:1;
+        min-width:0;
         margin:0;
         padding:0;
         list-style:none;
       }
       .main-nav > li{
         display:flex;
-        flex-direction:column;
-        align-items:center;
-        justify-content:center;
-        color:#c4d3ea;
-        width:110px;
-        font-size:12px;
-        border-right:1px solid rgba(255,255,255,.06);
+        align-items:stretch;
+        color:#fff;
+        font-size:var(--ui-font);
         position:relative;
       }
       .main-nav > li > a{
         display:flex;
-        flex-direction:column;
+        flex-direction:row;
         align-items:center;
         justify-content:center;
-        gap:3px;
-        width:100%;
+        gap:9px;
         height:100%;
-        color:#c4d3ea;
-        font-size:12px;
+        padding:0 20px;
+        color:#fff;
+        font-size:var(--ui-font);
+        font-weight:400;
+        white-space:nowrap;
         background:transparent;
         text-decoration:none;
-        padding:0;
+        transition:background .15s ease;
       }
-      .main-nav > li > a:hover{ color:#fff; background:var(--navy-dark); }
+      .main-nav > li > a:hover,
+      .main-nav > li > a:focus{ color:#fff; background:var(--topnav-hover); }
       .main-nav > li.active > a,
       .main-nav > li.open > a{
-        background:var(--navy-dark);
+        background:var(--topnav-active);
         color:#fff;
-        box-shadow:inset 0 -3px 0 var(--blue-accent);
+        box-shadow:none;
       }
-      .main-nav li .icon{ font-size:16px; line-height:1.2; }
+      .main-nav li .icon{ font-size:var(--ui-icon); line-height:1; color:#fff; }
       .main-nav li .caret{ border-top-color:currentColor; margin-left:2px; }
+      /* the "icon content" class collides with the page .content wrapper rules */
+      .main-nav .icon.content{ flex:0 0 auto !important; padding:0 !important; min-width:0; }
+      .main-nav > li > a > i[class=""],
+      .main-nav > li > a > i.selected{ display:none; }
+
+      /* account menu on the far right */
       .main-nav > li:last-child{
         margin-left:auto;
-        width:auto;
-        min-width:150px;
-        padding:0 16px;
-        border-right:none;
-        border-left:1px solid rgba(255,255,255,.06);
-        font-weight:600;
-        color:#fff;
+        padding:0;
       }
       .main-nav > li:last-child > a{
-        flex-direction:row;
-        font-weight:600;
+        display:block;
+        line-height:var(--topnav-h);
+        max-width:230px;
+        padding:0 40px 0 20px;
+        overflow:hidden;
+        text-overflow:ellipsis;
+        font-weight:700;
+        font-size:var(--ui-font);
         color:#fff;
       }
+      .main-nav > li:last-child > a .caret{ display:none; }
+      .main-nav > li:last-child::after{
+        content:"";
+        position:absolute;
+        right:20px;
+        top:50%;
+        margin-top:-3px;
+        border-left:7px solid transparent;
+        border-right:7px solid transparent;
+        border-top:8px solid #fff;
+        pointer-events:none;
+      }
+      .main-nav > li:last-child > ul.dropdown-menu{ left:auto; right:0; }
       .main-nav > li > ul.dropdown-menu{
         top:100%;
         margin-top:0;
@@ -199,57 +260,86 @@
       /* ============ APP BODY LAYOUT ============ */
       .app-body{
         display:flex;
-        min-height:calc(100vh - 56px - 34px);
+        min-height:calc(100vh - var(--topnav-h) - 34px);
       }
 
-      /* left icon rail */
+      /* left sidebar — wide (icon + label), collapsible to a narrow icon strip */
+      :root{ --rail-narrow-w:68px; }
+      .icon-rail{ --rail-w:calc(var(--brand-w) + 4px); }
       .icon-rail{
-        width:96px;
+        width:var(--rail-w);
         background:#fff;
         flex-shrink:0;
         display:flex;
         flex-direction:column;
-        align-items:center;
-        padding-top:14px;
+        align-items:stretch;
+        padding:10px 12px;
         border-right:1px solid var(--border-grey);
+        box-sizing:border-box;
+        transition:width .2s ease, padding .2s ease;
       }
-      .icon-rail .rail-item{
-        width:80px;
-        text-align:center;
-        padding:14px 0;
+      .icon-rail .rail-toggle{
+        display:flex;
+        align-items:center;
+        gap:12px;
+        width:100%;
+        padding:10px 14px;
+        margin:0 0 10px;
+        border:none;
+        border-bottom:1px solid var(--border-grey);
+        border-radius:0;
+        background:transparent;
         color:var(--text-mute);
-        font-size:11.5px;
+        font-size:12px;
+        font-weight:600;
+        text-transform:uppercase;
+        letter-spacing:.5px;
+        cursor:pointer;
+        outline:none;
+        white-space:nowrap;
+      }
+      .icon-rail .rail-toggle:hover{ color:var(--navy); }
+      .icon-rail .rail-toggle i{ font-size:16px; width:20px; text-align:center; flex-shrink:0; }
+      .icon-rail .rail-toggle .rail-label{ flex:1; text-align:left; }
+
+      .icon-rail .rail-item{
+        display:flex;
+        align-items:center;
+        gap:12px;
+        width:100%;
+        padding:11px 14px;
+        margin-bottom:6px;
+        color:var(--text-dark);
+        font-size:var(--ui-font);
         font-weight:600;
         border-radius:8px;
-        margin-bottom:8px;
-        display:block;
         text-decoration:none;
+        white-space:nowrap;
+        overflow:hidden;
         box-sizing:border-box;
       }
-      .icon-rail .rail-item i{ display:block; font-size:20px; margin-bottom:6px; }
+      .icon-rail .rail-item i{ font-size:var(--ui-icon); width:20px; text-align:center; flex-shrink:0; color:var(--text-mute); margin:0; }
+      .icon-rail .rail-item .rail-label{ overflow:hidden; text-overflow:ellipsis; }
       .icon-rail .rail-item.active{ background:var(--blue-accent); color:#fff; box-shadow:0 4px 10px rgba(47,123,209,.35); }
+      .icon-rail .rail-item.active i{ color:#fff; }
       .icon-rail .rail-item:hover:not(.active){ background:#f5f8fc; color:var(--navy); text-decoration:none; }
+      .icon-rail .rail-item:hover:not(.active) i{ color:var(--blue-accent); }
 
-      /* dropdown toggle box — same size/box as a plain rail-item, no caret icon at all */
+      /* dropdown ("My report") */
       .rail-dropdown{
         position:relative;
-        width:80px;
-        margin-bottom:8px;
-      }
-      .rail-dropdown .rail-item{
         width:100%;
-        margin-bottom:0;
+        margin-bottom:6px;
       }
-      .rail-dropdown .rail-item:hover:not(.active){
-        background:#f5f8fc;
-        color:var(--navy);
-      }
+      .rail-dropdown .rail-item{ margin-bottom:0; }
+      .rail-dropdown .rail-item .rail-caret{ margin-left:auto; font-size:11px; width:auto; }
+      .rail-dropdown .rail-item.active .rail-caret{ color:#fff; }
 
-      /* submenu — plain flat list, intentionally NOT styled like the parent rail-item boxes */
+      /* submenu flies out to the right of the sidebar */
       .rail-dropdown .dropdown-menu{
-        left:88px;
+        left:calc(100% + 12px);
         top:0;
-        width:180px;
+        width:200px;
         border:1px solid var(--border-grey);
         border-radius:6px;
         box-shadow:0 6px 16px rgba(0,0,0,.14);
@@ -296,6 +386,14 @@
         box-shadow:none;
       }
       .rail-dropdown .dropdown-menu > li.active > a > i{ color:var(--blue-accent); }
+
+      /* ---- narrow (collapsed) state ---- */
+      body.rail-narrow .icon-rail{ width:var(--rail-narrow-w); padding:10px 8px; }
+      body.rail-narrow .icon-rail .rail-label,
+      body.rail-narrow .icon-rail .rail-caret{ display:none; }
+      body.rail-narrow .icon-rail .rail-toggle,
+      body.rail-narrow .icon-rail .rail-item{ justify-content:center; padding-left:0; padding-right:0; gap:0; }
+      body.rail-narrow .rail-dropdown .dropdown-menu{ left:calc(100% + 8px); }
 
       /* ============ CONTENT ============ */
       .content{
@@ -405,15 +503,24 @@
 
       /* ============ RESPONSIVE ============ */
       /* placed LAST so these overrides actually win on small screens */
+      @media (max-width: 1500px){
+        :root{ --brand-w:220px; }
+        .brand-block{ padding:0 24px 8px; }
+        .main-nav > li > a{ padding:0 14px; }
+        .main-nav > li:last-child > a{ max-width:200px; padding-right:36px; }
+      }
       @media (max-width: 1199px){
-        .brand-block{ width:200px; }
-        .main-nav > li{ width:96px; }
+        :root{ --topnav-h:58px; --brand-w:190px; --ui-font:13px; --ui-icon:16px; }
+        .brand-block{ margin:0 8px 0 4px; padding:0 22px 7px; }
+        .main-nav > li > a{ padding:0 10px; gap:6px; }
+        .main-nav > li:last-child > a{ max-width:160px; padding-right:32px; }
+        .main-nav > li:last-child::after{ right:14px; }
       }
       @media (max-width: 991px){
-        .brand-block{ width:170px; padding:0 14px; }
-        .brand-block img.logo-mark{ max-width:130px; }
-        .main-nav > li{ width:86px; }
-        .main-nav > li:last-child{ min-width:120px; padding:0 10px; }
+        :root{ --brand-w:160px; --ui-font:12.5px; --ui-icon:15px; }
+        .brand-block{ padding:0 20px 7px; }
+        .main-nav > li > a{ padding:0 8px; }
+        .main-nav > li:last-child > a{ max-width:130px; }
       }
       @media (max-width: 767px){
         .nav-toggle{ display:block !important; }
@@ -423,10 +530,16 @@
           min-height:56px !important;
           position:relative !important;
         }
+        :root{ --topnav-h:56px; }
         .brand-block{
           width:auto !important;
           flex:1 !important;
+          margin:0 !important;
+          justify-content:flex-start !important;
         }
+        .brand-block::before{ transform:none !important; border-radius:0 !important; bottom:0 !important; left:0 !important; right:0 !important; box-shadow:none !important; background:#fff !important; }
+        .brand-block::after{ display:none !important; }
+        .brand-block img.logo-mark{ height:40px !important; max-width:170px !important; }
         .main-nav{
           display:none !important;
           position:absolute !important;
@@ -462,7 +575,10 @@
           padding:0 !important;
           border-left:none !important;
         }
-        .main-nav > li:last-child > a{ flex-direction:row !important; justify-content:flex-start !important; }
+        .main-nav > li:last-child > a{ display:flex !important; line-height:normal !important; max-width:none !important; flex-direction:row !important; justify-content:flex-start !important; }
+        .main-nav > li:last-child::after{ display:none !important; }
+        .main-nav > li{ flex-direction:column !important; }
+        .main-nav > li > a{ font-size:14px !important; height:auto !important; }
         .main-nav > li > ul.dropdown-menu,
         .main-nav > li > ul.dropdown-menu > li > ul.dropdown-menu{
           position:static !important;
@@ -488,6 +604,7 @@
         .app-body{ flex-direction:column; min-height:calc(100vh - 56px - 34px); }
         .icon-rail{
           width:100%;
+          align-items:center;
           flex-direction:row;
           justify-content:flex-start;
           padding:8px 10px;
@@ -495,19 +612,23 @@
           border-bottom:1px solid var(--border-grey);
           overflow-x:auto;
         }
+        .icon-rail .rail-toggle{ display:none !important; }
         .icon-rail .rail-item{
           width:auto;
           display:flex;
           align-items:center;
-          gap:6px;
-          padding:8px 14px;
+          justify-content:flex-start !important;
+          gap:6px !important;
+          padding:8px 14px !important;
           margin-bottom:0;
           margin-right:8px;
           white-space:nowrap;
           flex-shrink:0;
         }
         .icon-rail .rail-item i{ font-size:15px; margin-bottom:0; }
-        .rail-dropdown{ width:auto; margin-bottom:0; }
+        .icon-rail .rail-label{ display:inline !important; }
+        body.rail-narrow .icon-rail{ width:100%; padding:8px 10px; }
+        .rail-dropdown{ width:auto; margin-bottom:0; flex-shrink:0; }
         .rail-dropdown .dropdown-menu{ left:0; top:100%; width:auto; min-width:200px; }
         .content{ padding:12px 10px; }
         .content .panel-form{ float:none; flex-direction:column; }
@@ -528,6 +649,42 @@
             <img class="logo-mark" src="{{ Appearance::getAssetFileUrl('logo') }}">
         @endif
     </div>
+<script>
+/* Trim transparent / white padding around the uploaded logo so it can fill the header tab.
+   Safe: on any error (e.g. image from another domain) the original logo is left untouched. */
+(function () {
+    var img = document.querySelector('.brand-block img');
+    if (!img) return;
+    function trimLogo() {
+        try {
+            if (img.getAttribute('data-trimmed')) return;
+            var w = img.naturalWidth, h = img.naturalHeight;
+            if (!w || !h) return;
+            var c = document.createElement('canvas'); c.width = w; c.height = h;
+            var ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0);
+            var d = ctx.getImageData(0, 0, w, h).data, top = h, left = w, right = -1, bottom = -1;
+            for (var y = 0; y < h; y++) {
+                for (var x = 0; x < w; x++) {
+                    var i = (y * w + x) * 4;
+                    var empty = d[i + 3] < 12 || (d[i] > 245 && d[i + 1] > 245 && d[i + 2] > 245);
+                    if (!empty) {
+                        if (x < left) left = x; if (x > right) right = x;
+                        if (y < top) top = y; if (y > bottom) bottom = y;
+                    }
+                }
+            }
+            if (right < 0) return;
+            var cw = right - left + 1, ch = bottom - top + 1;
+            if (cw * ch > w * h * 0.85) return; // nothing worth trimming
+            var out = document.createElement('canvas'); out.width = cw; out.height = ch;
+            out.getContext('2d').drawImage(c, left, top, cw, ch, 0, 0, cw, ch);
+            img.setAttribute('data-trimmed', '1');
+            img.src = out.toDataURL('image/png');
+        } catch (e) {}
+    }
+    if (img.complete) trimLogo(); else img.addEventListener('load', trimLogo);
+})();
+</script>
 
     <button class="nav-toggle" type="button" id="navToggle">
         <span class="icon-bar"></span>
@@ -540,11 +697,18 @@
     </ul>
 </div>
 
+<script>
+    try { if (localStorage.getItem('mt_rail_narrow') === '1') document.body.classList.add('rail-narrow'); } catch (e) {}
+</script>
+
 <!-- ============ APP BODY ============ -->
 <div class="app-body">
 
-    <!-- left icon rail -->
-    <div class="icon-rail">
+    <!-- left sidebar (collapsible) -->
+    <div class="icon-rail" id="appRail">
+        <button type="button" class="rail-toggle" id="railToggle" title="Collapse / expand menu">
+            <i class="fa fa-bars"></i><span class="rail-label">Menu</span><i class="fa fa-angle-double-left rail-caret"></i>
+        </button>
         @include('admin::Layouts.partials.rail_menu')
     </div>
 
@@ -635,6 +799,14 @@
             $li.toggleClass('open', !isOpen);
         });
     }
+
+    // Sidebar collapse / expand (remembered per browser, shared with the map page)
+    $('#railToggle').on('click', function () {
+        var narrow = !document.body.classList.contains('rail-narrow');
+        document.body.classList.toggle('rail-narrow', narrow);
+        try { localStorage.setItem('mt_rail_narrow', narrow ? '1' : '0'); } catch (e) {}
+        $('.rail-dropdown.open').removeClass('open');
+    });
 
     // Rail "My report" dropdown — plain click toggle, independent of Bootstrap's dropdown JS
     (function () {

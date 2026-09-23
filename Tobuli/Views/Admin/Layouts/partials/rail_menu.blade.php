@@ -1,11 +1,11 @@
 @if (Auth::User()->perm('reports', 'view'))
-    <a class="rail-item {{ Route::currentRouteName() === 'dashboard' ? 'active' : '' }}" href="{{ route('dashboard') }}"><i class="fa fa-tachometer"></i>Dashboard</a>
+    <a class="rail-item {{ Route::currentRouteName() === 'dashboard' ? 'active' : '' }}" href="{{ route('dashboard') }}" title="Dashboard"><i class="fa fa-tachometer"></i><span class="rail-label">Dashboard</span></a>
 @endif
-<a class="rail-item {{ Route::currentRouteName() === 'objects.index' ? 'active' : '' }}" href="{{ route('objects.index') }}"><i class="fa fa-th-large"></i>Overview</a>
+<a class="rail-item {{ Route::currentRouteName() === 'objects.index' ? 'active' : '' }}" href="{{ route('objects.index') }}" title="Overview"><i class="fa fa-th-large"></i><span class="rail-label">Overview</span></a>
 @if (Auth::User()->perm('reports', 'view'))
     <div class="dropdown rail-dropdown" id="railReportDropdown">
-        <a class="rail-item {{ in_array(Route::currentRouteName(), ['reports.index', 'reports.distance_report_monthly', 'reports.distance_report_hourly', 'reports.distance_report_daily', 'reports.distance_report_location', 'reports.distance_report_objects', 'reports.distance_report_speed', 'reports.distance_report_trip', 'reports.distance_report_lastlocation', 'reports.distance_report_activity', 'reports.distance_report_movement_summary', 'reports.payment_report']) ? 'active' : '' }}" href="javascript:;">
-            <i class="fa fa-bar-chart"></i>My report
+        <a class="rail-item {{ in_array(Route::currentRouteName(), ['reports.index', 'reports.distance_report_monthly', 'reports.distance_report_hourly', 'reports.distance_report_daily', 'reports.distance_report_location', 'reports.distance_report_objects', 'reports.distance_report_speed', 'reports.distance_report_trip', 'reports.distance_report_lastlocation', 'reports.distance_report_activity', 'reports.distance_report_movement_summary', 'reports.payment_report']) ? 'active' : '' }}" href="javascript:;" title="My report">
+            <i class="fa fa-bar-chart"></i><span class="rail-label">My report</span><i class="fa fa-angle-right rail-caret"></i>
         </a>
         <ul class="dropdown-menu" role="menu">
             <li class="{{ Route::currentRouteName() == 'reports.distance_report_daily' ? 'active' : '' }}">
@@ -44,4 +44,4 @@
         </ul>
     </div>
 @endif
-<a class="rail-item" href="{{ route('logout') }}"><i class="fa fa-sign-out"></i>Logout</a>
+<a class="rail-item" href="{{ route('logout') }}" title="Logout"><i class="fa fa-sign-out"></i><span class="rail-label">Logout</span></a>
