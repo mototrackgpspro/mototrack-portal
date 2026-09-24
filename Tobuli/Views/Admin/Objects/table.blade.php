@@ -32,6 +32,7 @@
             @endif
 
             {!! tableHeader('admin.plan_status') !!}
+            {!! tableHeader('Warranty') !!}
             {!! tableHeader('Payment Status') !!}
             {!! tableHeader('Payment') !!}
             {!! tableHeader('validation.attributes.user') !!}
@@ -92,6 +93,26 @@
                             @endif
                         </td>
                     @endif
+
+                    <td>
+                        @if ($item->warranty_date)
+                            @php
+                                $warrantyEnd = \Carbon\Carbon::parse($item->warranty_date)->startOfDay();
+                                $warrantyDays = (int) now()->startOfDay()->diffInDays($warrantyEnd, false);
+                            @endphp
+                            <span title="{{ $warrantyEnd->format('Y-m-d') }}" class="label label-sm label-{{ $warrantyDays < 0 ? 'danger' : ($warrantyDays <= 30 ? 'warning' : 'success') }}">
+                                @if ($warrantyDays < 0)
+                                    Expired {{ abs($warrantyDays) }} {{ abs($warrantyDays) == 1 ? 'day' : 'days' }} ago
+                                @elseif ($warrantyDays == 0)
+                                    Ends today
+                                @else
+                                    {{ $warrantyDays }} {{ $warrantyDays == 1 ? 'day' : 'days' }} left
+                                @endif
+                            </span>
+                        @else
+                            -
+                        @endif
+                    </td>
 
                     @if (Auth::user()->can('view', $item, 'expiration_date'))
                         <td>

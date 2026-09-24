@@ -102,7 +102,8 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
         'device_type_id',
         'app_tracker_login',
         'fuel_detect_sec_after_stop',
-        'authentication'
+        'authentication',
+        'warranty_date'
     );
 
     protected $appends = [
@@ -1405,6 +1406,21 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
     public function beacons(): BelongsToMany
     {
         return $this->belongsToMany(Device::class, 'device_current_beacons_pivot', 'device_id', 'beacon_id');
+    }
+
+    public function setWarrantyDateAttribute($value)
+    {
+        $date = null;
+
+        if (!empty($value) && $value !== '0000-00-00') {
+            try {
+                $date = \Carbon\Carbon::parse($value)->format('Y-m-d');
+            } catch (\Throwable $e) {
+                $date = null;
+            }
+        }
+
+        $this->attributes['warranty_date'] = $date;
     }
 
     public function setExpirationDateAttribute($value)

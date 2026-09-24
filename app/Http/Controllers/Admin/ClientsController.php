@@ -225,6 +225,7 @@ class ClientsController extends BaseController
         }
 
         $this->clientFormValidator->validate('create', $input);
+        $input = $this->validateUserType($input);
         $this->validateLoginPeriods(new \Tobuli\Entities\User(), $input);
 
         if (request()->input('columns', [])) {
@@ -409,6 +410,7 @@ class ClientsController extends BaseController
         }
 
         $this->clientFormValidator->validate('update', $input, $id);
+        $input = $this->validateUserType($input);
         $this->validateLoginPeriods($item, $input);
 
         if (isset($input['role_id'])) {
@@ -983,5 +985,26 @@ class ClientsController extends BaseController
                 }
             }
         }
+    }
+
+    /**
+     * User type (individual / corporate): required in the add / edit user forms.
+     * API requests may omit it (so existing API integrations keep working).
+     */
+    protected function validateUserType(array $input): array
+    {
+        if (array_key_exists('user_type', $input) && ($input['user_type'] === '' || is_null($input['user_type']))) {
+            unset($input['user_type']);
+        }
+
+        $rule = ($this->api ? 'sometimes' : 'required') . '|in:individual,corporate';
+
+        $validator = Validator::make($input, ['user_type' => $rule], [], ['user_type' => 'User type']);
+
+        if ($validator->fails()) {
+            throw new ValidationException($validator->messages());
+        }
+
+        return $input;
     }
 }

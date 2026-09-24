@@ -107,7 +107,8 @@ class User extends AbstractEntity implements
         'only_one_session',
         'region_id',
         'sub_region_id',
-        'device_token'
+        'device_token',
+        'user_type'
     );
 
     protected $casts = [

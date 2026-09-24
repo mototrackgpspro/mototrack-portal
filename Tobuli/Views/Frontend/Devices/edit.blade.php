@@ -92,6 +92,13 @@
                     </div>
                 </div>
             @endif
+
+            @if (isAdmin())
+                <div class="form-group">
+                    {!! Form::label('warranty_date', 'Warranty date:') !!}
+                    {!! Form::text('warranty_date', $item->warranty_date, ['class' => 'form-control datepicker', 'autocomplete' => 'off']) !!}
+                </div>
+            @endif
         </div>
 
         @if (isAdmin() && Auth::User()->can('view', new \Tobuli\Entities\User()))

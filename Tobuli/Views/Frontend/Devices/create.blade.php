@@ -81,6 +81,13 @@
                 </div>
             @endif
 
+            @if (isAdmin())
+                <div class="form-group">
+                    {!! Form::label('warranty_date', 'Warranty date:') !!}
+                    {!! Form::text('warranty_date', null, ['class' => 'form-control datepicker', 'autocomplete' => 'off']) !!}
+                </div>
+            @endif
+
             @if(Auth::User()->able('configure_device'))
             <div class="form-group">
                 <div class="checkbox-inline">

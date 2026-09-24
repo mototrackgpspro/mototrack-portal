@@ -101,6 +101,11 @@
             </div>
 
             <div class="form-group">
+                {!! Form::label('user_type', 'User type*:') !!}
+                {!! Form::select('user_type', ['' => '-- Select --', 'individual' => 'Individual', 'corporate' => 'Corporate'], null, ['class' => 'form-control']) !!}
+            </div>
+
+            <div class="form-group">
                 {!! Form::label(null, trans('validation.attributes.available_maps').':') !!}
                 <div class="checkboxes">
                     {!! Form::hidden('available_maps') !!}

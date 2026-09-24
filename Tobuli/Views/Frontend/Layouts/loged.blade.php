@@ -94,10 +94,6 @@
                     <input id="clusterDevice" type="checkbox" autocomplete="off" onchange="app.changeSetting('clusterDevice', this.checked);">
                     <span class="icon group-devices"></span>
                 </label>
-                <label class="btn" data-toggle="tooltip" data-placement="left" title="{!!trans('front.fit_objects')!!}">
-                    <input id="fitBounds" type="checkbox" autocomplete="off" onchange="app.devices.toggleFitBounds(this.checked);">
-                    <span class="icon fitBounds"></span>
-                </label>
                 <label class="btn" data-toggle="tooltip" data-placement="left" title="Devices">
                     <input id="showDevice" type="checkbox" autocomplete="off" onchange="app.changeSetting('showDevice', this.checked);">
                     <span class="icon devices"></span>
@@ -199,6 +195,37 @@
 
 @yield('scripts')
 @include('Frontend.Layouts.partials.app')
+
+<script type="text/javascript">
+    // "Fit objects" button removed: objects on the map are always kept in view.
+    $(window).on("load", function() {
+        if (typeof app === 'undefined') return;
+
+        // ignore a previously saved "fit objects = off" setting
+        if (app.settings) app.settings.fitBounds = true;
+
+        if (!app.devices || typeof app.devices.disableFitBounds !== 'function') return;
+
+        // fitting is paused while the user clicks a cluster / shows a point / uses history;
+        // on the Objects tab it switches back on automatically after 30 seconds
+        var originalDisable = app.devices.disableFitBounds;
+        var resumeTimer = null;
+
+        app.devices.disableFitBounds = function () {
+            var result = originalDisable.apply(this, arguments);
+
+            clearTimeout(resumeTimer);
+            resumeTimer = setTimeout(function () {
+                if (!app.settings.fitBounds && $('#objects_tab').hasClass('active')) {
+                    app.devices.enableFitBounds();
+                    app.devices.fitBounds(true);
+                }
+            }, 30000);
+
+            return result;
+        };
+    });
+</script>
 
 @if(config('fcm.web.enabled'))
 <script src="{{ asset_resource('assets/js/web-push.js') }}" type="text/javascript"></script>
