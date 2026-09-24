@@ -14,10 +14,19 @@ use Validator;
 
 class IpnController extends Controller
 {
+    /**
+     * Mobile payment confirmation.
+     *
+     * Accepts one device (`device_id`) or several devices (`device_ids` array) paid with ONE
+     * DGePay transaction. The transaction is verified with DGePay first; only if it succeeded
+     * is the device plan (`plan_id`) activated on every listed device.
+     */
     public function confirm(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'device_id'      => 'required|integer|exists:devices,id',
+            'device_id'      => 'required_without:device_ids|integer',
+            'device_ids'     => 'required_without:device_id|array|min:1',
+            'device_ids.*'   => 'integer|distinct',
             'plan_id'        => 'required|integer|exists:device_plans,id',
             'amount'         => 'required|numeric|min:0',
             'transaction_id' => 'required|string',
@@ -27,30 +36,95 @@ class IpnController extends Controller
             return Response::json(['status' => 0, 'errors' => $validator->errors()], 422);
         }
 
-        $device = Device::find($request->input('device_id'));
-        $plan = DevicePlan::find($request->input('plan_id'));
+        $multiple = $request->has('device_ids');
 
-        if (!$device) {
-            return Response::json(['status' => 0, 'message' => 'Device not found'], 404);
-        }
+        $deviceIds = $multiple
+            ? array_values(array_unique(array_map('intval', (array) $request->input('device_ids'))))
+            : [(int) $request->input('device_id')];
+
+        $plan = DevicePlan::find($request->input('plan_id'));
 
         if (!$plan) {
             return Response::json(['status' => 0, 'message' => 'Plan not found'], 404);
         }
 
-        $existingOrder = Order::where('entity_type', 'device')
-            ->where('entity_id', $device->id)
-            ->whereNotNull('paid_at')
-            ->whereHas('subscription', function ($q) use ($request) {
-                $q->where('gateway_id', $request->input('transaction_id'));
-            })
-            ->first();
+        // devices must exist and belong to the logged-in user
+        $devices = $this->user->accessibleDevices()
+            ->whereIn('devices.id', $deviceIds)
+            ->get()
+            ->keyBy('id');
 
-        if ($existingOrder) {
-            return Response::json(['status' => 1, 'message' => 'Payment already recorded']);
+        $missing = array_values(array_diff($deviceIds, $devices->keys()->all()));
+
+        if ($missing) {
+            return Response::json([
+                'status'  => 0,
+                'message' => 'Device not found',
+                'errors'  => ['device_ids' => $missing],
+            ], 404);
+        }
+
+        // the plan must be available for every device (device type restriction)
+        $notAllowed = [];
+        foreach ($devices as $device) {
+            if (!DevicePlan::active()->forDevice($device)->where('id', $plan->id)->exists()) {
+                $notAllowed[] = $device->id;
+            }
+        }
+
+        if ($notAllowed) {
+            return Response::json([
+                'status'  => 0,
+                'message' => 'Plan is not available for these devices',
+                'errors'  => ['device_ids' => $notAllowed],
+            ], 422);
+        }
+
+        // how many plan periods the payment covers:
+        // amount / (plan price x number of devices), e.g. 1800 / (300 x 3) = 2 months
+        $amount = (float) $request->input('amount');
+        $periodPrice = (float) $plan->price * count($deviceIds);
+
+        if ($periodPrice > 0) {
+            $periods = (int) floor(round($amount / $periodPrice, 6));
+
+            if ($periods < 1) {
+                return Response::json([
+                    'status'  => 0,
+                    'message' => 'Amount is less than the plan price for the selected devices',
+                    'errors'  => ['amount' => ['Minimum amount is ' . $periodPrice . ' (' . $plan->price . ' x ' . count($deviceIds) . ' devices)']],
+                ], 422);
+            }
+        } else {
+            $periods = 1;
         }
 
         $transactionId = $request->input('transaction_id');
+
+        // devices already activated with this transaction (a transaction can be used only once)
+        $paidDeviceIds = Order::where('entity_type', 'device')
+            ->whereNotNull('paid_at')
+            ->whereHas('subscription', function ($q) use ($transactionId) {
+                $q->where('gateway_id', $transactionId);
+            })
+            ->pluck('entity_id')
+            ->map(function ($id) { return (int) $id; })
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($paidDeviceIds && array_diff($paidDeviceIds, $deviceIds)) {
+            return Response::json([
+                'status'  => 0,
+                'message' => 'This transaction was already used for other devices',
+            ], 409);
+        }
+
+        $pendingIds = array_values(array_diff($deviceIds, $paidDeviceIds));
+
+        if (!$pendingIds) {
+            return Response::json(['status' => 1, 'message' => 'Payment already recorded']);
+        }
 
         $statusResult = $this->checkTransactionStatus($transactionId);
 
@@ -64,53 +138,156 @@ class IpnController extends Controller
             return Response::json(['status' => 0, 'message' => 'Transaction not completed. Status: ' . ($statusResult['status'] ?? 'unknown')]);
         }
 
-        $order = Order::create([
-            'user_id'     => $this->user->id,
-            'plan_id'     => $plan->id,
-            'plan_type'   => 'device_plan',
-            'price'       => $request->input('amount'),
-            'entity_id'   => $device->id,
-            'entity_type' => 'device',
-            'paid_at'     => Carbon::now()->format('Y-m-d H:i:s'),
-        ]);
+        // if the gateway reports the paid amount, it must cover the amount the app sent
+        $paidAmount = $this->extractPaidAmount($statusResult['response'] ?? []);
 
-        $subscription = Subscription::create([
-            'user_id'    => $this->user->id,
-            'gateway'    => 'mobile_ipn',
-            'gateway_id' => $transactionId,
-            'order_id'   => $order->id,
-        ]);
-
-        try {
-            $subscription->activateEntity();
-            $device->update(['active' => true]);
-        } catch (\Exception $e) {
-            \Log::error('IpnController: activateEntity failed', [
-                'error'           => $e->getMessage(),
-                'subscription_id' => $subscription->id,
-                'order_id'        => $order->id,
-                'device_id'       => $device->id,
+        if ($paidAmount !== null && $paidAmount + 0.01 < $amount) {
+            \Log::warning('IpnController: paid amount lower than requested amount', [
+                'transaction_id' => $transactionId,
+                'paid_amount'    => $paidAmount,
+                'request_amount' => $amount,
             ]);
-            return Response::json(['status' => 0, 'message' => 'Payment verified but activation failed: ' . $e->getMessage()], 500);
+
+            return Response::json([
+                'status'  => 0,
+                'message' => 'Paid amount (' . $paidAmount . ') is lower than the requested amount (' . $amount . ')',
+            ], 422);
         }
 
-        $subscription->refresh();
-        $device->refresh();
+        $unusedAmount = round($amount - $periodPrice * $periods, 2);
 
-        $this->sendPaymentSms($subscription, $transactionId);
+        // amount is split equally between the paid devices
+        $pricePerDevice = round($amount / count($deviceIds), 2);
+
+        $results = [];
+        $failed = [];
+        $firstSubscription = null;
+
+        foreach ($pendingIds as $deviceId) {
+            $device = $devices->get($deviceId);
+
+            try {
+                $order = Order::create([
+                    'user_id'     => $this->user->id,
+                    'plan_id'     => $plan->id,
+                    'plan_type'   => 'device_plan',
+                    'price'       => $multiple ? $pricePerDevice : $request->input('amount'),
+                    'entity_id'   => $device->id,
+                    'entity_type' => 'device',
+                    'paid_at'     => Carbon::now()->format('Y-m-d H:i:s'),
+                ]);
+
+                $subscription = Subscription::create([
+                    'user_id'    => $this->user->id,
+                    'gateway'    => 'mobile_ipn',
+                    'gateway_id' => $transactionId,
+                    'order_id'   => $order->id,
+                ]);
+
+                $subscription->activateEntity();
+
+                // extra periods paid for: extend from the new expiration date, one period at a time
+                for ($i = 1; $i < $periods; $i++) {
+                    $subscription->setExpirationDate(
+                        $plan->calculateExpirationDate(Carbon::parse($subscription->expiration_date))
+                    );
+                }
+
+                $device->update(['active' => true]);
+
+                $subscription->refresh();
+                $device->refresh();
+
+                $firstSubscription = $firstSubscription ?: $subscription;
+
+                $results[] = [
+                    'order_id'          => $order->id,
+                    'device_id'         => $device->id,
+                    'device_name'       => $device->name,
+                    'amount'            => $order->price,
+                    'expiration_date'   => $subscription->expiration_date,
+                    'device_expiration' => $device->expiration_date,
+                ];
+            } catch (\Exception $e) {
+                \Log::error('IpnController: activateEntity failed', [
+                    'error'          => $e->getMessage(),
+                    'transaction_id' => $transactionId,
+                    'order_id'       => $order->id ?? null,
+                    'device_id'      => $device->id,
+                ]);
+
+                $failed[] = ['device_id' => $device->id, 'message' => $e->getMessage()];
+            }
+        }
+
+        if ($firstSubscription) {
+            $this->sendPaymentSms($firstSubscription, $transactionId);
+        }
+
+        // single device request: keep the original response format
+        if (!$multiple) {
+            if ($failed) {
+                return Response::json(['status' => 0, 'message' => 'Payment verified but activation failed: ' . $failed[0]['message']], 500);
+            }
+
+            $result = $results[0];
+
+            return Response::json([
+                'status'  => 1,
+                'message' => 'Payment confirmed and plan activated successfully',
+                'data'    => [
+                    'order_id'          => $result['order_id'],
+                    'device_id'         => $result['device_id'],
+                    'plan_name'         => $plan->title,
+                    'amount'            => $result['amount'],
+                    'periods'           => $periods,
+                    'expiration_date'   => $result['expiration_date'],
+                    'device_expiration' => $result['device_expiration'],
+                ],
+            ]);
+        }
+
+        if (!$results) {
+            return Response::json([
+                'status'  => 0,
+                'message' => 'Payment verified but activation failed',
+                'failed'  => $failed,
+            ], 500);
+        }
 
         return Response::json([
             'status'  => 1,
-            'message' => 'Payment confirmed and plan activated successfully',
+            'message' => $failed
+                ? 'Payment confirmed, but some devices could not be activated'
+                : 'Payment confirmed and plan activated successfully',
             'data'    => [
-                'order_id'        => $order->id,
-                'device_id'       => $device->id,
-                'plan_name'       => $plan->title,
-                'amount'          => $order->price,
-                'expiration_date' => $subscription->expiration_date,
-                'device_expiration' => $device->expiration_date,
+                'transaction_id'    => $transactionId,
+                'plan_name'         => $plan->title,
+                'amount'            => $amount,
+                'periods'           => $periods,
+                'duration'          => $periods . ' x ' . $plan->duration_value . ' ' . $plan->duration_type,
+                'unused_amount'     => $unusedAmount,
+                'devices'           => $results,
+                'already_activated' => $paidDeviceIds,
+                'failed'            => $failed,
             ],
         ]);
+    }
+
+    /**
+     * Paid amount from the DGePay status response, or null if the response doesn't contain it.
+     */
+    private function extractPaidAmount($data)
+    {
+        if (!is_array($data))
+            return null;
+
+        foreach (['amount', 'paid_amount', 'transaction_amount', 'total_amount', 'txn_amount'] as $key) {
+            if (isset($data[$key]) && is_numeric($data[$key]))
+                return (float) $data[$key];
+        }
+
+        return null;
     }
 
     private function checkTransactionStatus($unique_txn_id)

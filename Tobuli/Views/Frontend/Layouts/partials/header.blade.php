@@ -52,7 +52,7 @@
     #header .top-nav .brand-block{
       position:relative;
       width:var(--brand-w);
-      margin:0 14px 0 4px;
+      margin: -3 14px 0 4px;
       display:flex;
       align-items:center;
       justify-content:center;
@@ -577,6 +577,8 @@
                 </a>
             </li>
             @endif
+
+            @include('Frontend.Layouts.partials.notification_bell')
 
             <li class="dropdown">
                 <a href="javascript:" class="dropdown-toggle" role="button" id="dropMyAccount" data-toggle="dropdown" rel="tooltip" data-placement="bottom" title="{!!trans('front.my_account')!!}">

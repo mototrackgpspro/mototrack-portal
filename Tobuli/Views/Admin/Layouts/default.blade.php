@@ -73,7 +73,7 @@
       .brand-block{
         position:relative;
         width:var(--brand-w);
-        margin:0 14px 0 4px;
+        margin: -3 14px 0 4px;
         display:flex;
         align-items:center;
         justify-content:center;
@@ -693,6 +693,7 @@
     </button>
 
     <ul class="main-nav">
+        @include('Frontend.Layouts.partials.notification_bell')
         {!! getNavigation() !!}
     </ul>
 </div>
@@ -799,6 +800,67 @@
             $li.toggleClass('open', !isOpen);
         });
     }
+
+    // ---- Alert notifications on admin pages ----
+    // The map page shows alert notifications from its position polling (objects/items_json).
+    // Admin pages don't run that polling, so poll only for new events here and show them the same way:
+    // browser notification + on-screen toast + alert sound.
+    (function () {
+        if (!window.app || !app.urls || !app.urls.check) return;
+
+        var seen = {}, lastTime = null, interval = Math.max(parseInt(app.checkFrequency, 10) || 5, 5) * 1000;
+        var lang = window.lang || {};
+
+        if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+            try { Notification.requestPermission(); } catch (e) {}
+        }
+
+        function showEvent(ev) {
+            var title = $('<div>').html(ev.message || 'Alert').text();
+            var parts = [];
+            if (ev.device && ev.device.name) parts.push((lang.device || 'Device') + ': ' + ev.device.name);
+            if (ev.geofence && ev.geofence.name) parts.push((lang.geofence || 'Geofence') + ': ' + ev.geofence.name);
+            if (ev.speed != null) parts.push((lang.speed || 'Speed') + ': ' + ev.speed);
+            var body = $('<div>').html(parts.join(', ')).text();
+
+            try {
+                if (app.notice && app.notice.info) {
+                    var delay = (typeof ev.delay !== 'undefined' ? ev.delay : 5) * 1000;
+                    app.notice.info($('<div>').text(title).html() + '<br>' + $('<div>').text(body).html(), {
+                        backgroundColor: ev.color, timeOut: delay, extendedTimeOut: delay ? 1000 : 0, closeButton: true
+                    });
+                }
+            } catch (e) {}
+
+            try {
+                if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                    new Notification(title, { body: body, icon: '/assets/images/marker-icon-2x.png' });
+                }
+            } catch (e) {}
+
+            try { if (ev.sound) new Audio(ev.sound).play().catch(function () {}); } catch (e) {}
+        }
+
+        function poll() {
+            $.ajax({
+                type: 'GET', dataType: 'json', url: app.urls.check,
+                data: lastTime ? { time: lastTime } : {},
+                success: function (res) {
+                    if (!res) return;
+                    var first = lastTime === null;
+                    if (res.time) lastTime = res.time;
+                    $.each(res.events || [], function (i, ev) {
+                        if (!ev || seen[ev.id]) return;
+                        seen[ev.id] = true;
+                        if (!first) showEvent(ev); // don't replay events that happened before the page opened
+                    });
+                },
+                complete: function () { setTimeout(poll, interval); }
+            });
+        }
+
+        poll();
+    })();
 
     // Sidebar collapse / expand (remembered per browser, shared with the map page)
     $('#railToggle').on('click', function () {

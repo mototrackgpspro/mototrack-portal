@@ -1,0 +1,187 @@
+{{-- Header bell: alert notifications already sent to the logged-in user (his own devices only).
+     Used by Frontend/Layouts/partials/header.blade.php and Admin/Layouts/default.blade.php --}}
+<li class="nav-bell" id="navBell"
+    data-list-url="{{ route('notification_bell.index') }}"
+    data-count-url="{{ route('notification_bell.count') }}"
+    data-read-url="{{ route('notification_bell.read') }}">
+    <a href="javascript:void(0)" class="nav-bell-toggle" title="Notifications">
+        <span class="icon nav-bell-icon">
+            <svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false">
+                <path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2z"/>
+            </svg>
+            <span class="nav-bell-badge" style="display:none">0</span>
+        </span>
+        <span class="text nav-bell-text">Notifications</span>
+    </a>
+    <div class="nav-bell-panel" role="dialog" aria-label="Notifications">
+        <div class="nav-bell-head">
+            <strong>Notifications</strong>
+            <a href="javascript:void(0)" class="nav-bell-markall">Mark all as read</a>
+        </div>
+        <div class="nav-bell-list"><div class="nav-bell-empty">Loading…</div></div>
+    </div>
+</li>
+
+<style>
+    /* ---- bell position: right side, just before the account menu ---- */
+    .top-nav .main-nav > li.nav-bell{ position:relative; margin-left:auto; }
+    /* admin: account li is the last item, bell is rendered first -> reorder with flex order */
+    .admin-layout .top-nav .main-nav.has-bell > li.nav-bell{ order:1; }
+    .admin-layout .top-nav .main-nav.has-bell > li:last-child{ order:2; margin-left:0; }
+    /* frontend: "My account" follows the bell and no longer needs to push itself right */
+    #header .top-nav .main-nav > li.nav-bell ~ li{ margin-left:0; }
+    /* open state: same dark highlight as other menu items (template adds a light grey one) */
+    .top-nav .main-nav > li.nav-bell.open > a,
+    .top-nav .main-nav > li.nav-bell.open > a:hover,
+    .top-nav .main-nav > li.nav-bell.open > a:focus{ background:#0a2a5a !important; color:#fff !important; }
+
+    .top-nav .main-nav > li.nav-bell > a{ padding-left:16px; padding-right:16px; }
+    .nav-bell .nav-bell-icon{ position:relative; display:inline-flex; align-items:center; font-size:20px; line-height:1; }
+    .nav-bell .nav-bell-text{ display:none !important; }
+    .nav-bell .nav-bell-badge{
+        position:absolute; top:-7px; right:-10px;
+        min-width:18px; height:18px; padding:0 5px; box-sizing:border-box;
+        border-radius:9px; background:#e5484d; color:#fff;
+        font-size:11px; font-weight:700; line-height:18px; text-align:center;
+        box-shadow:0 0 0 2px #0e4e9f;
+    }
+
+    /* ---- dropdown panel ---- */
+    .nav-bell .nav-bell-panel{
+        display:none;
+        position:absolute; top:100%; right:0; z-index:1300;
+        width:370px; max-width:calc(100vw - 20px);
+        background:#fff; color:#23324a;
+        border-radius:0 0 8px 8px; box-shadow:0 10px 24px rgba(0,0,0,.18);
+        font-size:13px; font-weight:400; line-height:1.4; text-align:left;
+    }
+    .nav-bell.open .nav-bell-panel{ display:block; }
+    .nav-bell .nav-bell-head{
+        display:flex; align-items:center; justify-content:space-between;
+        padding:12px 16px; border-bottom:1px solid #e3e7ee; font-size:14px;
+    }
+    .nav-bell .nav-bell-head a{ color:#2f7bd1; font-size:12px; text-decoration:none; }
+    .nav-bell .nav-bell-head a:hover{ text-decoration:underline; }
+    .nav-bell .nav-bell-list{ max-height:420px; overflow-y:auto; }
+    .nav-bell .nav-bell-item{
+        display:flex; gap:10px; padding:10px 16px; border-bottom:1px solid #f0f2f6;
+    }
+    .nav-bell .nav-bell-item.unread{ background:#eef5fd; }
+    .nav-bell .nav-bell-dot{ flex:0 0 8px; height:8px; margin-top:6px; border-radius:50%; background:#2f7bd1; }
+    .nav-bell .nav-bell-item:not(.unread) .nav-bell-dot{ background:#c9d2de; }
+    .nav-bell .nav-bell-body{ flex:1; min-width:0; }
+    .nav-bell .nav-bell-msg{ font-weight:600; color:#23324a; word-wrap:break-word; }
+    .nav-bell .nav-bell-meta{ color:#7c8aa0; font-size:12px; margin-top:2px; }
+    .nav-bell .nav-bell-empty{ padding:28px 16px; text-align:center; color:#7c8aa0; }
+
+    @media (max-width: 767px){
+        .top-nav .main-nav > li.nav-bell{ margin-left:0 !important; }
+        .nav-bell .nav-bell-text{ display:inline !important; }
+        .nav-bell .nav-bell-panel{ position:static; width:auto; max-width:none; border-radius:0; box-shadow:none; }
+    }
+</style>
+
+<script>
+(function () {
+    function init() {
+        var root = document.getElementById('navBell');
+        if (!root || root.getAttribute('data-ready')) return;
+        root.setAttribute('data-ready', '1');
+
+        var ul = root.parentNode;
+        if (ul && ul.classList) ul.classList.add('has-bell');
+
+        var toggle = root.querySelector('.nav-bell-toggle'),
+            badge  = root.querySelector('.nav-bell-badge'),
+            list   = root.querySelector('.nav-bell-list'),
+            markAll = root.querySelector('.nav-bell-markall');
+
+        function esc(s) {
+            var d = document.createElement('div');
+            d.innerHTML = s == null ? '' : String(s);     // decode entities coming from the transformer
+            var t = d.textContent || '';
+            d.textContent = t;                            // re-encode safely
+            return d.innerHTML;
+        }
+
+        function request(url, method) {
+            var headers = { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' };
+            if (method === 'POST') {
+                var meta = document.querySelector('meta[name="csrf-token"]');
+                if (meta) headers['X-CSRF-TOKEN'] = meta.getAttribute('content');
+            }
+            return fetch(url, { method: method || 'GET', credentials: 'same-origin', headers: headers })
+                .then(function (r) { return r.ok ? r.json() : null; });
+        }
+
+        function setBadge(n) {
+            n = parseInt(n, 10) || 0;
+            badge.textContent = n > 99 ? '99+' : n;
+            badge.style.display = n > 0 ? '' : 'none';
+        }
+
+        function render(items) {
+            if (!items || !items.length) {
+                list.innerHTML = '<div class="nav-bell-empty">No notifications yet</div>';
+                return;
+            }
+            list.innerHTML = items.map(function (it) {
+                var meta = [];
+                if (it.device) meta.push(esc(it.device));
+                if (it.geofence) meta.push(esc(it.geofence));
+                if (it.speed !== null && it.speed !== undefined && it.speed !== '') meta.push(esc(it.speed));
+                if (it.time) meta.push(esc(it.time));
+                var dot = it.color ? ' style="background:' + esc(it.color) + '"' : '';
+                return '<div class="nav-bell-item' + (it.unread ? ' unread' : '') + '">' +
+                       '<span class="nav-bell-dot"' + (it.unread ? dot : '') + '></span>' +
+                       '<div class="nav-bell-body"><div class="nav-bell-msg">' + esc(it.message) + '</div>' +
+                       '<div class="nav-bell-meta">' + meta.join(' · ') + '</div></div></div>';
+            }).join('');
+        }
+
+        function markRead() {
+            request(root.getAttribute('data-read-url'), 'POST').then(function () { setBadge(0); });
+        }
+
+        function open() {
+            root.classList.add('open');
+            list.innerHTML = '<div class="nav-bell-empty">Loading…</div>';
+            request(root.getAttribute('data-list-url')).then(function (res) {
+                if (!res) { list.innerHTML = '<div class="nav-bell-empty">Could not load notifications</div>'; return; }
+                render(res.items);
+                if (res.unread > 0) markRead();   // opening the list marks everything as read
+            }).catch(function () {
+                list.innerHTML = '<div class="nav-bell-empty">Could not load notifications</div>';
+            });
+        }
+
+        function close() { root.classList.remove('open'); }
+
+        toggle.addEventListener('click', function (e) {
+            e.preventDefault(); e.stopPropagation();
+            root.classList.contains('open') ? close() : open();
+        });
+        root.querySelector('.nav-bell-panel').addEventListener('click', function (e) { e.stopPropagation(); });
+        markAll.addEventListener('click', function (e) {
+            e.preventDefault();
+            markRead();
+            Array.prototype.forEach.call(list.querySelectorAll('.nav-bell-item.unread'), function (el) {
+                el.classList.remove('unread');
+            });
+        });
+        document.addEventListener('click', close);
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+
+        function poll() {
+            request(root.getAttribute('data-count-url'))
+                .then(function (res) { if (res) setBadge(res.unread); })
+                .catch(function () {});
+        }
+        poll();
+        setInterval(poll, 60000);
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    else init();
+})();
+</script>

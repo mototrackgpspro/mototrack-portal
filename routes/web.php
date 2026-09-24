@@ -78,6 +78,11 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::get('web_push/config', ['as' => 'web_push.config', 'uses' => 'WebPushController@config']);
     Route::post('web_push/token', ['as' => 'web_push.token', 'uses' => 'WebPushController@token']);
 
+    # Header bell: alert notifications sent to the logged-in user
+    Route::get('notifications/bell', ['as' => 'notification_bell.index', 'uses' => 'NotificationBellController@index']);
+    Route::get('notifications/bell/count', ['as' => 'notification_bell.count', 'uses' => 'NotificationBellController@count']);
+    Route::post('notifications/bell/read', ['as' => 'notification_bell.read', 'uses' => 'NotificationBellController@read']);
+
     Route::get('objects/sidebar/groups', ['as' => 'objects.sidebar.groups', 'uses' => 'DevicesSidebarController@groups']);
     Route::get('objects/sidebar/items', ['as' => 'objects.sidebar.items', 'uses' => 'DevicesSidebarController@items']);
     Route::get('objects/sidebar', ['as' => 'objects.sidebar', 'uses' => 'DevicesSidebarController@index']);

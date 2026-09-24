@@ -203,6 +203,7 @@ class DeviceService
 
         if ($device->users()->where('user_id', $user->id)->count() === 0) {
             $device->users()->attach($user->id);
+            $this->deviceUsersService->syncAlerts($device, $user->id);
         }
     }
 

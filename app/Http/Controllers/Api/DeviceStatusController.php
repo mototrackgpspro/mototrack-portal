@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Api\V1\VehiclesController;
 use Illuminate\Support\Facades\Auth;
 use Tobuli\Entities\Device;
 
@@ -17,13 +18,23 @@ class DeviceStatusController extends Controller
         $total = $devices->count();
         $online = 0;
         $offline = 0;
+        $suspended = 0;
+
+        // same rules as the /api/vehicles summary
+        $labels = [];
 
         foreach ($devices as $device) {
-            if ($device->getStatus() === Device::STATUS_OFFLINE) {
-                $offline++;
-            } else {
+            $raw = $device->getStatus();
+
+            if (!$device->active) {
+                $suspended++;
+            } elseif (in_array($raw, [Device::STATUS_ONLINE, Device::STATUS_ENGINE, Device::STATUS_ACK])) {
                 $online++;
+            } else {
+                $offline++;
             }
+
+            $labels[$device->id] = $this->statusLabel($device, $raw);
         }
 
         $twelveHoursAgo = now()->subHours(12)->timestamp;
@@ -37,11 +48,11 @@ class DeviceStatusController extends Controller
                 return strtotime($device->traccar->moved_at);
             })
             ->take(10)
-            ->map(function ($device) {
+            ->map(function ($device) use ($labels) {
                 return [
                     'vehicle_name'    => $device->name,
                     'vehicle_number'  => $device->plate_number ?? $device->imei,
-                    'status'          => $device->getStatus(),
+                    'status'          => $labels[$device->id],
                     'last_stop_time'  => $device->traccar->moved_at ?? null,
                     'speed_kmh'       => $device->getSpeed(),
                 ];
@@ -54,8 +65,46 @@ class DeviceStatusController extends Controller
                 'total_vehicles'   => $total,
                 'total_online'     => $online,
                 'total_offline'    => $offline,
+                'total_suspended'  => $suspended,
             ],
             'recent_vehicles' => $recentVehicles,
         ]);
+    }
+
+    /**
+     * Same status labels as /api/vehicles (V1\VehiclesController):
+     * Moving, Idling, Engine Off, Offline, Suspended
+     */
+    protected function statusLabel(Device $device, $raw)
+    {
+        if (!$device->active)
+            return VehiclesController::STATUS_SUSPENDED;
+
+        if (!in_array($raw, [Device::STATUS_ONLINE, Device::STATUS_ENGINE, Device::STATUS_ACK]))
+            return VehiclesController::STATUS_OFFLINE;
+
+        $speed = (float) $device->getSpeed();
+
+        if ($speed >= (float) $device->min_moving_speed && $speed > 0)
+            return VehiclesController::STATUS_MOVING;
+
+        return $this->isEngineOn($device) ? VehiclesController::STATUS_IDLING : VehiclesController::STATUS_ENGINE_OFF;
+    }
+
+    protected function isEngineOn(Device $device)
+    {
+        $engine = $device->getEngineStatus();
+
+        if (!is_null($engine))
+            return (bool) $engine;
+
+        if ($device->traccar) {
+            $engineOn  = !empty($device->traccar->engine_on_at) ? strtotime($device->traccar->engine_on_at) : 0;
+            $engineOff = !empty($device->traccar->engine_off_at) ? strtotime($device->traccar->engine_off_at) : 0;
+
+            return $engineOn && $engineOn > $engineOff;
+        }
+
+        return false;
     }
 }

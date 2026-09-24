@@ -225,6 +225,7 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         Route::get('profile', ['as' => 'api.profile.show', 'uses' => 'V1\ProfileController@show']);
         Route::put('profile', ['as' => 'api.profile.update', 'uses' => 'V1\ProfileController@update']);
         Route::get('device-plans', ['as' => 'api.device_plans.index', 'uses' => 'V1\DevicePlansController@index']);
+        Route::get('notifications', ['as' => 'api.notifications.index', 'uses' => 'V1\NotificationsController@index']);
 
         Route::any('change_password', ['as' => 'api.change_password', 'uses' => 'ApiController@MyAccountSettingsController#ChangePassword']);
         Route::any('get_sms_events', ['as' => 'api.get_sms_events', 'uses' => 'ApiController@getSmsEvents']);

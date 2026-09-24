@@ -139,10 +139,25 @@ class DeviceUsersService
             $query->sync($users);
         }
 
-        if (!$users instanceof UsersLoader) {
-            foreach ($users as $user_id) {
-                $this->syncAlerts($device, $user_id);
-            }
+        // attach the device to its users' alerts — for every way users can be passed in,
+        // including the device form's UsersLoader (previously skipped, so devices added
+        // from the form got no alerts)
+        $this->syncAlertsForDeviceUsers($device);
+    }
+
+    /**
+     * Attach the device to the active alerts of every user it currently belongs to.
+     *
+     * @param Device $device
+     */
+    public function syncAlertsForDeviceUsers(Device $device)
+    {
+        $user_ids = DB::table('user_device_pivot')
+            ->where('device_id', $device->id)
+            ->pluck('user_id');
+
+        foreach ($user_ids as $user_id) {
+            $this->syncAlerts($device, $user_id);
         }
     }
 

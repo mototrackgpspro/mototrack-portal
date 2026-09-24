@@ -64,6 +64,7 @@ class Kernel extends ConsoleKernel {
         'App\Console\Commands\BackupManageCommand',
         'App\Console\Commands\DeleteInvalidFuelEventsCommand',
         'App\Console\Commands\DeviceExpirySupervisorCommand',
+        'App\Console\Commands\DevicesAutoSetupCommand',
     ];
 
     /**
