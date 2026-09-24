@@ -39,6 +39,7 @@ class DeviceMapTransformer extends DeviceTransformer  {
             'tail_color' => $entity->tail_color,
             'icon_color' => $entity->getStatusColor($status),
             'icon_colors' => $entity->icon_colors,
+            'power_cut' => $entity->isPowerCut(),
             'active' => $entity->pivot ? (bool)$entity->pivot->active : null,
             'group_id' => $entity->pivot ? (int)$entity->pivot->group_id : 0,
             'online' => $status,

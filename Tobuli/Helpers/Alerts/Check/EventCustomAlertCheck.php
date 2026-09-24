@@ -7,6 +7,17 @@ use Tobuli\Services\ConditionService;
 
 class EventCustomAlertCheck extends AlertCheck
 {
+    /**
+     * Accident alarm: trackers repeat alarm=accident many times.
+     * Only ONE accident notification per device within this many seconds.
+     */
+    const ACCIDENT_REPEAT_WINDOW = 1800; // 30 minutes
+
+    /**
+     * "alertId:deviceId" => unix time of the last accident notification (memory, restored from events table)
+     */
+    protected static $lastAccident = [];
+
     public function checkEvents($position, $prevPosition)
     {
         if ( ! $this->checkAlertPosition($position)) {
@@ -43,6 +54,10 @@ class EventCustomAlertCheck extends AlertCheck
                 if (!$eventCustom->always && $this->getFiredAt() && $this->check($prevPosition, $eventCustom))
                     continue;
             }
+
+            // accident alarm: one notification only, repeats are ignored
+            if ($this->isAccidentEvent($eventCustom) && $this->isRepeatedAccident($eventCustom, $position))
+                continue;
 
             $event = $this->getEvent();
 
@@ -151,5 +166,64 @@ class EventCustomAlertCheck extends AlertCheck
         $this->alert->devices()->updateExistingPivot($this->device->id, [
             'started_at' => $time
         ]);
+    }
+
+    /**
+     * Custom event that checks the tracker alarm "accident" (alarm = accident).
+     */
+    protected function isAccidentEvent($eventCustom): bool
+    {
+        if (empty($eventCustom->conditions) || ! is_array($eventCustom->conditions))
+            return false;
+
+        foreach ($eventCustom->conditions as $condition) {
+            if (strtolower(trim($condition['tag'] ?? '')) === 'alarm'
+                && strtolower(trim((string) ($condition['tag_value'] ?? ''))) === 'accident')
+                return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * true when an accident notification for this alert + device was already created
+     * within ACCIDENT_REPEAT_WINDOW; otherwise remembers this one and returns false.
+     */
+    protected function isRepeatedAccident($eventCustom, $position): bool
+    {
+        $time = strtotime($position->time);
+
+        if ( ! $time)
+            return false;
+
+        $key = $this->alert->id . ':' . $this->device->id;
+
+        if ( ! array_key_exists($key, static::$lastAccident)) {
+            $last = null;
+
+            try {
+                $lastTime = Event::where('alert_id', $this->alert->id)
+                    ->where('device_id', $this->device->id)
+                    ->where('type', Event::TYPE_CUSTOM)
+                    ->orderBy('id', 'desc')
+                    ->value('time');
+
+                if ($lastTime)
+                    $last = strtotime($lastTime);
+            } catch (\Throwable $e) {
+                $last = null;
+            }
+
+            static::$lastAccident[$key] = $last;
+        }
+
+        $last = static::$lastAccident[$key];
+
+        if ($last && abs($time - $last) < self::ACCIDENT_REPEAT_WINDOW)
+            return true;
+
+        static::$lastAccident[$key] = $time;
+
+        return false;
     }
 }

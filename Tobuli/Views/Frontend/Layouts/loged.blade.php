@@ -159,6 +159,37 @@
 
 @yield('self-scripts')
 
+<style>
+    /* device picture icons tinted with the status colour (moving / stopped / offline / engine idle) */
+    .mt-tint-icon.ico-object-arrow{ display:inline-block; position:relative; line-height:0; isolation:isolate; font-size:0; }
+    .mt-tint-icon.ico-object-arrow:before,
+    .mt-tint-icon.ico-object-arrow:after{ content:none !important; display:none !important; }
+    .mt-tint-icon > img{ display:block; }
+    .mt-tint-icon > .mt-tint-layer{
+        position:absolute; left:0; top:0; right:0; bottom:0; pointer-events:none;
+        mix-blend-mode:color;
+        -webkit-mask-size:100% 100%; mask-size:100% 100%;
+        -webkit-mask-repeat:no-repeat; mask-repeat:no-repeat;
+    }
+</style>
+<script type="text/javascript">
+    // Used by app.js for "Rotating icon" and "Icon" types: keeps the picture and colours it
+    // with the device status colour, like the arrow icon.
+    window.mtTintIcon = function (path, color) {
+        var safePath = String(path || '').replace(/"/g, '%22').replace(/'/g, '%27').replace(/[()\s]/g, encodeURIComponent);
+        var img = '<img src="' + safePath + '" />';
+
+        if (!color || !/^[#a-zA-Z0-9(),.%\s]+$/.test(color))
+            return img;
+
+        var mask = "url('" + safePath + "')";
+
+        // class ico-object-arrow: the map rotates this element (picture + colour together)
+        return '<i class="ico-object-arrow mt-tint-icon">' + img +
+            '<span class="mt-tint-layer" style="background:' + color + ';' +
+            '-webkit-mask-image:' + mask + ';mask-image:' + mask + ';"></span></i>';
+    };
+</script>
 <script src="{{ asset_resource('assets/js/core.js') }}" type="text/javascript"></script>
 <script src="{{ asset_resource('assets/js/app.js') }}" type="text/javascript"></script>
 
@@ -215,7 +246,14 @@
             var result = originalDisable.apply(this, arguments);
 
             clearTimeout(resumeTimer);
-            resumeTimer = setTimeout(function () {
+            resumeTimer = setTimeout(function tryResume() {
+                // a notification shown on the map keeps the map there a bit longer
+                var wait = (window.mtFitPauseUntil || 0) - Date.now();
+                if (wait > 0) {
+                    resumeTimer = setTimeout(tryResume, wait);
+                    return;
+                }
+
                 if (!app.settings.fitBounds && $('#objects_tab').hasClass('active')) {
                     app.devices.enableFitBounds();
                     app.devices.fitBounds(true);

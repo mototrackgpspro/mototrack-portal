@@ -3,7 +3,8 @@
 <li class="nav-bell" id="navBell"
     data-list-url="{{ route('notification_bell.index') }}"
     data-count-url="{{ route('notification_bell.count') }}"
-    data-read-url="{{ route('notification_bell.read') }}">
+    data-read-url="{{ route('notification_bell.read') }}"
+    data-map-url="{{ route('objects.index') }}">
     <a href="javascript:void(0)" class="nav-bell-toggle" title="Notifications">
         <span class="icon nav-bell-icon">
             <svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false">
@@ -73,6 +74,9 @@
     .nav-bell .nav-bell-msg{ font-weight:600; color:#23324a; word-wrap:break-word; }
     .nav-bell .nav-bell-meta{ color:#7c8aa0; font-size:12px; margin-top:2px; }
     .nav-bell .nav-bell-empty{ padding:28px 16px; text-align:center; color:#7c8aa0; }
+    .nav-bell .nav-bell-item.has-location{ cursor:pointer; }
+    .nav-bell .nav-bell-item.has-location:hover{ background:#e3eefb; }
+    .nav-bell .nav-bell-item.has-location .nav-bell-meta:after{ content:" · Show on map"; color:#2f7bd1; }
 
     @media (max-width: 767px){
         .top-nav .main-nav > li.nav-bell{ margin-left:0 !important; }
@@ -132,12 +136,48 @@
                 if (it.speed !== null && it.speed !== undefined && it.speed !== '') meta.push(esc(it.speed));
                 if (it.time) meta.push(esc(it.time));
                 var dot = it.color ? ' style="background:' + esc(it.color) + '"' : '';
-                return '<div class="nav-bell-item' + (it.unread ? ' unread' : '') + '">' +
+                var hasLoc = validLocation(it.lat, it.lng);
+                var locAttr = hasLoc
+                    ? ' data-lat="' + esc(it.lat) + '" data-lng="' + esc(it.lng) + '"' +
+                      ' data-title="' + htmlEsc(textOf(it.message)) + '" data-meta="' + htmlEsc(textOf(meta.join(' · '))) + '"'
+                    : '';
+                return '<div class="nav-bell-item' + (it.unread ? ' unread' : '') + (hasLoc ? ' has-location' : '') + '"' + locAttr + '>' +
                        '<span class="nav-bell-dot"' + (it.unread ? dot : '') + '></span>' +
                        '<div class="nav-bell-body"><div class="nav-bell-msg">' + esc(it.message) + '</div>' +
                        '<div class="nav-bell-meta">' + meta.join(' · ') + '</div></div></div>';
             }).join('');
         }
+
+        function validLocation(lat, lng) {
+            lat = parseFloat(lat); lng = parseFloat(lng);
+            return isFinite(lat) && isFinite(lng) && !(lat === 0 && lng === 0)
+                && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+        }
+
+        // click on a notification -> show where it happened on the map
+        list.addEventListener('click', function (e) {
+            var item = e.target.closest ? e.target.closest('.nav-bell-item.has-location') : null;
+            if (!item) return;
+
+            var lat = item.getAttribute('data-lat'),
+                lng = item.getAttribute('data-lng'),
+                title = item.getAttribute('data-title') || '',
+                meta = item.getAttribute('data-meta') || '';
+
+            close();
+
+            if (mapAvailable()) {
+                showOnMap(lat, lng, title, meta);
+            } else {
+                var url = root.getAttribute('data-map-url');
+                url += (url.indexOf('?') >= 0 ? '&' : '?') +
+                    'event_lat=' + encodeURIComponent(lat) +
+                    '&event_lng=' + encodeURIComponent(lng) +
+                    '&event_title=' + encodeURIComponent(title) +
+                    '&event_meta=' + encodeURIComponent(meta);
+                window.location.href = url;
+            }
+        });
 
         function markRead() {
             request(root.getAttribute('data-read-url'), 'POST').then(function () { setBadge(0); });
@@ -172,6 +212,38 @@
         document.addEventListener('click', close);
         document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
 
+        // opened from another page with ?event_lat=..&event_lng=.. -> show it once the map has loaded
+        (function showFromUrl() {
+            var params = new URLSearchParams(window.location.search);
+            if (!params.has('event_lat') || !params.has('event_lng')) return;
+
+            var lat = params.get('event_lat'), lng = params.get('event_lng');
+            if (!validLocation(lat, lng)) return;
+
+            var title = params.get('event_title') || '',
+                meta = params.get('event_meta') || '',
+                tries = 0;
+
+            (function wait() {
+                var loading = document.getElementById('loading');
+                var loaded = !loading || loading.style.display === 'none' || loading.offsetParent === null;
+
+                if (mapAvailable() && loaded) {
+                    // let the first automatic "fit all objects" finish, then move to the event
+                    setTimeout(function () { showOnMap(lat, lng, title, meta); }, 800);
+
+                    if (window.history && window.history.replaceState) {
+                        ['event_lat', 'event_lng', 'event_title', 'event_meta'].forEach(function (k) { params.delete(k); });
+                        var qs = params.toString();
+                        window.history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash);
+                    }
+                    return;
+                }
+
+                if (++tries < 100) setTimeout(wait, 300);
+            })();
+        })();
+
         function poll() {
             request(root.getAttribute('data-count-url'))
                 .then(function (res) { if (res) setBadge(res.unread); })
@@ -179,6 +251,41 @@
         }
         poll();
         setInterval(poll, 60000);
+    }
+
+    // plain text -> safe for HTML text and attribute values
+    function htmlEsc(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function textOf(html) {
+        var d = document.createElement('div');
+        d.innerHTML = html || '';
+        return d.textContent || '';
+    }
+
+    function mapAvailable() {
+        return typeof window.app !== 'undefined' && window.app && window.app.map
+            && typeof window.app.showPoint === 'function' && typeof window.L !== 'undefined';
+    }
+
+    // title / meta are plain text
+    function showOnMap(lat, lng, title, meta) {
+        var app = window.app, latLng = L.latLng(parseFloat(lat), parseFloat(lng));
+
+        // keep the map on the event for 5 minutes (instead of jumping back to "fit all objects")
+        window.mtFitPauseUntil = Date.now() + 5 * 60 * 1000;
+
+        app.showPoint(latLng);
+        app.map.setView(latLng, Math.max(app.map.getZoom() || 0, 16));
+
+        if (app.showPointMarker) {
+            app.showPointMarker
+                .bindPopup('<strong>' + htmlEsc(title) + '</strong>' + (meta ? '<br><small>' + htmlEsc(meta) + '</small>' : ''))
+                .openPopup();
+        }
     }
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

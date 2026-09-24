@@ -126,6 +126,7 @@ class DeviceModalHelper extends ModalHelper
             'blue'   => trans('front.blue'),
             'orange' => trans('front.orange'),
             'black'  => trans('front.black'),
+            'gray'   => 'Gray',
         ];
 
         $this->fuel_detect_stop_durations = [
@@ -591,6 +592,11 @@ class DeviceModalHelper extends ModalHelper
             if (array_key_exists($key, $this->data) && array_key_exists($this->data[$key], $this->device_icon_colors)) {
                 $icon_colors[$status] = $this->data[$key];
             }
+        }
+
+        // power cut colour (not part of the default status colours)
+        if (array_key_exists('icon_power_cut', $this->data) && array_key_exists($this->data['icon_power_cut'], $this->device_icon_colors)) {
+            $icon_colors['power_cut'] = $this->data['icon_power_cut'];
         }
 
         return $icon_colors;

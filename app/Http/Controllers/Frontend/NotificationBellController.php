@@ -48,6 +48,9 @@ class NotificationBellController extends Controller
                 'time'     => $item['time'] ?? '',
                 'color'    => $item['color'] ?? null,
                 'unread'   => isset($unreadIds[$item['id'] ?? 0]),
+                // location of the event, used to show it on the map when the item is clicked
+                'lat'      => isset($item['latitude']) ? (float) $item['latitude'] : null,
+                'lng'      => isset($item['longitude']) ? (float) $item['longitude'] : null,
             ];
         }, $items);
 

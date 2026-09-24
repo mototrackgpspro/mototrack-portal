@@ -142,7 +142,7 @@
                     </div>
                 </div>
             @endforeach
-            <div data-disablable="#device_icons_type;hide;arrow">
+            <div>{{-- status colours are used by all icon types --}}
                 <div class="form-group">
                     {!! Form::label('icon_moving', trans('front.moving').':') !!}
                     {!! Form::select('icon_moving', $device_icon_colors, settings('device.status_colors.colors.moving'), ['class' => 'form-control']) !!}
@@ -158,6 +158,10 @@
                 <div class="form-group">
                     {!! Form::label('icon_engine', trans('front.engine_idle').':') !!}
                     {!! Form::select('icon_engine', $device_icon_colors, settings('device.status_colors.colors.engine'), ['class' => 'form-control']) !!}
+                </div>
+                <div class="form-group">
+                    {!! Form::label('icon_power_cut', 'Power cut:') !!}
+                    {!! Form::select('icon_power_cut', $device_icon_colors, settings('device.status_colors.colors.power_cut') ?? \Tobuli\Entities\Device::DEFAULT_POWER_CUT_COLOR, ['class' => 'form-control']) !!}
                 </div>
 
                 @if (\Tobuli\Sensors\Types\Blocked::isEnabled())

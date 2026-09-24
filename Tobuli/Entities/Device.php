@@ -671,6 +671,38 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
         return self::STATUS_ACK;
     }
 
+    const DEFAULT_POWER_CUT_COLOR = 'orange';
+
+    /**
+     * External power of the tracker is disconnected (from the latest data):
+     *  - charge = false  (external power not connected), or
+     *  - alarm contains "powerCut"
+     */
+    public function isPowerCut(): bool
+    {
+        try {
+            $params = $this->getParameters();
+        } catch (\Throwable $e) {
+            return false;
+        }
+
+        if ( ! is_array($params) || empty($params))
+            return false;
+
+        if (array_key_exists('charge', $params) && is_scalar($params['charge'])) {
+            $charge = strtolower(trim((string) $params['charge']));
+
+            if (in_array($charge, ['false', '0'], true))
+                return true;
+        }
+
+        if (isset($params['alarm']) && is_scalar($params['alarm'])
+            && stripos((string) $params['alarm'], 'powercut') !== false)
+            return true;
+
+        return false;
+    }
+
     public function getStatusColorAttribute() {
         return $this->getStatusColor();
     }
@@ -679,6 +711,13 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
     {
         if (is_null($status)) {
             $status = $this->getStatus();
+        }
+
+        // power cut has its own colour (also when the tracker went offline on its backup battery)
+        if ($status !== self::STATUS_BLOCKED && $this->isPowerCut()) {
+            return Arr::get($this->icon_colors, 'power_cut')
+                ?? settings('device.status_colors.colors.power_cut')
+                ?? self::DEFAULT_POWER_CUT_COLOR;
         }
 
         switch ($status) {

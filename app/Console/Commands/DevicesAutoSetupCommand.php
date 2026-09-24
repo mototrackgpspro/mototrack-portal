@@ -246,6 +246,6 @@ class DevicesAutoSetupCommand extends Command
         $seeder->run();
 
         $stats = $seeder->getStats();
-        $this->changed += ($stats['created'] ?? 0) + ($stats['attached'] ?? 0) + ($stats['updated'] ?? 0);
+        $this->changed += ($stats['created'] ?? 0) + ($stats['attached'] ?? 0);
     }
 }

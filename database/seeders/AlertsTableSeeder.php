@@ -49,15 +49,6 @@ class AlertsTableSeeder extends Seeder
         'Vehicle Idling',            // = Idle 15 min (the custom one fires on every stop, engine off too)
     ];
 
-    /**
-     * Extra notification settings for specific custom events.
-     * Accident: trackers repeat the accident alarm many times for one incident,
-     * so the push is sent once and repeats within 10 minutes are silent.
-     */
-    private const EVENT_NOTIFICATION_EXTRAS = [
-        'Accident Alert' => ['silent' => ['active' => true, 'input' => 10]],
-    ];
-
     private $stats = ['users' => 0, 'created' => 0, 'updated' => 0, 'attached' => 0, 'skipped' => 0, 'disabled' => 0];
 
     /**
@@ -186,10 +177,7 @@ class AlertsTableSeeder extends Seeder
                 'type'          => 'custom',
                 'name'          => $customEvent->message,
                 'active'        => 1,
-                'notifications' => array_replace_recursive(
-                    $this->notifications(),
-                    self::EVENT_NOTIFICATION_EXTRAS[$customEvent->message] ?? []
-                ),
+                'notifications' => $this->notifications(),
                 'data'          => [],
             ]);
 
@@ -201,10 +189,7 @@ class AlertsTableSeeder extends Seeder
             $alertId = $alert->id;
             $this->stats['created']++;
         } elseif ($this->updateExisting) {
-            $this->updateAlert($alertId, null, self::EVENT_NOTIFICATION_EXTRAS[$customEvent->message] ?? []);
-        } elseif (isset(self::EVENT_NOTIFICATION_EXTRAS[$customEvent->message])) {
-            // automatic run: only add the extra settings if the alert doesn't have them yet
-            $this->addMissingNotifications($alertId, self::EVENT_NOTIFICATION_EXTRAS[$customEvent->message]);
+            $this->updateAlert($alertId, null);
         }
 
         $this->attachDevices($alertId, $deviceIds);
@@ -215,7 +200,7 @@ class AlertsTableSeeder extends Seeder
      *
      * @param array|null $data built-in limits to set (null = leave data as is)
      */
-    private function updateAlert($alertId, ?array $data, array $extraNotifications = [])
+    private function updateAlert($alertId, ?array $data)
     {
         $alert = Alert::find($alertId);
 
@@ -226,7 +211,7 @@ class AlertsTableSeeder extends Seeder
         $notifications = is_array($alert->notifications) ? $alert->notifications : [];
 
         // keep existing channels (sms, email, webhook...), force push / popup / sound on
-        $alert->notifications = array_replace_recursive($notifications, $this->notifications(), $extraNotifications);
+        $alert->notifications = array_replace_recursive($notifications, $this->notifications());
         $alert->active = 1;
 
         if (!is_null($data)) {
@@ -238,26 +223,6 @@ class AlertsTableSeeder extends Seeder
             $alert->save();
             $this->stats['updated']++;
         }
-    }
-
-    private function addMissingNotifications($alertId, array $extra)
-    {
-        $alert = Alert::find($alertId);
-
-        if (!$alert) {
-            return;
-        }
-
-        $notifications = is_array($alert->notifications) ? $alert->notifications : [];
-        $missing = array_diff_key($extra, $notifications);
-
-        if (!$missing) {
-            return;
-        }
-
-        $alert->notifications = array_merge($notifications, $missing);
-        $alert->save();
-        $this->stats['updated']++;
     }
 
     private function attachDevices($alertId, array $deviceIds)
