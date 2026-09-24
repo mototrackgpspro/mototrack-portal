@@ -44,4 +44,3 @@
         </ul>
     </div>
 @endif
-<a class="rail-item" href="{{ route('logout') }}" title="Logout"><i class="fa fa-sign-out"></i><span class="rail-label">Logout</span></a>

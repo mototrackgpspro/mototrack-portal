@@ -61,8 +61,32 @@ class AlertModalHelper extends ModalHelper
             return ['alerts' => []];
         }
 
+        $pagination = null;
+
         if ($this->api) {
-            $alerts = AlertRepo::getWithWhere(['devices', 'drivers', 'geofences', 'events_custom'], ['user_id' => $this->user->id]);
+            // optional pagination: only when "page" or "per_page" is sent (old app versions still get all alerts)
+            if (request()->filled('page') || request()->filled('per_page')) {
+                $perPage = (int) request()->input('per_page', 20);
+                $perPage = max(1, min($perPage ?: 20, 100));
+                $page = max(1, (int) request()->input('page', 1));
+
+                $paginator = \Tobuli\Entities\Alert::with(['devices', 'drivers', 'geofences', 'events_custom'])
+                    ->where('user_id', $this->user->id)
+                    ->orderBy('id')
+                    ->paginate($perPage, ['*'], 'page', $page);
+
+                $alerts = $paginator->getCollection();
+
+                $pagination = [
+                    'total'        => $paginator->total(),
+                    'per_page'     => $paginator->perPage(),
+                    'current_page' => $paginator->currentPage(),
+                    'last_page'    => $paginator->lastPage(),
+                ];
+            } else {
+                $alerts = AlertRepo::getWithWhere(['devices', 'drivers', 'geofences', 'events_custom'], ['user_id' => $this->user->id]);
+            }
+
             $alerts = $alerts->toArray();
 
             foreach ($alerts as $key => $alert) {
@@ -92,6 +116,10 @@ class AlertModalHelper extends ModalHelper
             }
         } else {
             $alerts = AlertRepo::getWhere(['user_id' => $this->user->id]);
+        }
+
+        if ($pagination) {
+            return compact('alerts', 'pagination');
         }
 
         return compact('alerts');
