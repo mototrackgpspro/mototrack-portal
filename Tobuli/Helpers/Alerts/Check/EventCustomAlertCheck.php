@@ -8,10 +8,17 @@ use Tobuli\Services\ConditionService;
 class EventCustomAlertCheck extends AlertCheck
 {
     /**
-     * Accident alarm: trackers repeat alarm=accident many times.
-     * Only ONE accident notification per device within this many seconds.
+     * Accident / vibration alarms: trackers repeat them many times.
+     * Only ONE notification per alert + device within this many seconds.
      */
     const ACCIDENT_REPEAT_WINDOW = 1800; // 30 minutes
+
+    /**
+     * Alarms limited to one notification per ACCIDENT_REPEAT_WINDOW:
+     *  - alarm = accident / vibration
+     *  - vibration = 1 (separate "vibration" parameter)
+     */
+    const REPEAT_LIMITED_ALARMS = ['accident', 'vibration'];
 
     /**
      * "alertId:deviceId" => unix time of the last accident notification (memory, restored from events table)
@@ -55,7 +62,7 @@ class EventCustomAlertCheck extends AlertCheck
                     continue;
             }
 
-            // accident alarm: one notification only, repeats are ignored
+            // accident / vibration alarm: one notification only, repeats are ignored
             if ($this->isAccidentEvent($eventCustom) && $this->isRepeatedAccident($eventCustom, $position))
                 continue;
 
@@ -169,7 +176,8 @@ class EventCustomAlertCheck extends AlertCheck
     }
 
     /**
-     * Custom event that checks the tracker alarm "accident" (alarm = accident).
+     * Custom event that checks an accident or vibration alarm
+     * (alarm = accident / alarm = vibration / vibration parameter).
      */
     protected function isAccidentEvent($eventCustom): bool
     {
@@ -177,8 +185,13 @@ class EventCustomAlertCheck extends AlertCheck
             return false;
 
         foreach ($eventCustom->conditions as $condition) {
-            if (strtolower(trim($condition['tag'] ?? '')) === 'alarm'
-                && strtolower(trim((string) ($condition['tag_value'] ?? ''))) === 'accident')
+            $tag = strtolower(trim($condition['tag'] ?? ''));
+            $value = strtolower(trim((string) ($condition['tag_value'] ?? '')));
+
+            if ($tag === 'alarm' && in_array($value, self::REPEAT_LIMITED_ALARMS, true))
+                return true;
+
+            if ($tag === 'vibration')
                 return true;
         }
 

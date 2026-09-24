@@ -174,7 +174,7 @@
       .main-nav li .icon{ font-size:var(--ui-icon); line-height:1; color:#fff; }
       .main-nav li .caret{ border-top-color:currentColor; margin-left:2px; }
       /* the "icon content" class collides with the page .content wrapper rules */
-      .main-nav .icon.content{ flex:0 0 auto !important; padding:0 !important; min-width:0; }
+      .main-nav .icon.content{ flex:0 0 auto !important; padding:0 !important; min-width:0; margin:0 !important; min-height:0 !important; }
       .main-nav > li > a > i[class=""],
       .main-nav > li > a > i.selected{ display:none; }
 

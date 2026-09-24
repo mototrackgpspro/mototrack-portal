@@ -23,7 +23,9 @@ class IpnController extends Controller
      */
     public function confirm(Request $request)
     {
-        $validator = Validator::make($request->all(), [
+        $input = $this->normalizeDeviceInput($request->all());
+
+        $validator = Validator::make($input, [
             'device_id'      => 'required_without:device_ids|integer',
             'device_ids'     => 'required_without:device_id|array|min:1',
             'device_ids.*'   => 'integer|distinct',
@@ -36,11 +38,11 @@ class IpnController extends Controller
             return Response::json(['status' => 0, 'errors' => $validator->errors()], 422);
         }
 
-        $multiple = $request->has('device_ids');
+        $multiple = isset($input['device_ids']);
 
         $deviceIds = $multiple
-            ? array_values(array_unique(array_map('intval', (array) $request->input('device_ids'))))
-            : [(int) $request->input('device_id')];
+            ? array_values(array_unique(array_map('intval', (array) $input['device_ids'])))
+            : [(int) $input['device_id']];
 
         $plan = DevicePlan::find($request->input('plan_id'));
 
@@ -272,6 +274,70 @@ class IpnController extends Controller
                 'failed'            => $failed,
             ],
         ]);
+    }
+
+    /**
+     * Mobile apps often send several devices through form-data as a single text value,
+     * e.g. device_id = "[2, 3]" or "2,3". Convert such values into a `device_ids` array
+     * so they pass validation; a plain single id ("5") is left as `device_id`.
+     */
+    private function normalizeDeviceInput(array $input)
+    {
+        foreach (['device_ids', 'device_id'] as $key) {
+            if (!array_key_exists($key, $input)) {
+                continue;
+            }
+
+            $list = $this->parseIdList($input[$key]);
+
+            if ($list === null) {
+                continue;
+            }
+
+            if ($key === 'device_id') {
+                unset($input['device_id']);
+
+                if (!isset($input['device_ids'])) {
+                    $input['device_ids'] = $list;
+                }
+            } else {
+                $input['device_ids'] = $list;
+            }
+        }
+
+        return $input;
+    }
+
+    /**
+     * Returns an array of ids for array / JSON array / comma-separated values, null otherwise.
+     */
+    private function parseIdList($value)
+    {
+        if (is_array($value)) {
+            return array_values($value);
+        }
+
+        if (!is_string($value)) {
+            return null;
+        }
+
+        $value = trim($value);
+
+        if ($value !== '' && $value[0] === '[') {
+            $decoded = json_decode($value, true);
+
+            if (is_array($decoded)) {
+                return array_values($decoded);
+            }
+        }
+
+        if ($value !== '' && ($value[0] === '[' || strpos($value, ',') !== false)) {
+            $parts = array_map('trim', explode(',', trim($value, '[] ')));
+
+            return array_values(array_filter($parts, function ($v) { return $v !== ''; }));
+        }
+
+        return null;
     }
 
     /**

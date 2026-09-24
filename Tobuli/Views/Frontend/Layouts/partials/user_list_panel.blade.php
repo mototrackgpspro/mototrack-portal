@@ -7,6 +7,8 @@
 
     /* when panel collapsed, sidebar returns to original left */
     #usersPanel.collapsed + #sidebar{ left:0!important; }
+    #usersPanel.collapsed ~ #sidebar{ left:0!important; }
+    body.adminrail-open #usersPanel.collapsed ~ #sidebar{ left:var(--rail-cur)!important; }
 
     /* panel — same dimensions as #sidebar, above it so the toggle is visible */
     #usersPanel{
@@ -113,7 +115,7 @@
 
 <div id="usersPanel" style="top: 56px;">
     <div class="users-panel-header">{!! trans('Account List') !!}</div>
-    {{-- <a class="btn-collapse" onclick="var p=document.getElementById('usersPanel'); var sb=document.getElementById('sidebar'); var wasOpen=!p.classList.contains('collapsed'); p.classList.toggle('collapsed'); if(wasOpen){ sb.classList.add('collapsed'); } if(app.updateCssState) app.updateCssState();"><i></i></a> --}}
+    <a class="btn-collapse" href="javascript:void(0)" onclick="window.mtToggleUsersPanel()" title="Account List"><i></i></a>
     <div class="users-panel-list">
         <div class="users-panel-search">
             <input type="text" id="userPanelSearch" placeholder="Search accounts..." autocomplete="off">
@@ -128,6 +130,32 @@
 </div>
 
 <script>
+    // collapse / expand the account list (like the devices sidebar), remembered per browser
+    window.mtToggleUsersPanel = function (collapse) {
+        var panel = document.getElementById('usersPanel');
+        if (!panel) return;
+
+        if (typeof collapse !== 'boolean') collapse = !panel.classList.contains('collapsed');
+        panel.classList.toggle('collapsed', collapse);
+
+        var railBtn = document.getElementById('railTogglePanel');
+        if (railBtn) railBtn.classList.toggle('active', !collapse);
+        document.body.classList.toggle('userspanel-collapsed', collapse);
+
+        try { localStorage.setItem('mt_users_panel_collapsed', collapse ? '1' : '0'); } catch (e) {}
+
+        // let the map re-measure after the width transition
+        setTimeout(function () {
+            try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+        }, 350);
+    };
+
+    (function () {
+        var saved = null;
+        try { saved = localStorage.getItem('mt_users_panel_collapsed'); } catch (e) {}
+        if (saved === '1') window.mtToggleUsersPanel(true);
+    })();
+
     window.toggleUserTree = function(el) {
         var children = el.nextElementSibling;
         if (!children || !children.classList.contains('user-children')) return;

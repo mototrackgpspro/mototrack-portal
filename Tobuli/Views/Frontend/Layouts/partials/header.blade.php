@@ -568,16 +568,6 @@
                 </a>
             </li>
 
-            @if ( Auth::User()->perm('chat', 'view') )
-            <li>
-                <a href="javascript:" data-url="{!!route('chat.index')!!}" data-modal="chat" role="button" rel="tooltip" data-placement="bottom" title="{!!trans('front.chat')!!}">
-                    <span class="icon chat"></span>
-                    <span class="text">{!!trans('front.chat')!!}</span>
-                    <span id="unread-msg-count" class="badge"></span>
-                </a>
-            </li>
-            @endif
-
             @include('Frontend.Layouts.partials.notification_bell')
 
             <li class="dropdown">

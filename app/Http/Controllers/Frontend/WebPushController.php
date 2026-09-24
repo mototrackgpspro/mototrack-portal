@@ -62,6 +62,7 @@ class WebPushController extends Controller
         ];
 
         $configJson = json_encode($config);
+        $iconJson = json_encode(asset('images/favicon.png'));
 
         $js = "importScripts('https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js');\n";
         $js .= "importScripts('https://www.gstatic.com/firebasejs/9.23.0/firebase-messaging-compat.js');\n";
@@ -71,7 +72,7 @@ class WebPushController extends Controller
         $js .= "  const notificationTitle = payload.notification ? payload.notification.title : 'Notification';\n";
         $js .= "  const notificationOptions = {\n";
         $js .= "    body: payload.notification ? payload.notification.body : '',\n";
-        $js .= "    icon: payload.notification && payload.notification.icon ? payload.notification.icon : '/images/favicon.ico',\n";
+        $js .= "    icon: payload.notification && payload.notification.icon ? payload.notification.icon : $iconJson,\n";
         $js .= "  };\n";
         $js .= "  self.registration.showNotification(notificationTitle, notificationOptions);\n";
         $js .= "});\n";

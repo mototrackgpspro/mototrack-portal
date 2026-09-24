@@ -210,6 +210,11 @@ class FcmService
             $message['apns']['payload'] = ['aps' => $apple];
         }
 
+        // web push (browser) notifications: show the MotoTrack logo
+        $message['webpush']['notification'] = [
+            'icon' => rtrim(config('app.url'), '/') . '/images/favicon.png',
+        ];
+
         return ['message' => $message];
     }
 
