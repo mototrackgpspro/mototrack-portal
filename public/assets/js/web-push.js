@@ -1,11 +1,35 @@
 (function () {
     'use strict';
 
-    if (!('serviceWorker' in navigator)) {
+    if (!('Notification' in window)) {
         return;
     }
 
-    if (!('Notification' in window)) {
+    var FAVICON = app.urls.asset + 'images/favicon.png';
+
+    // Replaces app.js Notifications (loaded before this file): the web app's own alert popups now use
+    // the MotoTrack favicon (was the map marker icon) and a tag. A push for the same alert uses the same
+    // tag (mt-event-{id}), so the browser keeps ONE notification instead of two.
+    window.Notifications = function () {
+        this.notify = function (title, body, icon, tag) {
+            if (Notification.permission !== 'granted') {
+                return;
+            }
+
+            var options = { body: body || '', icon: icon || FAVICON };
+
+            if (tag) {
+                options.tag = tag;
+            }
+
+            try {
+                var notification = new Notification(title, options);
+                notification.onclick = function () { window.focus(); };
+            } catch (e) {}
+        };
+    };
+
+    if (!('serviceWorker' in navigator)) {
         return;
     }
 
@@ -87,18 +111,13 @@
 
                 const messaging = firebase.messaging();
 
+                // push while the page is open & focused: always the favicon, same tag as the app popup
                 messaging.onMessage(function (payload) {
                     var title = payload.notification ? payload.notification.title : 'Notification';
-                    var options = {
-                        body: payload.notification ? payload.notification.body : '',
-                        icon: payload.notification && payload.notification.icon ? payload.notification.icon : app.urls.asset + 'images/favicon.png',
-                    };
+                    var body = payload.notification ? payload.notification.body : '';
+                    var tag = payload.data && payload.data.notification_tag ? payload.data.notification_tag : null;
 
-                    if (typeof Notifications !== 'undefined') {
-                        new Notifications().notify(title, options.body, options.icon);
-                    } else if (Notification.permission === 'granted') {
-                        new Notification(title, options);
-                    }
+                    new window.Notifications().notify(title, body, FAVICON, tag);
                 });
 
                 return Notification.requestPermission()
@@ -113,7 +132,14 @@
                             return null;
                         }
 
-                        return messaging.getToken({ vapidKey: config.vapidKey });
+                        // use OUR service worker; without this Firebase registers a second one
+                        // (firebase-cloud-messaging-push-scope) and every push is shown twice
+                        return removeExtraFirebaseWorkers(registration).then(function () {
+                            return messaging.getToken({
+                                vapidKey: config.vapidKey,
+                                serviceWorkerRegistration: registration,
+                            });
+                        });
                     })
                     .then(function (currentToken) {
                         if (!currentToken) {
@@ -127,6 +153,26 @@
             .catch(function (err) {
                 console.error('[WebPush] Service worker registration failed:', err);
             });
+    }
+
+    // unregister the default Firebase worker left over from before, so only one worker receives pushes
+    function removeExtraFirebaseWorkers(keep) {
+        if (!navigator.serviceWorker.getRegistrations) {
+            return Promise.resolve();
+        }
+
+        return navigator.serviceWorker.getRegistrations()
+            .then(function (registrations) {
+                return Promise.all(registrations
+                    .filter(function (r) {
+                        return r !== keep && r.scope.indexOf('firebase-cloud-messaging-push-scope') !== -1;
+                    })
+                    .map(function (r) {
+                        console.log('[WebPush] Removing extra service worker:', r.scope);
+                        return r.unregister();
+                    }));
+            })
+            .catch(function () {});
     }
 
     function sendTokenToServer(token, config) {

@@ -86,6 +86,11 @@ class PushNotification extends AbstractNotification implements InputAwareInterfa
 
         $data = $sendQueue->data ? $sendQueue->data->toArray() : [];
 
+        // same tag as the web app's own popup for this event (web-push.js), so the browser shows it once
+        if ($sendQueue->data instanceof Event && $sendQueue->data->id) {
+            $data['notification_tag'] = 'mt-event-' . $sendQueue->data->id;
+        }
+
         try {
             $this->fcmService->send($sendQueue->user, $title, $body, $data);
         } catch (ConnectException | ClientException | ServerException $e) {

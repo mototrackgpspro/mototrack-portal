@@ -314,7 +314,7 @@ class IpnController extends Controller
     private function parseIdList($value)
     {
         if (is_array($value)) {
-            return array_values($value);
+            return $this->cleanIds($value);
         }
 
         if (!is_string($value)) {
@@ -323,21 +323,37 @@ class IpnController extends Controller
 
         $value = trim($value);
 
-        if ($value !== '' && $value[0] === '[') {
-            $decoded = json_decode($value, true);
-
-            if (is_array($decoded)) {
-                return array_values($decoded);
-            }
-        }
-
         if ($value !== '' && ($value[0] === '[' || strpos($value, ',') !== false)) {
-            $parts = array_map('trim', explode(',', trim($value, '[] ')));
-
-            return array_values(array_filter($parts, function ($v) { return $v !== ''; }));
+            return $this->cleanIds([$value]);
         }
 
         return null;
+    }
+
+    /**
+     * Flattens the ids into one list: splits "2,3" / "[2, 3]" strings, strips spaces, quotes
+     * and brackets, and drops empty items (e.g. an empty form-data row). Anything still not
+     * numeric is kept, so validation reports it.
+     */
+    private function cleanIds(array $values)
+    {
+        $ids = [];
+
+        array_walk_recursive($values, function ($item) use (&$ids) {
+            if ($item === null || is_bool($item)) {
+                return;
+            }
+
+            foreach (explode(',', (string) $item) as $part) {
+                $part = trim($part, " \t\n\r\0\x0B[]\"'");
+
+                if ($part !== '') {
+                    $ids[] = $part;
+                }
+            }
+        });
+
+        return $ids;
     }
 
     /**

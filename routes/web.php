@@ -14,7 +14,8 @@ Route::group([], function () {
             }
         }
     ]);
-    Route::post('/save-token', ['App\Http\Controllers\FrontendWebPushController', 'saveToken'])->name('save-token');
+    // Disabled for testing: wrong controller path + saves to old `device_token` column (web push uses web_push/token)
+    // Route::post('/save-token', ['App\Http\Controllers\FrontendWebPushController', 'saveToken'])->name('save-token');
     Route::get('firebase-messaging-sw.js', ['as' => 'web_push.service_worker', 'uses' => 'Frontend\WebPushController@firebaseMessagingSw']);
 
     if (isPublic()) {

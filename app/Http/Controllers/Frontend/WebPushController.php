@@ -62,20 +62,14 @@ class WebPushController extends Controller
         ];
 
         $configJson = json_encode($config);
-        $iconJson = json_encode(asset('images/favicon.png'));
 
+        // Firebase already shows the notification itself (the message has a `notification` block,
+        // icon comes from `webpush.notification.icon` in FcmService). Showing it here as well
+        // produced a second copy, so no onBackgroundMessage/showNotification here.
         $js = "importScripts('https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js');\n";
         $js .= "importScripts('https://www.gstatic.com/firebasejs/9.23.0/firebase-messaging-compat.js');\n";
         $js .= "firebase.initializeApp($configJson);\n";
         $js .= "const messaging = firebase.messaging();\n";
-        $js .= "messaging.onBackgroundMessage((payload) => {\n";
-        $js .= "  const notificationTitle = payload.notification ? payload.notification.title : 'Notification';\n";
-        $js .= "  const notificationOptions = {\n";
-        $js .= "    body: payload.notification ? payload.notification.body : '',\n";
-        $js .= "    icon: payload.notification && payload.notification.icon ? payload.notification.icon : $iconJson,\n";
-        $js .= "  };\n";
-        $js .= "  self.registration.showNotification(notificationTitle, notificationOptions);\n";
-        $js .= "});\n";
 
         return response($js, 200)->header('Content-Type', 'application/javascript');
     }
@@ -88,6 +82,8 @@ class WebPushController extends Controller
 
     }
 
+    // Disabled for testing: not routed anywhere, uses Google's shut-down legacy FCM API (fcm/send)
+    /*
     public function sendNotification(Request $request)
     {
 
@@ -121,4 +117,5 @@ class WebPushController extends Controller
         $response = curl_exec($ch);
 
     }
+    */
 }

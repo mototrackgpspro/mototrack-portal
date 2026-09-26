@@ -211,8 +211,12 @@ class FcmService
         }
 
         // web push (browser) notifications: show the MotoTrack logo
+        // tag: one id per alert/message. The browser keeps only ONE notification per tag, so a second
+        // copy of the same alert (open web app popup, old leftover token) replaces the first instead of stacking.
+        // Alerts pass `notification_tag` (mt-event-{id}), the web app uses the same tag for its own popup.
         $message['webpush']['notification'] = [
             'icon' => rtrim(config('app.url'), '/') . '/images/favicon.png',
+            'tag'  => $payloadData['notification_tag'] ?? ('mt-' . uniqid('', true)),
         ];
 
         return ['message' => $message];
