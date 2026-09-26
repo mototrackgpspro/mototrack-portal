@@ -48,7 +48,7 @@
         font-weight:400;
     }
 
-    /* logo on a white rounded card floating inside the blue bar */
+    /* logo on a white panel flush with the left edge; its right edge is a smooth S-curve into the blue bar */
     #header .top-nav .brand-block{
       position:relative;
       width:var(--brand-w);
@@ -56,7 +56,7 @@
       display:flex;
       align-items:center;
       justify-content:center;
-      padding:0 24px;
+      padding:0 60px 0 16px;
       flex-shrink:0;
       background:transparent;
       z-index:1;
@@ -64,31 +64,15 @@
     #header .top-nav .brand-block::before{
       content:"";
       position:absolute;
-      top:8px; bottom:8px;
-      left:10px; right:10px;
-      background:#fff;
-      border-radius:14px;
-      box-shadow:0 8px 18px -8px rgba(3,20,55,.55), 0 0 0 1px rgba(255,255,255,.35);
-      transition:transform .2s ease, box-shadow .2s ease;
-      z-index:-1;
-    }
-    #header .top-nav .brand-block:hover::before{
-      transform:translateY(-1px);
-      box-shadow:0 12px 22px -8px rgba(3,20,55,.6), 0 0 0 1px rgba(255,255,255,.45);
-    }
-    /* curved "shoulders" where the tab meets the top edge of the bar */
-    #header .top-nav .brand-block::after{
-      display:none;
-      content:"";
-      position:absolute;
-      top:0; left:0; right:0;
-      height:18px;
+      top:0; bottom:0;
+      left:0; right:0;
       background:
-        radial-gradient(circle at 0 100%, transparent 16px, #fff 16.5px) left top / 17px 18px no-repeat,
-        radial-gradient(circle at 100% 100%, transparent 16px, #fff 16.5px) right top / 17px 18px no-repeat;
-      pointer-events:none;
+        linear-gradient(#fff,#fff) left top / calc(100% - 55px) 100% no-repeat,
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0H4C44 30 2 70 50 100H0Z' fill='%23fff'/%3E%3C/svg%3E") right top / 56px 100% no-repeat;
+      filter:drop-shadow(4px 0 5px rgba(3,20,55,.28));
       z-index:-1;
     }
+
     #header .top-nav .brand-block .navbar-brand{
         background:transparent;
         border:none;
@@ -231,20 +215,20 @@
     /* ============ RESPONSIVE ============ */
     @media (max-width: 1500px){
         :root{ --brand-w:220px; }
-        #header .top-nav .brand-block{ padding:0 22px; }
+        #header .top-nav .brand-block{ padding:0 58px 0 14px; }
         #header .top-nav .main-nav > li > a{ padding:0 14px; }
         #header .top-nav .main-nav > li:nth-last-child(2) > a{ padding-right:36px; }
     }
     @media (max-width: 1199px){
         :root{ --topnav-h:58px; --brand-w:190px; --ui-font:13px; --ui-icon:16px; }
-        #header .top-nav .brand-block{ margin:0 8px 0 4px; padding:0 20px; }
+        #header .top-nav .brand-block{ margin:0 8px 0 0; padding:0 54px 0 12px; }
         #header .top-nav .main-nav > li > a{ padding:0 10px; gap:6px; }
         #header .top-nav .main-nav > li:nth-last-child(2) > a{ padding-right:30px; }
         #header .top-nav .main-nav > li:nth-last-child(2)::after{ right:12px; }
     }
     @media (max-width: 991px){
         :root{ --brand-w:160px; --ui-font:12.5px; --ui-icon:15px; }
-        #header .top-nav .brand-block{ padding:0 18px; }
+        #header .top-nav .brand-block{ padding:0 50px 0 10px; }
         #header .top-nav .main-nav > li > a{ padding:0 8px; }
     }
     @media (max-width: 767px){
