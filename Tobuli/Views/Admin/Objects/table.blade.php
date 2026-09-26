@@ -24,6 +24,7 @@
             {!! tableHeader('validation.attributes.active') !!}
             {!! tableHeaderSort($items->sorting, 'devices.name', 'validation.attributes.name') !!}
             {!! tableHeaderSort($items->sorting, 'devices.imei', 'validation.attributes.imei') !!}
+            {!! tableHeaderSort($items->sorting, 'traccar_devices.protocol', 'validation.attributes.device_protocol') !!}
             {!! tableHeader('global.online', 'style="text-align:center;"') !!}
             {!! tableHeaderSort($items->sorting, 'traccar_devices.server_time', 'admin.last_connection') !!}
 
@@ -63,6 +64,9 @@
                     <td>
                         {{ $item->imei }}
                     </td>
+                    <td>
+                        {{ $item->protocol }}
+                    </td>
                     <td style="text-align: center">
                         <span
                                 class="device-status"
@@ -72,7 +76,7 @@
                         </span>
                     </td>
                     <td>
-                        {{ $item->server_time ? Formatter::time()->human($item->server_time) : trans('front.not_connected') }}
+                        {{ $item->server_time ? (substr($item->server_time, 0, 4) == '0000' ? '-' : Formatter::time()->format($item->server_time)) : trans('front.not_connected') }}
                     </td>
                     @if (Auth::user()->can('view', $item, 'expiration_date'))
                         <td>
