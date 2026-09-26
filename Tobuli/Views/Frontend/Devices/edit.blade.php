@@ -10,7 +10,7 @@
         @if (isAdmin() && Auth::User()->can('view', new \Tobuli\Entities\User()))
             <li><a href="#device-form-users" role="tab" data-toggle="tab">{!!trans('front.users')!!}</a></li>
         @endif
-        <li><a href="#device-form-icons" role="tab" data-toggle="tab">{!!trans('front.icons')!!}</a></li>
+        <li style="display:none"><a href="#device-form-icons" role="tab" data-toggle="tab">{!!trans('front.icons')!!}</a></li>
         <li><a href="#device-form-advanced" role="tab" data-toggle="tab">{!!trans('front.advanced')!!}</a></li>
         <li><a href="#device-form-sensors" role="tab" data-toggle="tab">{!!trans('front.sensors')!!}</a></li>
         <li><a href="#device-form-services" role="tab" data-toggle="tab">{!!trans('front.services')!!}</a></li>
@@ -117,30 +117,6 @@
         @endif
 
         <div id="device-form-icons" class="tab-pane">
-            <div class="form-group">
-                {!!Form::label('device_icons_type', trans('validation.attributes.icon_type').':')!!}
-                {!!Form::select('device_icons_type', $icons_type, $item->icon->type, ['class' => 'form-control'])!!}
-            </div>
-
-            {!! Form::hidden('icon_id', 0) !!}
-            @foreach($device_icons_grouped as $group => $icons)
-                <div data-disablable="#device_icons_type;hide-disable;{{ $group }}">
-                    <div class="form-group">
-                        {!!Form::label(null, trans('validation.attributes.icon_id').':')!!}
-                    </div>
-                    <div class="icon-list">
-                        @foreach($icons as $icon)
-                            <div class="checkbox-inline">
-                                {!! Form::radio('icon_id', $icon->id, ($item['icon_id'] == $icon['id'])) !!}
-                                <label>
-                                    <img src="{!!asset($icon->path)!!}" alt="ICON"
-                                         style="width: {!!$icon->width!!}px; height: {!!$icon->height!!}px;"/>
-                                </label>
-                            </div>
-                        @endforeach
-                    </div>
-                </div>
-            @endforeach
             <div>{{-- status colours are used by all icon types --}}
                 <div class="form-group">
                     {!!Form::label('icon_moving', trans('front.moving').':')!!}
@@ -172,6 +148,30 @@
             </div>
         </div>
         <div id="device-form-advanced" class="tab-pane">
+            <div class="form-group">
+                {!!Form::label('device_icons_type', trans('validation.attributes.icon_type').':')!!}
+                {!!Form::select('device_icons_type', $icons_type, $item->icon->type, ['class' => 'form-control'])!!}
+            </div>
+
+            {!! Form::hidden('icon_id', 0) !!}
+            @foreach($device_icons_grouped as $group => $icons)
+                <div data-disablable="#device_icons_type;hide-disable;{{ $group }}">
+                    <div class="form-group">
+                        {!!Form::label(null, trans('validation.attributes.icon_id').':')!!}
+                    </div>
+                    <div class="icon-list">
+                        @foreach($icons as $icon)
+                            <div class="checkbox-inline">
+                                {!! Form::radio('icon_id', $icon->id, ($item['icon_id'] == $icon['id'])) !!}
+                                <label>
+                                    <img src="{!!asset($icon->path)!!}" alt="ICON"
+                                         style="width: {!!$icon->width!!}px; height: {!!$icon->height!!}px;"/>
+                                </label>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endforeach
             <div class="form-group">
                 {!!Form::label('group_id', trans('validation.attributes.group_id').':')!!}
                 {!!Form::select('group_id', $device_groups, $group_id, ['class' => 'form-control', 'data-live-search' => 'true'])!!}

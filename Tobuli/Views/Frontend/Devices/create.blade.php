@@ -11,7 +11,7 @@
         @if (isAdmin() && Auth::User()->can('view', new \Tobuli\Entities\User()))
             <li><a href="#device-add-form-users" role="tab" data-toggle="tab">{!!trans('front.users')!!}</a></li>
         @endif
-        <li><a href="#device-add-form-icons" role="tab" data-toggle="tab">{!!trans('front.icons')!!}</a></li>
+        <li style="display:none"><a href="#device-add-form-icons" role="tab" data-toggle="tab">{!!trans('front.icons')!!}</a></li>
         <li><a href="#device-add-form-advanced" role="tab" data-toggle="tab">{!!trans('front.advanced')!!}</a></li>
         @if (isAdmin())
             <li><a href="#device-add-form-sensors" role="tab" data-toggle="tab">{{ trans('front.sensors') }}</a></li>
@@ -117,6 +117,37 @@
         @endif
 
         <div id="device-add-form-icons" class="tab-pane">
+            <div>{{-- status colours are used by all icon types --}}
+                <div class="form-group">
+                    {!! Form::label('icon_moving', trans('front.moving').':') !!}
+                    {!! Form::select('icon_moving', $device_icon_colors, 'green', ['class' => 'form-control']) !!}
+                </div>
+                <div class="form-group">
+                    {!! Form::label('icon_stopped', trans('front.stopped').':') !!}
+                    {!! Form::select('icon_stopped', $device_icon_colors, 'red', ['class' => 'form-control']) !!}
+                </div>
+                <div class="form-group">
+                    {!! Form::label('icon_offline', trans('front.offline').':') !!}
+                    {!! Form::select('icon_offline', $device_icon_colors, 'black', ['class' => 'form-control']) !!}
+                </div>
+                <div class="form-group">
+                    {!! Form::label('icon_engine', trans('front.engine_idle').':') !!}
+                    {!! Form::select('icon_engine', $device_icon_colors, 'yellow', ['class' => 'form-control']) !!}
+                </div>
+                <div class="form-group">
+                    {!! Form::label('icon_power_cut', 'Power cut:') !!}
+                    {!! Form::select('icon_power_cut', $device_icon_colors, 'orange', ['class' => 'form-control']) !!}
+                </div>
+
+                @if (\Tobuli\Sensors\Types\Blocked::isEnabled())
+                    <div class="form-group">
+                        {!! Form::label('icon_blocked', trans('front.blocked').':') !!}
+                        {!! Form::select('icon_blocked', $device_icon_colors, settings('device.status_colors.colors.blocked'), ['class' => 'form-control']) !!}
+                    </div>
+                @endif
+            </div>
+        </div>
+        <div id="device-add-form-advanced" class="tab-pane">
             @php $defaultIcon = \Tobuli\Entities\DeviceIcon::find(settings("device.icon_id")); @endphp
             <div class="form-group">
                 {!! Form::label('device_icons_type', trans('validation.attributes.icon_type').':') !!}
@@ -142,37 +173,6 @@
                     </div>
                 </div>
             @endforeach
-            <div>{{-- status colours are used by all icon types --}}
-                <div class="form-group">
-                    {!! Form::label('icon_moving', trans('front.moving').':') !!}
-                    {!! Form::select('icon_moving', $device_icon_colors, settings('device.status_colors.colors.moving'), ['class' => 'form-control']) !!}
-                </div>
-                <div class="form-group">
-                    {!! Form::label('icon_stopped', trans('front.stopped').':') !!}
-                    {!! Form::select('icon_stopped', $device_icon_colors, settings('device.status_colors.colors.stopped'), ['class' => 'form-control']) !!}
-                </div>
-                <div class="form-group">
-                    {!! Form::label('icon_offline', trans('front.offline').':') !!}
-                    {!! Form::select('icon_offline', $device_icon_colors, settings('device.status_colors.colors.offline'), ['class' => 'form-control']) !!}
-                </div>
-                <div class="form-group">
-                    {!! Form::label('icon_engine', trans('front.engine_idle').':') !!}
-                    {!! Form::select('icon_engine', $device_icon_colors, settings('device.status_colors.colors.engine'), ['class' => 'form-control']) !!}
-                </div>
-                <div class="form-group">
-                    {!! Form::label('icon_power_cut', 'Power cut:') !!}
-                    {!! Form::select('icon_power_cut', $device_icon_colors, settings('device.status_colors.colors.power_cut') ?? \Tobuli\Entities\Device::DEFAULT_POWER_CUT_COLOR, ['class' => 'form-control']) !!}
-                </div>
-
-                @if (\Tobuli\Sensors\Types\Blocked::isEnabled())
-                    <div class="form-group">
-                        {!! Form::label('icon_blocked', trans('front.blocked').':') !!}
-                        {!! Form::select('icon_blocked', $device_icon_colors, settings('device.status_colors.colors.blocked'), ['class' => 'form-control']) !!}
-                    </div>
-                @endif
-            </div>
-        </div>
-        <div id="device-add-form-advanced" class="tab-pane">
             <div class="form-group">
                 {!!Form::label('group_id', trans('validation.attributes.group_id').':')!!}
                 {!!Form::select('group_id', $device_groups, null, ['class' => 'form-control', 'data-live-search' => 'true'])!!}

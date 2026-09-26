@@ -582,9 +582,18 @@ class DeviceModalHelper extends ModalHelper
 
     protected function setIconColors($item = null)
     {
+        // default colours for new devices: moving green, stopped red, offline black, engine idle yellow, power cut orange
+        $newDeviceColors = [
+            'moving'    => 'green',
+            'stopped'   => 'red',
+            'offline'   => 'black',
+            'engine'    => 'yellow',
+            'power_cut' => 'orange',
+        ];
+
         $icon_colors = $item
             ? $item->icon_colors + settings('device.status_colors.colors')
-            : settings('device.status_colors.colors');
+            : $newDeviceColors + (array) settings('device.status_colors.colors');
 
         foreach ($icon_colors as $status => $color) {
             $key = "icon_$status";
