@@ -15,7 +15,7 @@ class CompaniesController extends Controller
     {
         $input = $request->all();
 
-        $sort = $input['sorting'] ?? ['sort_by' => 'name', 'sort' => 'asc'];
+        $sort = $input['sorting'] ?? ($this->api ? ['sort_by' => 'companies.id', 'sort' => 'desc'] : ['sort_by' => 'name', 'sort' => 'asc']);
 
         $items = Company::userAccessible($this->user)
             ->search($input['search_phrase'] ?? null)

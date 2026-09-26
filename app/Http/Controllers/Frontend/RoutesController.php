@@ -49,7 +49,11 @@ class RoutesController extends Controller
     {
         $this->checkException('routes', 'view');
 
-        $items = Route::userOwned($this->user)->paginate(500);
+        $items = Route::userOwned($this->user)
+            ->when($this->api, function ($query) {
+                $query->orderBy('routes.id', 'desc');
+            })
+            ->paginate(500);
 
         return response()->json(
             FractalTransformer::paginate($items, RouteMapTransformer::class)->toArray()

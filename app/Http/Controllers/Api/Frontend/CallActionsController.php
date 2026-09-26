@@ -27,7 +27,7 @@ class CallActionsController extends BaseController {
     {
         $this->checkException('call_actions', 'view');
 
-        $items = CallAction::paginate(30);
+        $items = CallAction::orderBy('call_actions.id', 'desc')->paginate(30);
 
         return response()->json(array_merge(
             ['status' => 1],

@@ -7,9 +7,28 @@
             {
                 series: {
                     pie: {
-                        innerRadius: 0.35,
+                        innerRadius: 0.6,
+                        radius: 0.95,
+                        stroke: {
+                            color: "#ffffff",
+                            width: 3
+                        },
+                        label: {
+                            show: false
+                        },
                         show: true
                     }
+                },
+                grid: {
+                    hoverable: true,
+                    borderWidth: 0
+                },
+                tooltip: true,
+                tooltipOpts: {
+                    cssClass: "flotTip",
+                    content: "%p.0%, %s",
+                    shifts: { x: 20, y: 0 },
+                    defaultTheme: false
                 },
                 legend: {
                     show: false,

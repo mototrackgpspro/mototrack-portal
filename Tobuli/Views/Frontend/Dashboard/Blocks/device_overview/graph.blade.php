@@ -12,16 +12,6 @@
     </div>
 </div>
 
-<style>
-    .flotTip {
-        padding: 3px 5px;
-        background-color: #000;
-        z-index: 9999;
-        color: #fff;
-        opacity: .80;
-        filter: alpha(opacity=85);
-    }
-</style>
 
 <script type='text/javascript'>
     $(document).ready(function () {
@@ -32,16 +22,17 @@
                         pie: {
                             show: true,
                             label: false,
+                            innerRadius: 0.58,
                             stroke: {
-                                color: "#ccc",
-                                width: 1
+                                color: "#ffffff",
+                                width: 3
                             },
-                            radius: 0.8,
-                            tilt: 0.5
+                            radius: 0.9
                         }
                     },
                     grid: {
-                        hoverable: true
+                        hoverable: true,
+                        borderWidth: 0
                     },
                     tooltip: true,
                     tooltipOpts: {

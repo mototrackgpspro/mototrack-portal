@@ -16,7 +16,7 @@ class ClientDevicesController extends BaseController
 
         $devices = $user
             ->devices()
-            ->orderBy('imei')
+            ->reorder('devices.id', 'desc')
             ->paginate($this->data['limit'] ?? null);
 
         return response()->json(array_merge(

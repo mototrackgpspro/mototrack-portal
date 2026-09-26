@@ -72,7 +72,7 @@ class AlertModalHelper extends ModalHelper
 
                 $paginator = \Tobuli\Entities\Alert::with(['devices', 'drivers', 'geofences', 'events_custom'])
                     ->where('user_id', $this->user->id)
-                    ->orderBy('id')
+                    ->orderBy('id', 'desc')
                     ->paginate($perPage, ['*'], 'page', $page);
 
                 $alerts = $paginator->getCollection();
@@ -84,7 +84,10 @@ class AlertModalHelper extends ModalHelper
                     'last_page'    => $paginator->lastPage(),
                 ];
             } else {
-                $alerts = AlertRepo::getWithWhere(['devices', 'drivers', 'geofences', 'events_custom'], ['user_id' => $this->user->id]);
+                $alerts = \Tobuli\Entities\Alert::with(['devices', 'drivers', 'geofences', 'events_custom'])
+                    ->where('user_id', $this->user->id)
+                    ->orderBy('id', 'desc')
+                    ->get();
             }
 
             $alerts = $alerts->toArray();

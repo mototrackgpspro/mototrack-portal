@@ -28,8 +28,9 @@
             yaxis: {
                 font: {
                     size: 12,
-                    color: "black",
+                    color: "#64748b",
                 },
+                tickColor: "#eef2f7",
                 tickFormatter: function formatter(x) {
                     return x.toString() + '{{ Formatter::distance()->getUnit() }}';
                 }
@@ -37,9 +38,10 @@
             xaxis: {
                 ticks: keys,
                 autoscaleMargin: .05,
+                tickColor: "transparent",
                 font: {
                     size: 12,
-                    color: "black"
+                    color: "#64748b"
                 }
             },
             series: {
@@ -50,7 +52,7 @@
                     order: 1,
                     lineWidth: 0,
                     fill: true,
-                    fillColor: { colors: [ { opacity: 1 }, { opacity: 0.5 } ] }
+                    fillColor: { colors: [ { opacity: 0.95 }, { opacity: 0.55 } ] }
                 }
             },
             legend: {
@@ -60,13 +62,14 @@
                     return '<span>' + label + '</span>';
                 },
                 container: $('#distance_travelled_legends'),
-                labelBoxBorderColor: '#fff'
+                labelBoxBorderColor: 'transparent'
             },
             grid: {
                 show: true,
                 borderWidth: 0,
-                borderColor: 'black',
-                backgroundColor: '#fbfcfd',
+                borderColor: 'transparent',
+                backgroundColor: '#ffffff',
+                labelMargin: 12,
             }
         });
     });

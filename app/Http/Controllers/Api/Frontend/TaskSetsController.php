@@ -17,7 +17,7 @@ class TaskSetsController extends BaseController
     {
         $this->checkException('task_sets', 'view');
 
-        $items = $this->user->taskSets()->paginate();
+        $items = $this->user->taskSets()->orderBy('task_sets.id', 'desc')->paginate();
 
         return ['status' => 1, 'data' => $items];
     }

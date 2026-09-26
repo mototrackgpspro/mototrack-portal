@@ -39,7 +39,7 @@
     </div>
     <div class="panel-body">
         <div class="table-responsive">
-            <table class="table table-list table-bordered">
+            <table class="table table-list dash-table">
                 <thead>
                 {!! tableHeader('validation.attributes.device_id') !!}
                 {!! tableHeader('validation.attributes.type') !!}
@@ -51,9 +51,9 @@
                     @foreach ($events as $event)
                         <tr>
                             <td>{{ $event->device->name }}</td>
-                            <td>{{ $event->name }}</td>
+                            <td><span class="dash-type">{{ $event->name }}</span></td>
                             <td>{{ $event->detail }}</td>
-                            <td>{{ Formatter::time()->human($event->time) }}</td>
+                            <td class="dash-time">{{ Formatter::time()->human($event->time) }}</td>
                         </tr>
                     @endforeach
                 @else

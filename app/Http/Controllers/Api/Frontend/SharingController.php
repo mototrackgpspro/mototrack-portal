@@ -27,6 +27,7 @@ class SharingController extends BaseController
 
         $paginator = Sharing::where('user_id', $this->user->id)
             ->filter($this->data)
+            ->orderBy('sharing.id', 'desc')
             ->paginate();
 
         return FractalTransformer::paginate($paginator, SharingFullTransformer::class)

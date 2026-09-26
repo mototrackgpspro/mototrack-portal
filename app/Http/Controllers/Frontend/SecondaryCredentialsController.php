@@ -53,7 +53,11 @@ class SecondaryCredentialsController extends Controller
 
     private function getList(string $view)
     {
-        $credentials = $this->actingUser->secondaryCredentials()->paginate();
+        $credentials = $this->actingUser->secondaryCredentials()
+            ->when(request()->wantsJson(), function ($query) {
+                $query->orderBy('id', 'desc');
+            })
+            ->paginate();
 
         if (request()->wantsJson()) {
             return $credentials;

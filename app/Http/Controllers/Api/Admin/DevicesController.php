@@ -36,7 +36,8 @@ class DevicesController extends BaseController
             ->accessibleDevices()
             ->filter($request->all())
             ->search($request->get('s'))
-            ->includes($request->get('includes'));
+            ->includes($request->get('includes'))
+            ->reorder('devices.id', 'desc');
 
         $devices = $query->paginate($request->get('limit', 50));
 

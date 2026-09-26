@@ -15,7 +15,7 @@ class ServicesController extends BaseController
         $device = Device::find($device_id);
         $this->checkException('devices', 'show', $device);
 
-        $services = DeviceService::where('device_id', $device_id)->paginate(15);
+        $services = DeviceService::where('device_id', $device_id)->orderBy('device_services.id', 'desc')->paginate(15);
 
         return response()->json(array_merge(
             ['status' => 1],

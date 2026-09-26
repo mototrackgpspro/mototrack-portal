@@ -14,6 +14,7 @@ class ChecklistTemplateController extends BaseController
     {
         $this->checkException('checklist_template', 'view');
         $templates = ChecklistTemplate::available()
+            ->orderBy('checklist_template.id', 'desc')
             ->paginate(30);
 
         return response()->json(array_merge(

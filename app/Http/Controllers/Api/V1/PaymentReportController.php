@@ -52,7 +52,7 @@ class PaymentReportController extends Controller
                 'latest_order.price'
             )
             ->groupBy('devices.id', 'devices.name', 'devices.plate_number', 'devices.expiration_date')
-            ->orderBy('devices.name', 'asc');
+            ->orderBy('devices.id', 'desc');
 
         $allItems = $devicesQuery->get();
 

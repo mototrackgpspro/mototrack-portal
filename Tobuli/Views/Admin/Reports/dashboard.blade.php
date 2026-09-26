@@ -2,104 +2,316 @@
 
 @section('styles')
     <style>
+        /* The theme CSS re-points "FontAwesome" to the old 4.4 font files, so icons added after 4.4
+           (e.g. fa-pause-circle) render blank. Use the 4.7 font (already loaded by the layout) on this page. */
+        @font-face{
+            font-family:'FontAwesome47';
+            src:url('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/fonts/fontawesome-webfont.woff2?v=4.7.0') format('woff2'),
+                url('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/fonts/fontawesome-webfont.woff?v=4.7.0') format('woff'),
+                url('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/fonts/fontawesome-webfont.ttf?v=4.7.0') format('truetype');
+            font-weight:normal; font-style:normal;
+        }
+        #dashboard_overview .fa{ font-family:'FontAwesome47'; }
+        #dashboard_overview .fa-pause-circle:before{ content:"\f28b"; }
+
+        #dashboard_overview{
+            --d-accent:#2563eb; --d-accent2:#06b6d4;
+            --d-text:#0f172a; --d-muted:#64748b; --d-border:#e6ebf2; --d-soft:#f5f8fc;
+            --d-radius:16px;
+            --d-shadow:0 1px 2px rgba(15,23,42,.04),0 10px 30px -14px rgba(15,23,42,.14);
+            color:var(--d-text);
+            font-feature-settings:"tnum" 1;
+            padding-bottom:10px;
+        }
+
+        /* ---------- hero ---------- */
+        #dashboard_overview .dash-hero{
+            position:relative; overflow:hidden;
+            display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;
+            padding:22px 26px; margin-bottom:22px; border-radius:20px; color:#fff;
+            background:linear-gradient(120deg,#1e3a8a 0%,#2563eb 45%,#06b6d4 100%);
+            background-size:200% 200%;
+            box-shadow:0 20px 40px -20px rgba(37,99,235,.65);
+            animation:dRise .6s cubic-bezier(.2,.8,.2,1) both, dGradient 12s ease infinite;
+        }
+        #dashboard_overview .dash-hero::before,
+        #dashboard_overview .dash-hero::after{
+            content:""; position:absolute; border-radius:50%; background:rgba(255,255,255,.10);
+        }
+        #dashboard_overview .dash-hero::before{ width:260px; height:260px; right:-60px; top:-120px; animation:dFloat 9s ease-in-out infinite; }
+        #dashboard_overview .dash-hero::after{ width:160px; height:160px; right:180px; bottom:-100px; animation:dFloat 11s ease-in-out infinite reverse; }
+        #dashboard_overview .dash-hero h2{ margin:0; font-size:24px; font-weight:800; letter-spacing:-.02em; position:relative; }
+        #dashboard_overview .dash-hero p{ margin:4px 0 0; opacity:.85; font-size:13px; position:relative; }
+        #dashboard_overview .dash-hero .hero-right{ display:flex; align-items:center; gap:10px; position:relative; flex-wrap:wrap; }
+        #dashboard_overview .hero-chip{
+            display:inline-flex; align-items:center; gap:8px; padding:8px 14px; border-radius:999px;
+            background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.25);
+            -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px);
+            font-size:12.5px; font-weight:600;
+        }
+        #dashboard_overview .live-dot{ position:relative; width:8px; height:8px; border-radius:50%; background:#4ade80; }
+        #dashboard_overview .live-dot::after{ content:""; position:absolute; inset:0; border-radius:50%; background:#4ade80; animation:dPing 1.6s cubic-bezier(0,0,.2,1) infinite; }
+
+        /* ---------- stat cards ---------- */
         #dashboard_overview .dash-cards{
-            display:flex; gap:15px; flex-wrap:wrap; margin-bottom:20px;
+            display:grid; gap:16px; margin-bottom:22px;
+            grid-template-columns:repeat(auto-fit,minmax(165px,1fr));
         }
         #dashboard_overview .dash-card{
-            flex:1; min-width:150px; padding:18px 20px; border-radius:8px;
-            color:#fff; text-align:center; box-shadow:0 2px 8px rgba(0,0,0,.12);
+            --c:#2563eb;
+            position:relative; overflow:hidden;
+            padding:18px 18px 16px; border-radius:var(--d-radius);
+            background:#fff; border:1px solid var(--d-border); box-shadow:var(--d-shadow);
+            color:var(--d-text); text-align:left;
+            animation:dRise .6s cubic-bezier(.2,.8,.2,1) both;
+            transition:transform .3s cubic-bezier(.2,.8,.2,1), box-shadow .3s ease, border-color .3s ease;
+        }
+        #dashboard_overview .dash-card::after{
+            content:""; position:absolute; right:-34px; top:-34px; width:120px; height:120px; border-radius:50%;
+            background:var(--c); opacity:.07; transition:transform .5s ease, opacity .3s ease;
+        }
+        #dashboard_overview .dash-card:hover{
+            transform:translateY(-5px);
+            border-color:color-mix(in srgb,var(--c) 40%,#fff);
+            box-shadow:0 18px 36px -16px color-mix(in srgb,var(--c) 75%,transparent);
+        }
+        #dashboard_overview .dash-card:hover::after{ transform:scale(1.6); opacity:.13; }
+        #dashboard_overview .dash-card:nth-child(1){ animation-delay:.05s }
+        #dashboard_overview .dash-card:nth-child(2){ animation-delay:.10s }
+        #dashboard_overview .dash-card:nth-child(3){ animation-delay:.15s }
+        #dashboard_overview .dash-card:nth-child(4){ animation-delay:.20s }
+        #dashboard_overview .dash-card:nth-child(5){ animation-delay:.25s }
+        #dashboard_overview .dash-card:nth-child(6){ animation-delay:.30s }
+        #dashboard_overview .dash-card:nth-child(7){ animation-delay:.35s }
+
+        #dashboard_overview .card-top{ display:flex; align-items:center; justify-content:space-between; gap:10px; position:relative; z-index:1; }
+        #dashboard_overview .card-icon{
+            width:42px; height:42px; border-radius:12px; display:inline-flex; align-items:center; justify-content:center;
+            font-size:18px; color:#fff;
+            background:linear-gradient(135deg,var(--c),color-mix(in srgb,var(--c) 70%,#000));
+            box-shadow:0 8px 18px -8px var(--c);
+            transition:transform .35s cubic-bezier(.3,1.6,.5,1);
+        }
+        #dashboard_overview .dash-card:hover .card-icon{ transform:scale(1.1) rotate(-8deg); }
+        #dashboard_overview .card-pct{
+            font-size:11px; font-weight:700; padding:3px 8px; border-radius:999px;
+            color:var(--c); background:color-mix(in srgb,var(--c) 12%,#fff);
         }
         #dashboard_overview .dash-card .card-label{
-            font-size:11px; text-transform:uppercase; letter-spacing:1px; opacity:.9; margin-bottom:6px;
+            position:relative; z-index:1; margin:14px 0 2px;
+            font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--d-muted);
         }
-        #dashboard_overview .dash-card .card-value{ font-size:28px; font-weight:700; }
-        #dashboard_overview .dash-card .card-sub{ font-size:11px; opacity:.8; margin-top:4px; }
-        #dashboard_overview .card-total{ background:linear-gradient(135deg,#3498db,#2980b9); }
-        #dashboard_overview .card-active{ background:linear-gradient(135deg,#27ae60,#219a52); }
-        #dashboard_overview .card-inactive{ background:linear-gradient(135deg,#95a5a6,#7f8c8d); }
-        #dashboard_overview .card-expired{ background:linear-gradient(135deg,#e74c3c,#c0392b); }
-        #dashboard_overview .card-expiring{ background:linear-gradient(135deg,#f39c12,#e67e22); }
-        #dashboard_overview .card-online{ background:linear-gradient(135deg,#2ecc71,#27ae60); }
-        #dashboard_overview .card-offline{ background:linear-gradient(135deg,#e74c3c,#c0392b); }
+        #dashboard_overview .dash-card .card-value{
+            position:relative; z-index:1; font-size:32px; font-weight:800; line-height:1.1; letter-spacing:-.02em;
+        }
+        #dashboard_overview .dash-card .card-sub{ position:relative; z-index:1; font-size:11.5px; color:var(--d-muted); margin-top:2px; }
+        #dashboard_overview .card-bar{
+            position:relative; z-index:1; height:5px; border-radius:999px; margin-top:12px;
+            background:color-mix(in srgb,var(--c) 12%,#eef2f7); overflow:hidden;
+        }
+        #dashboard_overview .card-bar > span{
+            display:block; height:100%; width:0; border-radius:inherit;
+            background:linear-gradient(90deg,color-mix(in srgb,var(--c) 70%,#fff),var(--c));
+            transition:width 1.2s cubic-bezier(.2,.8,.2,1);
+        }
+        #dashboard_overview .card-total{ --c:#2563eb; }
+        #dashboard_overview .card-active{ --c:#16a34a; }
+        #dashboard_overview .card-inactive{ --c:#64748b; }
+        #dashboard_overview .card-expired{ --c:#dc2626; }
+        #dashboard_overview .card-expiring{ --c:#f59e0b; }
+        #dashboard_overview .card-online{ --c:#10b981; }
+        #dashboard_overview .card-offline{ --c:#ef4444; }
 
+        /* ---------- panels ---------- */
         #dashboard_overview .dash-panel{
-            background:#fff; border:1px solid #e8ecf1; border-radius:8px;
-            padding:20px; margin-bottom:20px; box-shadow:0 1px 4px rgba(0,0,0,.06);
+            background:#fff; border:1px solid var(--d-border); border-radius:var(--d-radius);
+            padding:20px 22px; margin-bottom:22px; box-shadow:var(--d-shadow);
+            animation:dRise .7s cubic-bezier(.2,.8,.2,1) both; animation-delay:.3s;
+            transition:box-shadow .3s ease, transform .3s ease;
+        }
+        #dashboard_overview .dash-panel:hover{ box-shadow:0 2px 4px rgba(15,23,42,.05),0 22px 44px -20px rgba(37,99,235,.28); }
+        #dashboard_overview .dash-panel-head{
+            display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:14px;
         }
         #dashboard_overview .dash-panel h4{
-            font-size:14px; font-weight:700; color:#23324a; margin:0 0 12px;
-            padding-bottom:8px; border-bottom:1px solid #eee;
+            display:flex; align-items:center; gap:10px;
+            font-size:15px; font-weight:700; color:var(--d-text); margin:0; padding:0; border:0;
         }
-        #dashboard_overview .dash-table{
-            width:100%; border-collapse:collapse; font-size:12px;
+        #dashboard_overview .dash-panel h4 > i{
+            width:34px; height:34px; border-radius:10px; display:inline-flex; align-items:center; justify-content:center;
+            font-size:15px; color:var(--d-accent);
+            background:linear-gradient(135deg,rgba(37,99,235,.12),rgba(6,182,212,.12));
         }
+        #dashboard_overview .panel-meta{
+            font-size:12px; color:var(--d-muted); display:inline-flex; align-items:center; gap:8px;
+        }
+        #dashboard_overview .panel-meta b{
+            font-size:15px; font-weight:800;
+            background:linear-gradient(90deg,var(--d-accent),var(--d-accent2));
+            -webkit-background-clip:text; background-clip:text; color:transparent;
+        }
+        #dashboard_overview .dash-row{ display:flex; gap:22px; flex-wrap:wrap; }
+        #dashboard_overview .dash-row > .dash-panel{ flex:1; min-width:400px; }
+        #dashboard_overview .dash-row > .dash-panel:nth-child(2){ animation-delay:.4s; }
+        #dashboard_overview .chart-container{ position:relative; height:280px; }
+        #dashboard_overview .table-wrap{ overflow-x:auto; border:1px solid var(--d-border); border-radius:12px; }
+
+        /* ---------- tables ---------- */
+        #dashboard_overview .dash-table{ width:100%; border-collapse:collapse; font-size:12.5px; }
         #dashboard_overview .dash-table th{
-            background:#f7f9fc; padding:8px 10px; text-align:left;
-            font-weight:600; color:#555; border-bottom:2px solid #eee;
+            background:#f8fafc; padding:11px 12px; text-align:left; white-space:nowrap;
+            font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.06em;
+            color:var(--d-muted); border-bottom:1px solid var(--d-border);
         }
         #dashboard_overview .dash-table td{
-            padding:7px 10px; border-bottom:1px solid #f0f0f0; color:#333;
+            padding:11px 12px; border-bottom:1px solid #f1f5f9; color:#334155; vertical-align:middle;
+            transition:background .2s ease;
         }
-        #dashboard_overview .dash-table tr:hover td{ background:#f8fafd; }
+        #dashboard_overview .dash-table tbody tr:last-child td{ border-bottom:0; }
+        #dashboard_overview .dash-table tbody tr{ animation:dFadeRow .5s ease both; }
+        #dashboard_overview .dash-table tbody tr:hover td{ background:#f5f9ff; }
+        @for ($i = 1; $i <= 15; $i++)
+        #dashboard_overview .dash-table tbody tr:nth-child({{ $i }}){ animation-delay:{{ 0.35 + $i * 0.04 }}s; }
+        @endfor
+
+        #dashboard_overview .veh{ display:flex; align-items:center; gap:10px; font-weight:650; color:var(--d-text); white-space:nowrap; }
+        #dashboard_overview .veh-ico{
+            flex:0 0 auto; width:30px; height:30px; border-radius:9px; display:inline-flex; align-items:center; justify-content:center;
+            font-size:13px; color:var(--d-accent); background:linear-gradient(135deg,rgba(37,99,235,.12),rgba(6,182,212,.12));
+        }
+        #dashboard_overview .plate{
+            display:inline-block; padding:3px 8px; border-radius:6px; white-space:nowrap;
+            font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:11.5px; font-weight:600;
+            color:#334155; background:#f1f5f9; border:1px solid #e2e8f0;
+        }
+        #dashboard_overview .muted{ color:var(--d-muted); white-space:nowrap; }
+        #dashboard_overview .muted i{ margin-right:5px; opacity:.7; }
+
         #dashboard_overview .status-badge{
-            display:inline-block; padding:2px 8px; border-radius:3px;
-            font-size:10px; font-weight:700; color:#fff; text-transform:uppercase;
+            display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px;
+            font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.04em;
+            color:var(--b); background:color-mix(in srgb,var(--b) 13%,#fff);
         }
-        #dashboard_overview .badge-online{ background:#27ae60; }
-        #dashboard_overview .badge-offline{ background:#95a5a6; }
-        #dashboard_overview .badge-ack{ background:#f39c12; }
-        #dashboard_overview .badge-engine{ background:#3498db; }
-        #dashboard_overview .chart-container{ position:relative; height:250px; }
+        #dashboard_overview .status-badge::before{ content:""; width:7px; height:7px; border-radius:50%; background:var(--b); }
+        #dashboard_overview .badge-online{ --b:#16a34a; }
+        #dashboard_overview .badge-online::before{ animation:dPulse 1.8s ease-in-out infinite; box-shadow:0 0 0 0 rgba(22,163,74,.6); }
+        #dashboard_overview .badge-offline{ --b:#64748b; }
+        #dashboard_overview .badge-ack{ --b:#d97706; }
+        #dashboard_overview .badge-engine{ --b:#2563eb; }
+
+        #dashboard_overview .speed{
+            display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:999px; white-space:nowrap;
+            font-size:11.5px; font-weight:700; color:var(--s); background:color-mix(in srgb,var(--s) 12%,#fff);
+        }
+        #dashboard_overview .speed-stop{ --s:#64748b; }
+        #dashboard_overview .speed-move{ --s:#16a34a; }
+        #dashboard_overview .speed-fast{ --s:#ea580c; }
+
         #dashboard_overview .word-break{ word-break:break-word; white-space:normal; }
+        #dashboard_overview .nearby{ display:flex; gap:6px; align-items:flex-start; min-width:180px; }
+        #dashboard_overview .nearby i{ color:#ef4444; margin-top:2px; }
+        #dashboard_overview .no-data{ text-align:center; color:var(--d-muted); padding:30px 12px !important; }
+        #dashboard_overview .no-data i{ display:block; font-size:26px; opacity:.4; margin-bottom:6px; }
+
+        /* ---------- keyframes ---------- */
+        @keyframes dRise{ from{opacity:0; transform:translateY(18px)} to{opacity:1; transform:none} }
+        @keyframes dFadeRow{ from{opacity:0; transform:translateX(-8px)} to{opacity:1; transform:none} }
+        @keyframes dPing{ 75%,100%{ transform:scale(2.4); opacity:0 } }
+        @keyframes dPulse{ 0%{box-shadow:0 0 0 0 rgba(22,163,74,.55)} 70%{box-shadow:0 0 0 7px rgba(22,163,74,0)} 100%{box-shadow:0 0 0 0 rgba(22,163,74,0)} }
+        @keyframes dFloat{ 0%,100%{ transform:translate(0,0) } 50%{ transform:translate(-18px,14px) } }
+        @keyframes dGradient{ 0%,100%{ background-position:0% 50% } 50%{ background-position:100% 50% } }
+
+        @media (max-width:767px){
+            #dashboard_overview .dash-row > .dash-panel{ min-width:100%; }
+            #dashboard_overview .dash-hero{ padding:18px; }
+            #dashboard_overview .dash-hero h2{ font-size:20px; }
+            #dashboard_overview .dash-card .card-value{ font-size:26px; }
+        }
+        @media (prefers-reduced-motion:reduce){
+            #dashboard_overview *, #dashboard_overview *::before, #dashboard_overview *::after{ animation:none !important; transition:none !important; }
+        }
     </style>
 @stop
 
 @section('content')
+    @php
+        $__pct = function ($v) use ($total) { return $total > 0 ? min(100, round($v / $total * 100)) : 0; };
+        $__monthKm = round(array_sum($chartData), 2);
+    @endphp
     <div id="dashboard_overview">
+
+        <div class="dash-hero">
+            <div>
+                <h2>Fleet Overview</h2>
+                <p>{{ \Carbon\Carbon::now()->format('l, d F Y') }}</p>
+            </div>
+            <div class="hero-right">
+                <span class="hero-chip"><span class="live-dot"></span> {{ $online }} online now</span>
+                <span class="hero-chip"><i class="fa fa-road"></i> {{ $__monthKm }} km this month</span>
+            </div>
+        </div>
 
         <div class="dash-cards">
             <div class="dash-card card-total">
+                <div class="card-top"><span class="card-icon"><i class="fa fa-car"></i></span></div>
                 <div class="card-label">Total Vehicles</div>
-                <div class="card-value">{{ $total }}</div>
+                <div class="card-value" data-count>{{ $total }}</div>
+                <div class="card-bar"><span data-w="100"></span></div>
             </div>
             <div class="dash-card card-active">
+                <div class="card-top"><span class="card-icon"><i class="fa fa-check-circle"></i></span><span class="card-pct">{{ $__pct($activated) }}%</span></div>
                 <div class="card-label">Activated</div>
-                <div class="card-value">{{ $activated }}</div>
+                <div class="card-value" data-count>{{ $activated }}</div>
+                <div class="card-bar"><span data-w="{{ $__pct($activated) }}"></span></div>
             </div>
             <div class="dash-card card-inactive">
+                <div class="card-top"><span class="card-icon"><i class="fa fa-pause-circle"></i></span><span class="card-pct">{{ $__pct($inactivated) }}%</span></div>
                 <div class="card-label">Inactivated</div>
-                <div class="card-value">{{ $inactivated }}</div>
+                <div class="card-value" data-count>{{ $inactivated }}</div>
+                <div class="card-bar"><span data-w="{{ $__pct($inactivated) }}"></span></div>
             </div>
             <div class="dash-card card-expired">
+                <div class="card-top"><span class="card-icon"><i class="fa fa-ban"></i></span><span class="card-pct">{{ $__pct($expired) }}%</span></div>
                 <div class="card-label">Expired</div>
-                <div class="card-value">{{ $expired }}</div>
+                <div class="card-value" data-count>{{ $expired }}</div>
+                <div class="card-bar"><span data-w="{{ $__pct($expired) }}"></span></div>
             </div>
             <div class="dash-card card-expiring">
+                <div class="card-top"><span class="card-icon"><i class="fa fa-hourglass-half"></i></span><span class="card-pct">{{ $__pct($expiringSoon) }}%</span></div>
                 <div class="card-label">Expiring Soon</div>
-                <div class="card-value">{{ $expiringSoon }}</div>
+                <div class="card-value" data-count>{{ $expiringSoon }}</div>
                 <div class="card-sub">within 7 days</div>
             </div>
             <div class="dash-card card-online">
+                <div class="card-top"><span class="card-icon"><i class="fa fa-signal"></i></span><span class="card-pct">{{ $__pct($online) }}%</span></div>
                 <div class="card-label">Online</div>
-                <div class="card-value">{{ $online }}</div>
+                <div class="card-value" data-count>{{ $online }}</div>
+                <div class="card-bar"><span data-w="{{ $__pct($online) }}"></span></div>
             </div>
             <div class="dash-card card-offline">
+                <div class="card-top"><span class="card-icon"><i class="fa fa-power-off"></i></span><span class="card-pct">{{ $__pct($offline) }}%</span></div>
                 <div class="card-label">Offline</div>
-                <div class="card-value">{{ $offline }}</div>
+                <div class="card-value" data-count>{{ $offline }}</div>
+                <div class="card-bar"><span data-w="{{ $__pct($offline) }}"></span></div>
             </div>
         </div>
 
         <div class="dash-panel">
-            <h4><i class="fa fa-line-chart"></i> Distance Overview ({{ \Carbon\Carbon::now()->format('M Y') }})</h4>
+            <div class="dash-panel-head">
+                <h4><i class="fa fa-line-chart"></i> Distance Overview ({{ \Carbon\Carbon::now()->format('M Y') }})</h4>
+                <span class="panel-meta">Total <b>{{ $__monthKm }} km</b></span>
+            </div>
             <div class="chart-container">
                 <canvas id="distanceChart"></canvas>
             </div>
         </div>
 
-        <div style="display:flex; gap:20px; flex-wrap:wrap;">
-            <div class="dash-panel" style="flex:1; min-width:400px;">
-                <h4><i class="fa fa-map-pin"></i> Last Locations</h4>
-                <div style="overflow-x:auto;">
+        <div class="dash-row">
+            <div class="dash-panel">
+                <div class="dash-panel-head">
+                    <h4><i class="fa fa-map-pin"></i> Last Locations</h4>
+                </div>
+                <div class="table-wrap">
                     <table class="dash-table">
                         <thead>
                         <tr>
@@ -119,23 +331,25 @@
                                 elseif ($loc['status'] === 'engine') $badgeClass = 'badge-engine';
                             @endphp
                             <tr>
-                                <td>{{ $loc['device'] }}</td>
-                                <td>{{ $loc['plate'] }}</td>
+                                <td><div class="veh"><span class="veh-ico"><i class="fa fa-car"></i></span>{{ $loc['device'] }}</div></td>
+                                <td><span class="plate">{{ $loc['plate'] }}</span></td>
                                 <td><span class="status-badge {{ $badgeClass }}">{{ $loc['status'] }}</span></td>
-                                <td>{{ $loc['last_time'] }}</td>
-                                <td class="word-break">{{ $loc['nearby'] }}</td>
+                                <td class="muted"><i class="fa fa-clock-o"></i>{{ $loc['last_time'] }}</td>
+                                <td class="word-break"><div class="nearby"><i class="fa fa-map-marker"></i><span>{{ $loc['nearby'] }}</span></div></td>
                             </tr>
                         @empty
-                            <tr><td colspan="5" style="text-align:center; color:#999;">No data</td></tr>
+                            <tr><td colspan="5" class="no-data"><i class="fa fa-map-o"></i>No data</td></tr>
                         @endforelse
                         </tbody>
                     </table>
                 </div>
             </div>
 
-            <div class="dash-panel" style="flex:1; min-width:400px;">
-                <h4><i class="fa fa-clock-o"></i> Recent Activity</h4>
-                <div style="overflow-x:auto;">
+            <div class="dash-panel">
+                <div class="dash-panel-head">
+                    <h4><i class="fa fa-clock-o"></i> Recent Activity</h4>
+                </div>
+                <div class="table-wrap">
                     <table class="dash-table">
                         <thead>
                         <tr>
@@ -147,14 +361,18 @@
                         </thead>
                         <tbody>
                         @forelse($recentPositions as $pos)
+                            @php
+                                $__spd = round($pos['speed'], 1);
+                                $__spdClass = $__spd <= 0 ? 'speed-stop' : ($__spd > 60 ? 'speed-fast' : 'speed-move');
+                            @endphp
                             <tr>
-                                <td>{{ $pos['device'] }}</td>
-                                <td>{{ $pos['plate'] }}</td>
-                                <td>{{ $pos['last_time'] }}</td>
-                                <td>{{ round($pos['speed'], 1) }} km/h</td>
+                                <td><div class="veh"><span class="veh-ico"><i class="fa fa-car"></i></span>{{ $pos['device'] }}</div></td>
+                                <td><span class="plate">{{ $pos['plate'] }}</span></td>
+                                <td class="muted"><i class="fa fa-clock-o"></i>{{ $pos['last_time'] }}</td>
+                                <td><span class="speed {{ $__spdClass }}"><i class="fa fa-tachometer"></i>{{ $__spd }} km/h</span></td>
                             </tr>
                         @empty
-                            <tr><td colspan="4" style="text-align:center; color:#999;">No data</td></tr>
+                            <tr><td colspan="4" class="no-data"><i class="fa fa-history"></i>No data</td></tr>
                         @endforelse
                         </tbody>
                     </table>
@@ -168,8 +386,42 @@
 @section('javascript')
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
     <script>
+        (function () {
+            var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+            // Count-up numbers (visual only; final value is always the server value)
+            var nums = document.querySelectorAll('#dashboard_overview [data-count]');
+            Array.prototype.forEach.call(nums, function (el) {
+                var text = el.textContent.trim(), target = parseFloat(text);
+                if (reduce || isNaN(target) || String(target) !== text || !window.requestAnimationFrame) return;
+                var start = null, dur = 1100;
+                el.textContent = '0';
+                function step(ts) {
+                    if (!start) start = ts;
+                    var p = Math.min((ts - start) / dur, 1), e = 1 - Math.pow(1 - p, 3);
+                    el.textContent = Math.round(target * e);
+                    if (p < 1) requestAnimationFrame(step); else el.textContent = text;
+                }
+                requestAnimationFrame(step);
+            });
+
+            // Progress bars grow in
+            setTimeout(function () {
+                var bars = document.querySelectorAll('#dashboard_overview .card-bar > span');
+                Array.prototype.forEach.call(bars, function (b) { b.style.width = (b.getAttribute('data-w') || 0) + '%'; });
+            }, 250);
+        })();
+
         var ctx = document.getElementById('distanceChart');
         if (ctx) {
+            var c2d = ctx.getContext('2d');
+            var grad = c2d.createLinearGradient(0, 0, 0, 280);
+            grad.addColorStop(0, 'rgba(37,99,235,0.95)');
+            grad.addColorStop(1, 'rgba(6,182,212,0.55)');
+            var gradHover = c2d.createLinearGradient(0, 0, 0, 280);
+            gradHover.addColorStop(0, 'rgba(30,64,175,1)');
+            gradHover.addColorStop(1, 'rgba(8,145,178,0.85)');
+
             new Chart(ctx, {
                 type: 'bar',
                 data: {
@@ -177,18 +429,49 @@
                     datasets: [{
                         label: 'Distance (KM)',
                         data: {!! json_encode($chartData) !!},
-                        backgroundColor: 'rgba(47,123,209,0.7)',
-                        borderColor: 'rgba(47,123,209,1)',
-                        borderWidth: 1
+                        backgroundColor: grad,
+                        hoverBackgroundColor: gradHover,
+                        borderWidth: 0,
+                        borderRadius: 8,
+                        borderSkipped: false,
+                        maxBarThickness: 26
                     }]
                 },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    plugins: { legend: { display: false } },
+                    animation: {
+                        duration: 900,
+                        easing: 'easeOutQuart',
+                        delay: function (c) { return c.type === 'data' && c.mode === 'default' ? c.dataIndex * 25 : 0; }
+                    },
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: 'rgba(15,23,42,0.92)',
+                            padding: 10,
+                            cornerRadius: 10,
+                            displayColors: false,
+                            titleFont: { weight: '600' },
+                            callbacks: {
+                                title: function (items) { return 'Day ' + items[0].label; },
+                                label: function (item) { return item.formattedValue + ' km'; }
+                            }
+                        }
+                    },
                     scales: {
-                        y: { beginAtZero: true, ticks: { font: { size: 11 } } },
-                        x: { ticks: { font: { size: 10 } } }
+                        y: {
+                            beginAtZero: true,
+                            border: { display: false },
+                            grid: { color: '#eef2f7' },
+                            ticks: { font: { size: 11 }, color: '#64748b', padding: 8 }
+                        },
+                        x: {
+                            border: { display: false },
+                            grid: { display: false },
+                            ticks: { font: { size: 10 }, color: '#64748b' }
+                        }
                     }
                 }
             });

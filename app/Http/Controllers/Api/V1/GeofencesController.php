@@ -32,7 +32,7 @@ class GeofencesController extends Controller
             $this->checkException('geofences', 'view');
 
             return ['items' => [
-                'geofences' => Geofence::userOwned($this->user)->get()
+                'geofences' => Geofence::userOwned($this->user)->orderBy('geofences.id', 'desc')->get()
             ]];
         } catch (\Exception $e) {
             return ['items' => ['geofences' => []]];

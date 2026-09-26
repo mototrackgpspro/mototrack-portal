@@ -1,3 +1,5 @@
+@include('Frontend.Dashboard.styles')
+
 <div id="dashboard_blocks" class="row">
     @if( ! empty($blocks))
         @foreach($blocks as $block => $html)

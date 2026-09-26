@@ -24,6 +24,7 @@ class DeviceAlertsController extends Controller
         $alerts = $device->alerts()
             ->withCount('devices')
             ->where('alerts.user_id', $this->user->id)
+            ->orderBy('alerts.id', 'desc')
             ->paginate();
 
         return response()->json(

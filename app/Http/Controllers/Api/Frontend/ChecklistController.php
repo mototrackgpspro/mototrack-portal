@@ -217,6 +217,7 @@ class ChecklistController extends BaseController
     {
         $checklists = Checklist::complete()
             ->byUser($this->user)
+            ->orderBy('checklist.id', 'desc')
             ->paginate(30);
 
         return response()->json(array_merge(
@@ -234,6 +235,7 @@ class ChecklistController extends BaseController
             }])
             ->failed()
             ->byUser($this->user)
+            ->orderBy('checklist.id', 'desc')
             ->paginate(30);
 
         return response()->json(array_merge(

@@ -15,7 +15,7 @@ class TasksController extends ApiController
     public function getTasks() {
         return response()->json([
             'status' => 1,
-            'data'    => Task::with('lastStatus')->where('device_id', $this->deviceInstance->id)->get()
+            'data'    => Task::with('lastStatus')->where('device_id', $this->deviceInstance->id)->orderBy('tasks.id', 'desc')->get()
         ]);
     }
 

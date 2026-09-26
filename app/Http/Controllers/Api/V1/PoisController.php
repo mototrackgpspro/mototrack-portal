@@ -25,7 +25,7 @@ class PoisController extends Controller
         try {
             $this->checkException('poi', 'view');
 
-            $pois = Poi::whereUserId($this->user->id)->with('mapIcon')->get();
+            $pois = Poi::whereUserId($this->user->id)->with('mapIcon')->orderBy('user_map_icons.id', 'desc')->get();
         } catch (\Exception $e) {
             $pois = [];
         }

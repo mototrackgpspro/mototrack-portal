@@ -115,7 +115,7 @@ class ClientsController extends BaseController
         $this->checkException('users', 'view');
 
         $input = array_merge(['limit' => 25], request()->input());
-        $sort = $input['sorting'] ?? ['sort_by' => 'email', 'sort' => 'asc'];
+        $sort = $input['sorting'] ?? ($this->api ? ['sort_by' => 'users.id', 'sort' => 'desc'] : ['sort_by' => 'email', 'sort' => 'asc']);
 
         $items = User::userAccessible($this->user)
             ->withCount('subusers')
