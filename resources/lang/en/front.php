@@ -1129,4 +1129,5 @@ return array(
     'total_duration' => 'Total Duration',
     'start_time' => 'Start Time',
     'end_time' => 'End Time',
+    'dashboard_region' => 'Dashboard: Devices by Region',
 );

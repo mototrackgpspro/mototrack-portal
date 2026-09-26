@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Controller;
 use CustomFacades\ModalHelpers\HistoryModalHelper;
+use CustomFacades\ModalHelpers\PlaybackModalHelper;
 
 class HistoryController extends Controller
 {
@@ -20,6 +21,11 @@ class HistoryController extends Controller
         $data = HistoryModalHelper::getMessages();
 
         return !$this->api ? view('front::History.partials.bottom_messages')->with($data) : $data;
+    }
+
+    public function playback()
+    {
+        return PlaybackModalHelper::get();
     }
 
     public function doDeletePositions()

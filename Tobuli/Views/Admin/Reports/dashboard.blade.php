@@ -125,6 +125,39 @@
         #dashboard_overview .card-expiring{ --c:#f59e0b; }
         #dashboard_overview .card-online{ --c:#10b981; }
         #dashboard_overview .card-offline{ --c:#ef4444; }
+        #dashboard_overview .card-powercut{ --c:#f97316; }
+        /* admin: devices by region */
+        #dashboard_overview .rg-table td.num, #dashboard_overview .rg-table th.num{ text-align:center; }
+        #dashboard_overview .rg-pill{ display:inline-block; min-width:38px; padding:3px 10px; border-radius:999px; font-weight:700; font-size:12px;
+            color:var(--p); background:color-mix(in srgb,var(--p) 12%,#fff); }
+        #dashboard_overview .rg-pill.is-zero{ color:#94a3b8; background:#f1f5f9; }
+        #dashboard_overview .rg-act{ --p:#16a34a; } #dashboard_overview .rg-ina{ --p:#64748b; }
+        #dashboard_overview .rg-exp{ --p:#dc2626; } #dashboard_overview .rg-off{ --p:#ef4444; } #dashboard_overview .rg-onl{ --p:#0891b2; }
+        #dashboard_overview .rg-name{ display:flex; align-items:center; gap:10px; font-weight:650; color:var(--d-text); }
+        #dashboard_overview .rg-name i{ width:28px; height:28px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center;
+            color:var(--d-accent); background:linear-gradient(135deg,rgba(37,99,235,.12),rgba(6,182,212,.12)); font-size:13px; }
+        #dashboard_overview .rg-table tfoot td{ font-weight:800; background:#f8fafc; border-top:1px solid var(--d-border); }
+        #dashboard_overview .dash-cards.is-admin{ grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); }
+
+        /* admin: power cut map */
+        #dashboard_overview .pc-wrap{ position:relative; }
+        #dashboard_overview #powerCutMap{ height:440px; border-radius:12px; border:1px solid var(--d-border); z-index:0; }
+        #dashboard_overview .pc-empty{
+            position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;
+            background:rgba(255,255,255,.78); border-radius:12px; z-index:500; text-align:center; color:var(--d-muted); font-weight:600;
+        }
+        #dashboard_overview .pc-empty i{ font-size:30px; color:#16a34a; }
+        #dashboard_overview .pc-pin{
+            width:30px; height:30px; border-radius:50% 50% 50% 0; transform:rotate(-45deg);
+            background:linear-gradient(135deg,#fb923c,#ea580c); border:2px solid #fff; box-shadow:0 4px 10px rgba(234,88,12,.55);
+            display:flex; align-items:center; justify-content:center;
+        }
+        #dashboard_overview .pc-pin i{ transform:rotate(45deg); color:#fff; font-size:13px; }
+        .pc-pop{ font-size:12.5px; line-height:1.5; min-width:210px; }
+        .pc-pop b.pc-title{ display:block; font-size:14px; margin-bottom:4px; color:#0f172a; }
+        .pc-pop .pc-alarm{ display:inline-block; margin:2px 0 6px; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; color:#c2410c; background:#ffedd5; }
+        .pc-pop .pc-row{ color:#475569; }
+        .pc-pop .pc-row span{ color:#0f172a; font-weight:600; }
 
         /* ---------- panels ---------- */
         #dashboard_overview .dash-panel{
@@ -261,7 +294,7 @@
             </div>
         </div>
 
-        <div class="dash-cards">
+        <div class="dash-cards{{ !empty($isAdminDashboard) ? ' is-admin' : '' }}">
             <a class="dash-card card-total" href="{{ $__link() }}" title="View all vehicles">
                 <div class="card-top"><span class="card-icon"><i class="fa fa-car"></i></span></div>
                 <div class="card-label">Total Vehicles</div>
@@ -304,8 +337,30 @@
                 <div class="card-value" data-count>{{ $offline }}</div>
                 <div class="card-bar"><span data-w="{{ $__pct($offline) }}"></span></div>
             </a>
+            @if (!empty($isAdminDashboard))
+                <a class="dash-card card-powercut" href="#powerCutPanel" title="Vehicles with a power cut in the last 24 hours">
+                    <div class="card-top"><span class="card-icon"><i class="fa fa-bolt"></i></span><span class="card-pct">{{ $__pct($powerCutCount) }}%</span></div>
+                    <div class="card-label">Power Cut</div>
+                    <div class="card-value" data-count>{{ $powerCutCount }}</div>
+                    <div class="card-sub">last 24 hours</div>
+                </a>
+            @endif
         </div>
 
+        @if (!empty($isAdminDashboard))
+        <div class="dash-panel" id="powerCutPanel">
+            <div class="dash-panel-head">
+                <h4><i class="fa fa-bolt"></i> Power Cut Locations (last 24 hours)</h4>
+                <span class="panel-meta">Vehicles <b>{{ $powerCutCount }}</b></span>
+            </div>
+            <div class="pc-wrap">
+                <div id="powerCutMap"></div>
+                @if (!$powerCutCount)
+                    <div class="pc-empty"><i class="fa fa-check-circle"></i>No power cuts in the last 24 hours</div>
+                @endif
+            </div>
+        </div>
+        @else
         <div class="dash-panel">
             <div class="dash-panel-head">
                 <h4><i class="fa fa-line-chart"></i> Distance Overview ({{ \Carbon\Carbon::now()->format('M Y') }})</h4>
@@ -315,6 +370,61 @@
                 <canvas id="distanceChart"></canvas>
             </div>
         </div>
+        @endif
+        @if (!empty($regionStats))
+        @php
+            $__rgTotal = ['total' => 0, 'activated' => 0, 'inactive' => 0, 'expired' => 0, 'offline' => 0, 'online' => 0];
+            foreach ($regionStats as $__r) { foreach ($__rgTotal as $__k => $__v) { $__rgTotal[$__k] += $__r[$__k]; } }
+            $__pill = function ($value, $class) {
+                return '<span class="rg-pill ' . $class . ($value ? '' : ' is-zero') . '">' . (int) $value . '</span>';
+            };
+        @endphp
+        <div class="dash-panel" id="regionPanel">
+            <div class="dash-panel-head">
+                <h4><i class="fa fa-map-o"></i> Devices by Region</h4>
+                <span class="panel-meta">Regions <b>{{ count($regionStats) }}</b></span>
+            </div>
+            <div class="table-wrap">
+                <table class="dash-table rg-table">
+                    <thead>
+                    <tr>
+                        <th>Region</th>
+                        <th class="num">Total</th>
+                        <th class="num">Activated</th>
+                        <th class="num">Inactive</th>
+                        <th class="num">Expired</th>
+                        <th class="num">Offline</th>
+                        <th class="num">Online</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    @foreach ($regionStats as $row)
+                        <tr>
+                            <td><div class="rg-name"><i class="fa fa-map-marker"></i>{{ $row['region'] }}</div></td>
+                            <td class="num"><b>{{ $row['total'] }}</b></td>
+                            <td class="num">{!! $__pill($row['activated'], 'rg-act') !!}</td>
+                            <td class="num">{!! $__pill($row['inactive'], 'rg-ina') !!}</td>
+                            <td class="num">{!! $__pill($row['expired'], 'rg-exp') !!}</td>
+                            <td class="num">{!! $__pill($row['offline'], 'rg-off') !!}</td>
+                            <td class="num">{!! $__pill($row['online'], 'rg-onl') !!}</td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                    <tfoot>
+                    <tr>
+                        <td>Total</td>
+                        <td class="num">{{ $__rgTotal['total'] }}</td>
+                        <td class="num">{{ $__rgTotal['activated'] }}</td>
+                        <td class="num">{{ $__rgTotal['inactive'] }}</td>
+                        <td class="num">{{ $__rgTotal['expired'] }}</td>
+                        <td class="num">{{ $__rgTotal['offline'] }}</td>
+                        <td class="num">{{ $__rgTotal['online'] }}</td>
+                    </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+        @endif
 
         <div class="dash-row">
             <div class="dash-panel">
@@ -395,6 +505,79 @@
 
 @section('javascript')
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    @if (!empty($isAdminDashboard))
+    <script>
+        (function () {
+            var el = document.getElementById('powerCutMap');
+            if (!el) return;
+
+            var points = {!! json_encode($powerCuts, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) !!};
+
+            function esc(t) {
+                return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
+                    return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+                });
+            }
+
+            // Leaflet is bundled with the app; load it from the CDN only if it is missing
+            function withLeaflet(cb) {
+                if (window.L && L.map && L.tileLayer) return cb();
+                var css = document.createElement('link');
+                css.rel = 'stylesheet';
+                css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';
+                document.head.appendChild(css);
+                var js = document.createElement('script');
+                js.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+                js.onload = cb;
+                document.head.appendChild(js);
+            }
+
+            withLeaflet(function () {
+                var map = L.map(el, {scrollWheelZoom: false}).setView([23.8103, 90.4125], 7);
+
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 19,
+                    attribution: '&copy; OpenStreetMap'
+                }).addTo(map);
+
+                var icon = L.divIcon({
+                    className: '',
+                    html: '<div class="pc-pin"><i class="fa fa-bolt"></i></div>',
+                    iconSize: [30, 30],
+                    iconAnchor: [15, 30],
+                    popupAnchor: [0, -28]
+                });
+
+                var bounds = [];
+
+                points.forEach(function (p) {
+                    var html = '<div class="pc-pop">'
+                        + '<b class="pc-title">' + esc(p.device) + '</b>'
+                        + '<span class="pc-alarm">' + esc(p.message || 'Power cut') + '</span>'
+                        + '<div class="pc-row">Plate: <span>' + esc(p.plate) + '</span></div>'
+                        + '<div class="pc-row">IMEI: <span>' + esc(p.imei) + '</span></div>'
+                        + '<div class="pc-row">Time: <span>' + esc(p.time) + '</span></div>'
+                        + '<div class="pc-row">Speed: <span>' + esc(p.speed) + ' km/h</span></div>'
+                        + '<div class="pc-row">Status now: <span>' + esc(p.status) + '</span></div>'
+                        + (p.address ? '<div class="pc-row">Address: <span>' + esc(p.address) + '</span></div>' : '')
+                        + '<div class="pc-row">Location: <span>' + p.lat.toFixed(5) + ', ' + p.lng.toFixed(5) + '</span></div>'
+                        + '</div>';
+
+                    L.marker([p.lat, p.lng], {icon: icon, title: p.device}).addTo(map).bindPopup(html);
+                    bounds.push([p.lat, p.lng]);
+                });
+
+                if (bounds.length === 1) {
+                    map.setView(bounds[0], 14);
+                } else if (bounds.length > 1) {
+                    map.fitBounds(bounds, {padding: [40, 40], maxZoom: 15});
+                }
+
+                setTimeout(function () { map.invalidateSize(); }, 300);
+            });
+        })();
+    </script>
+    @endif
     <script>
         (function () {
             var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;

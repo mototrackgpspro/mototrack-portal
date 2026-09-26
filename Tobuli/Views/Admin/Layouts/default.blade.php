@@ -69,7 +69,7 @@
         z-index:50;
       }
 
-      /* white logo tab with rounded, tapered sides */
+      /* logo on a white rounded card floating inside the blue bar */
       .brand-block{
         position:relative;
         width:var(--brand-w);
@@ -77,22 +77,25 @@
         display:flex;
         align-items:center;
         justify-content:center;
-        padding:0 28px 8px;
+        padding:0 24px;
         flex-shrink:0;
         background:transparent;
         z-index:1;
       }
-      /* white "hanging tab": rounded bottom corners, slightly tapered sides,
-         soft grey-blue fade at the bottom and a shadow under the edge */
-      /* one smooth vector shape: wide flare at the top, gently tapered sides, rounded bottom corners */
       .brand-block::before{
         content:"";
         position:absolute;
-        top:0; bottom:7px;
-        left:0; right:0;
-        background:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 57' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='.55' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23d9e1ee'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23g)' d='M0 0C11 0 17 5 20 14C23 24 24 33 26 42C28 52 34 57 47 57L193 57C206 57 212 52 214 42C216 33 217 24 220 14C223 5 229 0 240 0Z'/%3E%3C/svg%3E") no-repeat center / 100% 100%;
-        filter:drop-shadow(0 2px 2px rgba(0,0,0,.25)) drop-shadow(0 4px 6px rgba(8,30,70,.25));
+        top:8px; bottom:8px;
+        left:10px; right:10px;
+        background:#fff;
+        border-radius:14px;
+        box-shadow:0 8px 18px -8px rgba(3,20,55,.55), 0 0 0 1px rgba(255,255,255,.35);
+        transition:transform .2s ease, box-shadow .2s ease;
         z-index:-1;
+      }
+      .brand-block:hover::before{
+        transform:translateY(-1px);
+        box-shadow:0 12px 22px -8px rgba(3,20,55,.6), 0 0 0 1px rgba(255,255,255,.45);
       }
       /* curved "shoulders" where the tab meets the top edge of the bar */
       .brand-block::after{
@@ -110,7 +113,7 @@
       /* logo fills the white tab (scaled up or down, never distorted) */
       .brand-block img.logo-mark{
         display:block;
-        height:calc(var(--topnav-h) - 22px);
+        height:calc(var(--topnav-h) - 26px);
         width:auto;
         max-width:100%;
         max-height:none;
@@ -504,20 +507,20 @@
       /* placed LAST so these overrides actually win on small screens */
       @media (max-width: 1500px){
         :root{ --brand-w:220px; }
-        .brand-block{ padding:0 24px 8px; }
+        .brand-block{ padding:0 22px; }
         .main-nav > li > a{ padding:0 14px; }
         .main-nav > li:last-child > a{ max-width:200px; padding-right:36px; }
       }
       @media (max-width: 1199px){
         :root{ --topnav-h:58px; --brand-w:190px; --ui-font:13px; --ui-icon:16px; }
-        .brand-block{ margin:0 8px 0 4px; padding:0 22px 7px; }
+        .brand-block{ margin:0 8px 0 4px; padding:0 20px; }
         .main-nav > li > a{ padding:0 10px; gap:6px; }
         .main-nav > li:last-child > a{ max-width:160px; padding-right:32px; }
         .main-nav > li:last-child::after{ right:14px; }
       }
       @media (max-width: 991px){
         :root{ --brand-w:160px; --ui-font:12.5px; --ui-icon:15px; }
-        .brand-block{ padding:0 20px 7px; }
+        .brand-block{ padding:0 18px; }
         .main-nav > li > a{ padding:0 8px; }
         .main-nav > li:last-child > a{ max-width:130px; }
       }

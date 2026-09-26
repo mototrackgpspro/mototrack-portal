@@ -113,8 +113,12 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
 
         Route::any('get_events', ['as' => 'api.get_events', 'uses' => 'ApiController@EventsController#index']);
         Route::any('destroy_events', ['as' => 'api.destroy_events', 'uses' => 'ApiController@EventsController#destroy']);
+        Route::any('get_overspeed_alerts', ['as' => 'api.get_overspeed_alerts', 'uses' => 'ApiController@EventsController#overspeedAlerts']);
+        Route::any('get_harsh_acceleration_alerts', ['as' => 'api.get_harsh_acceleration_alerts', 'uses' => 'ApiController@EventsController#harshAccelerationAlerts']);
+        Route::any('get_harsh_brake_alerts', ['as' => 'api.get_harsh_brake_alerts', 'uses' => 'ApiController@EventsController#harshBrakeAlerts']);
 
         Route::any('get_history', ['as' => 'api.get_history', 'uses' => 'ApiController@HistoryController#index']);
+        Route::any('get_playback', ['as' => 'api.get_playback', 'uses' => 'ApiController@HistoryController#playback']);
         Route::any('get_history_messages', ['as' => 'api.get_history_messages', 'uses' => 'ApiController@HistoryController#positionsPaginated']);
         Route::any('delete_history_positions', ['as' => 'api.delete_history_positions', 'uses' => 'ApiController@HistoryController#deletePositions']);
 
@@ -222,6 +226,7 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         Route::get('reports/distance-report/activity', ['as' => 'api.reports.distance_report_activity', 'uses' => 'V1\DistanceReportController@activity']);
         Route::get('reports/distance-report/movement-summary', ['as' => 'api.reports.distance_report_movement_summary', 'uses' => 'V1\DistanceReportController@movementSummary']);
         Route::get('reports/payment-report', ['as' => 'api.reports.payment_report', 'uses' => 'V1\PaymentReportController@index']);
+        Route::get('reports/fuel-report', ['as' => 'api.reports.fuel_report', 'uses' => 'V1\FuelReportController@index']);
         Route::get('profile', ['as' => 'api.profile.show', 'uses' => 'V1\ProfileController@show']);
         Route::put('profile', ['as' => 'api.profile.update', 'uses' => 'V1\ProfileController@update']);
         Route::get('device-plans', ['as' => 'api.device_plans.index', 'uses' => 'V1\DevicePlansController@index']);

@@ -283,6 +283,11 @@ return [
             'edit'  => 1,
             'remove'  => 0,
         ],
+        'dashboard_region' => [
+            'view'  => 1,
+            'edit'  => 0,
+            'remove'  => 0,
+        ],
     ],
 
     'restricted' => [

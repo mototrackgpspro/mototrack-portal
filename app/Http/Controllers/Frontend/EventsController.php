@@ -1,6 +1,7 @@
 <?php namespace App\Http\Controllers\Frontend;
 
 use App\Http\Controllers\Controller;
+use CustomFacades\ModalHelpers\AlertApiModalHelper;
 use CustomFacades\ModalHelpers\EventModalHelper;
 
 class EventsController extends Controller {
@@ -26,5 +27,20 @@ class EventsController extends Controller {
         EventModalHelper::destroy(request()->get('id', null));
 
         return ['status' => 1];
+    }
+
+    public function overspeedAlerts()
+    {
+        return AlertApiModalHelper::overspeed();
+    }
+
+    public function harshAccelerationAlerts()
+    {
+        return AlertApiModalHelper::harshAcceleration();
+    }
+
+    public function harshBrakeAlerts()
+    {
+        return AlertApiModalHelper::harshBraking();
     }
 }

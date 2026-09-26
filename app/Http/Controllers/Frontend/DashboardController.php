@@ -3,6 +3,7 @@
 use App\Http\Controllers\Controller;
 use Carbon\Carbon;
 use Tobuli\Entities\Device;
+use Tobuli\Entities\Event;
 
 class DashboardController extends Controller
 {
@@ -147,10 +148,161 @@ class DashboardController extends Controller
             $chartData[] = round($totalKm, 2);
         }
 
+        // Admin / manager dashboard: power cut map + stats card instead of the distance chart
+        $isAdminDashboard = $this->user->isAdmin() || $this->user->isManager();
+        $powerCuts = $isAdminDashboard ? $this->powerCuts($devices) : [];
+        $powerCutCount = count($powerCuts);
+        // Devices by Region: admin always, every other user only with the "dashboard_region" permission
+        $canSeeRegions = $this->user->isAdmin() || $this->user->perm('dashboard_region', 'view');
+        $regionStats = $canSeeRegions ? $this->regionStats($devices) : [];
+
         return view('admin::Reports.dashboard', compact(
             'total', 'activated', 'inactivated', 'expired', 'expiringSoon',
             'online', 'offline', 'lastLocations', 'recentPositions',
-            'chartLabels', 'chartData'
+            'chartLabels', 'chartData',
+            'isAdminDashboard', 'powerCuts', 'powerCutCount', 'regionStats'
         ));
+    }
+
+    /**
+     * Vehicles whose power was cut in the last POWER_CUT_HOURS hours (latest event per vehicle),
+     * with the location where it happened.
+     *
+     * Power cuts are stored as events: the built-in "unplugged" event, or the custom events
+     * "Power Cut Alarm", "External Power Disconnected", "Vehicle Power Disconnected".
+     */
+    const POWER_CUT_HOURS = 24;
+
+    /**
+     * Device counts per region (admin dashboard).
+     * A device's region is the region of its first non-admin user that has one; otherwise "No region".
+     * Activated / inactive / expired / offline use the same rules as the stats cards.
+     */
+    private function regionStats($devices)
+    {
+        try {
+            $deviceIds = $devices->pluck('id')->all();
+            $regionOf  = [];   // device id => region title
+
+            foreach (array_chunk($deviceIds, 1000) as $chunk) {
+                $rows = \DB::table('user_device_pivot')
+                    ->join('users', 'users.id', '=', 'user_device_pivot.user_id')
+                    ->join('regions', 'regions.id', '=', 'users.region_id')
+                    ->whereIn('user_device_pivot.device_id', $chunk)
+                    ->where('users.group_id', '!=', 1)
+                    ->orderBy('users.id')
+                    ->get(['user_device_pivot.device_id', 'regions.title']);
+
+                foreach ($rows as $row) {
+                    if (!isset($regionOf[$row->device_id])) {
+                        $regionOf[$row->device_id] = $row->title;
+                    }
+                }
+            }
+
+            $noRegion = 'No region';
+            $stats = [];
+
+            foreach ($devices as $device) {
+                $region = $regionOf[$device->id] ?? $noRegion;
+
+                if (!isset($stats[$region])) {
+                    $stats[$region] = ['region' => $region, 'total' => 0, 'activated' => 0, 'inactive' => 0, 'expired' => 0, 'offline' => 0, 'online' => 0];
+                }
+
+                $stats[$region]['total']++;
+
+                if (!$device->active) {
+                    $stats[$region]['inactive']++;
+                    continue;
+                }
+
+                $stats[$region]['activated']++;
+
+                if ($device->isExpired()) {
+                    $stats[$region]['expired']++;
+                }
+
+                $status = $device->getStatus();
+                if ($status === Device::STATUS_OFFLINE || $status === Device::STATUS_BLOCKED) {
+                    $stats[$region]['offline']++;
+                } elseif ($status === Device::STATUS_ONLINE || $status === Device::STATUS_ENGINE || $status === Device::STATUS_ACK) {
+                    $stats[$region]['online']++;
+                }
+            }
+
+            // biggest regions first, "No region" last
+            uasort($stats, function ($a, $b) use ($noRegion) {
+                if ($a['region'] === $noRegion) return 1;
+                if ($b['region'] === $noRegion) return -1;
+                return $b['total'] <=> $a['total'] ?: strcmp($a['region'], $b['region']);
+            });
+
+            return array_values($stats);
+        } catch (\Exception $e) {
+            \Log::error('Dashboard region stats failed: ' . $e->getMessage());
+
+            return [];
+        }
+    }
+
+    private function powerCuts($devices)
+    {
+        try {
+            $devicesById = $devices->keyBy('id');
+
+            $query = Event::query()
+                ->where('events.created_at', '>=', Carbon::now()->subHours(self::POWER_CUT_HOURS))
+                ->where(function ($q) {
+                    $q->where('events.type', Event::TYPE_UNPLUGGED)
+                        ->orWhere(function ($q) {
+                            $q->where('events.type', Event::TYPE_CUSTOM)
+                                ->where(function ($q) {
+                                    $q->where('events.message', 'like', '%power cut%')
+                                        ->orWhere('events.message', 'like', '%power disconnected%');
+                                });
+                        });
+                })
+                ->orderBy('events.id', 'desc');
+
+            // managers only see their own devices; admins see all
+            if (!$this->user->isAdmin()) {
+                $query->whereIn('events.device_id', $devicesById->keys()->all());
+            }
+
+            $rows = [];
+
+            foreach ($query->limit(2000)->get(['id', 'device_id', 'message', 'latitude', 'longitude', 'speed', 'address', 'time', 'created_at']) as $event) {
+                if (isset($rows[$event->device_id])) {
+                    continue; // keep only the latest power cut per vehicle
+                }
+
+                $device = $devicesById->get($event->device_id);
+
+                if (!$device || !$event->latitude || !$event->longitude) {
+                    continue;
+                }
+
+                $rows[$event->device_id] = [
+                    'device_id' => $device->id,
+                    'device'    => $device->name,
+                    'plate'     => $device->plate_number ?: '-',
+                    'imei'      => $device->imei,
+                    'lat'       => (float) $event->latitude,
+                    'lng'       => (float) $event->longitude,
+                    'message'   => strip_tags((string) $event->message),
+                    'speed'     => round((float) $event->speed, 1),
+                    'address'   => $event->address ?: '',
+                    'time'      => (string) ($event->time ?: $event->created_at),
+                    'status'    => $device->getStatus(),
+                ];
+            }
+
+            return array_values($rows);
+        } catch (\Exception $e) {
+            \Log::error('Dashboard power cuts failed: ' . $e->getMessage());
+
+            return [];
+        }
     }
 }
