@@ -242,7 +242,7 @@
 
         <div class="dash-hero">
             <div>
-                <h2>Fleet Overview</h2>
+                <h2>Vehicle Overview</h2>
                 <p>{{ \Carbon\Carbon::now()->format('l, d F Y') }}</p>
             </div>
             <div class="hero-right">

@@ -110,7 +110,7 @@ function getNavigation() {
 
     if (Auth::user()->isAdmin()) {
         $items[] = [
-            'title' => '<i class="icon events"></i> ' . '<span class="text">' .  trans('admin.events') . '</span>',
+            'title' => '<i class="icon events"></i> ' . '<span class="text">Alerts</span>',
             'route' => 'admin.events.index',
             'childs' => []
         ];

@@ -44,3 +44,25 @@
         </ul>
     </div>
 @endif
+
+{{-- Admin shortcuts: same routes and permission checks as the top navigation (Tobuli/Helpers/NavigationHelper.php) --}}
+@if (Auth::User()->can('view', new \Tobuli\Entities\User()))
+    <a class="rail-item {{ request()->routeIs('admin.clients.*') ? 'active' : '' }}" href="{{ route('admin.clients.index') }}" title="Users"><i class="fa fa-users"></i><span class="rail-label">Users</span></a>
+@endif
+@if (Auth::User()->can('view', new \Tobuli\Entities\Device()))
+    <a class="rail-item {{ request()->routeIs('admin.objects.*') ? 'active' : '' }}" href="{{ route('admin.objects.index') }}" title="Objects"><i class="fa fa-car"></i><span class="rail-label">Objects</span></a>
+@endif
+@if (Auth::User()->isAdmin())
+    <a class="rail-item {{ request()->routeIs('admin.events.*') ? 'active' : '' }}" href="{{ route('admin.events.index') }}" title="Alerts"><i class="fa fa-bell"></i><span class="rail-label">Alerts</span></a>
+@endif
+@if (Auth::User()->isAdmin() || Auth::User()->canChangeAppearance())
+    <a class="rail-item {{ request()->routeIs('admin.companies.*') ? 'active' : '' }}" href="{{ route('admin.companies.index') }}" title="Companies"><i class="fa fa-building"></i><span class="rail-label">Companies</span></a>
+    <a class="rail-item {{ request()->routeIs('admin.sliders.*') ? 'active' : '' }}" href="{{ route('admin.sliders.index') }}" title="App Sliders"><i class="fa fa-sliders"></i><span class="rail-label">App Sliders</span></a>
+@endif
+@if (Auth::User()->isAdmin())
+    <a class="rail-item {{ request()->routeIs('admin.device_plan.*') ? 'active' : '' }}" href="{{ route('admin.device_plan.index') }}" title="Device Plans"><i class="fa fa-cubes"></i><span class="rail-label">Device Plans</span></a>
+    <a class="rail-item {{ request()->routeIs('admin.billing.*') ? 'active' : '' }}" href="{{ route('admin.billing.index') }}" title="Billing Plans"><i class="fa fa-credit-card"></i><span class="rail-label">Billing Plans</span></a>
+@endif
+@if (Auth::User()->isAdmin() || Auth::User()->canChangeAppearance())
+    <a class="rail-item {{ request()->routeIs('admin.main_server_settings.*') ? 'active' : '' }}" href="{{ route('admin.main_server_settings.index') }}" title="Server Settings"><i class="fa fa-cogs"></i><span class="rail-label">Server Settings</span></a>
+@endif
