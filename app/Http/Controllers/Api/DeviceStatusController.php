@@ -37,6 +37,20 @@ class DeviceStatusController extends Controller
             $labels[$device->id] = $this->statusLabel($device, $raw);
         }
 
+        // moving / stopped use the same labels as the Vehicle List (/api/vehicles):
+        // moving  = "Moving"
+        // stopped = online but not moving ("Idling" + "Engine Off")
+        $moving  = 0;
+        $stopped = 0;
+
+        foreach ($labels as $label) {
+            if ($label === VehiclesController::STATUS_MOVING) {
+                $moving++;
+            } elseif (in_array($label, [VehiclesController::STATUS_IDLING, VehiclesController::STATUS_ENGINE_OFF], true)) {
+                $stopped++;
+            }
+        }
+
         $twelveHoursAgo = now()->subHours(12)->timestamp;
 
         $recentVehicles = $devices
@@ -50,6 +64,7 @@ class DeviceStatusController extends Controller
             ->take(10)
             ->map(function ($device) use ($labels) {
                 return [
+                    'device_id'       => (int) $device->id,
                     'vehicle_name'    => $device->name,
                     'vehicle_number'  => $device->plate_number ?? $device->imei,
                     'status'          => $labels[$device->id],
@@ -64,6 +79,8 @@ class DeviceStatusController extends Controller
             'summary' => [
                 'total_vehicles'   => $total,
                 'total_online'     => $online,
+                'total_moving'     => $moving,
+                'total_stopped'    => $stopped,
                 'total_offline'    => $offline,
                 'total_suspended'  => $suspended,
             ],

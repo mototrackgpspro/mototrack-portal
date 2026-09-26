@@ -68,6 +68,19 @@ class VehiclesController extends Controller
             $labels[$device->id] = $this->statusLabel($device, $raw);
         }
 
+        // optional search by vehicle name or IMEI (partial, case-insensitive);
+        // applied after the summary so "summary" still covers all vehicles
+        $search = trim((string) request()->input('search', ''));
+
+        if ($search !== '') {
+            $needle = mb_strtolower($search);
+
+            $devices = $devices->filter(function ($device) use ($needle) {
+                return mb_strpos(mb_strtolower((string) $device->name), $needle) !== false
+                    || mb_strpos(mb_strtolower((string) $device->imei), $needle) !== false;
+            })->values();
+        }
+
         $items = FractalTransformer::setSerializer(WithoutDataArraySerializer::class)
             ->collection($devices, CustomerVehicleTransformer::class)
             ->toArray();
