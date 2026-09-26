@@ -45,27 +45,30 @@
     </div>
 @endif
 
-{{-- Customer: pay for one or more devices with DGePay --}}
-<a class="rail-item {{ request()->routeIs('payments.devices') ? 'active' : '' }}" href="{{ route('payments.devices') }}" title="Pay for Devices"><i class="fa fa-money"></i><span class="rail-label">Pay for Devices</span></a>
+{{-- Customer: pay for one or more devices with DGePay (anyone who can view devices) --}}
+@if (Auth::User()->perm('devices', 'view'))
+    <a class="rail-item {{ request()->routeIs('payments.devices*') ? 'active' : '' }}" href="{{ route('payments.devices') }}" title="Pay for Devices"><i class="fa fa-money"></i><span class="rail-label">Pay for Devices</span></a>
+@endif
 
-{{-- Admin shortcuts: same routes and permission checks as the top navigation (Tobuli/Helpers/NavigationHelper.php) --}}
-@if (Auth::User()->can('view', new \Tobuli\Entities\User()))
+{{-- Admin shortcuts. Each check matches the page's own access rule:
+     /admin/users/* pages need admin or manager (auth.manager middleware) plus the view permission;
+     Alerts and Device Plans need admin (auth.admin middleware). --}}
+@php
+    $__railUser = Auth::User();
+    $__railAdminOrManager = $__railUser->isAdmin() || $__railUser->isManager();
+@endphp
+@if ($__railAdminOrManager && $__railUser->can('view', new \Tobuli\Entities\User()))
     <a class="rail-item {{ request()->routeIs('admin.clients.*') ? 'active' : '' }}" href="{{ route('admin.clients.index') }}" title="Users"><i class="fa fa-users"></i><span class="rail-label">Users</span></a>
 @endif
-@if (Auth::User()->can('view', new \Tobuli\Entities\Device()))
-    <a class="rail-item {{ request()->routeIs('admin.objects.*') ? 'active' : '' }}" href="{{ route('admin.objects.index') }}" title="Objects"><i class="fa fa-car"></i><span class="rail-label">Objects</span></a>
+@if ($__railAdminOrManager && $__railUser->can('view', new \Tobuli\Entities\Device()))
+    <a class="rail-item {{ request()->routeIs('admin.objects.*') ? 'active' : '' }}" href="{{ route('admin.objects.index') }}" title="Devices"><i class="fa fa-car"></i><span class="rail-label">Devices</span></a>
 @endif
-@if (Auth::User()->isAdmin())
+@if ($__railUser->isAdmin())
     <a class="rail-item {{ request()->routeIs('admin.events.*') ? 'active' : '' }}" href="{{ route('admin.events.index') }}" title="Alerts"><i class="fa fa-bell"></i><span class="rail-label">Alerts</span></a>
 @endif
-@if (Auth::User()->isAdmin() || Auth::User()->canChangeAppearance())
-    <a class="rail-item {{ request()->routeIs('admin.companies.*') ? 'active' : '' }}" href="{{ route('admin.companies.index') }}" title="Companies"><i class="fa fa-building"></i><span class="rail-label">Companies</span></a>
+@if ($__railUser->isAdmin() || ($__railUser->isManager() && $__railUser->canChangeAppearance()))
     <a class="rail-item {{ request()->routeIs('admin.sliders.*') ? 'active' : '' }}" href="{{ route('admin.sliders.index') }}" title="App Sliders"><i class="fa fa-sliders"></i><span class="rail-label">App Sliders</span></a>
 @endif
-@if (Auth::User()->isAdmin())
+@if ($__railUser->isAdmin())
     <a class="rail-item {{ request()->routeIs('admin.device_plan.*') ? 'active' : '' }}" href="{{ route('admin.device_plan.index') }}" title="Device Plans"><i class="fa fa-cubes"></i><span class="rail-label">Device Plans</span></a>
-    <a class="rail-item {{ request()->routeIs('admin.billing.*') ? 'active' : '' }}" href="{{ route('admin.billing.index') }}" title="Billing Plans"><i class="fa fa-credit-card"></i><span class="rail-label">Billing Plans</span></a>
-@endif
-@if (Auth::User()->isAdmin() || Auth::User()->canChangeAppearance())
-    <a class="rail-item {{ request()->routeIs('admin.main_server_settings.*') ? 'active' : '' }}" href="{{ route('admin.main_server_settings.index') }}" title="Server Settings"><i class="fa fa-cogs"></i><span class="rail-label">Server Settings</span></a>
 @endif
