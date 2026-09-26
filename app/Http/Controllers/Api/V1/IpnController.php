@@ -1,0 +1,612 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Response;
+use Tobuli\Entities\Device;
+use Tobuli\Entities\DevicePlan;
+use Tobuli\Entities\Order;
+use Tobuli\Entities\Subscription;
+use Validator;
+
+class IpnController extends Controller
+{
+    /**
+     * Mobile payment confirmation.
+     *
+     * Accepts one device (`device_id`) or several devices (`device_ids` array) paid with ONE
+     * DGePay transaction. The transaction is verified with DGePay first; only if it succeeded
+     * is the device plan (`plan_id`) activated on every listed device.
+     */
+    public function confirm(Request $request)
+    {
+        $input = $this->normalizeDeviceInput($request->all());
+
+        $validator = Validator::make($input, [
+            'device_id'      => 'required_without:device_ids|integer',
+            'device_ids'     => 'required_without:device_id|array|min:1',
+            'device_ids.*'   => 'integer|distinct',
+            'plan_id'        => 'required|integer|exists:device_plans,id',
+            'amount'         => 'required|numeric|min:0',
+            'transaction_id' => 'required|string',
+        ]);
+
+        if ($validator->fails()) {
+            return Response::json(['status' => 0, 'errors' => $validator->errors()], 422);
+        }
+
+        $multiple = isset($input['device_ids']);
+
+        $deviceIds = $multiple
+            ? array_values(array_unique(array_map('intval', (array) $input['device_ids'])))
+            : [(int) $input['device_id']];
+
+        $plan = DevicePlan::find($request->input('plan_id'));
+
+        if (!$plan) {
+            return Response::json(['status' => 0, 'message' => 'Plan not found'], 404);
+        }
+
+        // devices must exist and belong to the logged-in user
+        $devices = $this->user->accessibleDevices()
+            ->whereIn('devices.id', $deviceIds)
+            ->get()
+            ->keyBy('id');
+
+        $missing = array_values(array_diff($deviceIds, $devices->keys()->all()));
+
+        if ($missing) {
+            return Response::json([
+                'status'  => 0,
+                'message' => 'Device not found',
+                'errors'  => ['device_ids' => $missing],
+            ], 404);
+        }
+
+        // the plan must be available for every device (device type restriction)
+        $notAllowed = [];
+        foreach ($devices as $device) {
+            if (!DevicePlan::active()->forDevice($device)->where('id', $plan->id)->exists()) {
+                $notAllowed[] = $device->id;
+            }
+        }
+
+        if ($notAllowed) {
+            return Response::json([
+                'status'  => 0,
+                'message' => 'Plan is not available for these devices',
+                'errors'  => ['device_ids' => $notAllowed],
+            ], 422);
+        }
+
+        // how many plan periods the payment covers:
+        // amount / (plan price x number of devices), e.g. 1800 / (300 x 3) = 2 months
+        $amount = (float) $request->input('amount');
+        $periodPrice = (float) $plan->price * count($deviceIds);
+
+        if ($periodPrice > 0) {
+            $periods = (int) floor(round($amount / $periodPrice, 6));
+
+            if ($periods < 1) {
+                return Response::json([
+                    'status'  => 0,
+                    'message' => 'Amount is less than the plan price for the selected devices',
+                    'errors'  => ['amount' => ['Minimum amount is ' . $periodPrice . ' (' . $plan->price . ' x ' . count($deviceIds) . ' devices)']],
+                ], 422);
+            }
+        } else {
+            $periods = 1;
+        }
+
+        $transactionId = $request->input('transaction_id');
+
+        // devices already activated with this transaction (a transaction can be used only once)
+        $paidDeviceIds = Order::where('entity_type', 'device')
+            ->whereNotNull('paid_at')
+            ->whereHas('subscription', function ($q) use ($transactionId) {
+                $q->where('gateway_id', $transactionId);
+            })
+            ->pluck('entity_id')
+            ->map(function ($id) { return (int) $id; })
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($paidDeviceIds && array_diff($paidDeviceIds, $deviceIds)) {
+            return Response::json([
+                'status'  => 0,
+                'message' => 'This transaction was already used for other devices',
+            ], 409);
+        }
+
+        $pendingIds = array_values(array_diff($deviceIds, $paidDeviceIds));
+
+        if (!$pendingIds) {
+            return Response::json(['status' => 1, 'message' => 'Payment already recorded']);
+        }
+
+        $statusResult = $this->checkTransactionStatus($transactionId);
+
+        if ($statusResult === null) {
+            return Response::json(['status' => 0, 'message' => 'Failed to verify transaction with payment gateway'], 502);
+        }
+
+        $txnStatus = strtoupper($statusResult['status'] ?? '');
+
+        if ($txnStatus !== 'TRANSACTION SUCCESS') {
+            return Response::json(['status' => 0, 'message' => 'Transaction not completed. Status: ' . ($statusResult['status'] ?? 'unknown')]);
+        }
+
+        // if the gateway reports the paid amount, it must cover the amount the app sent
+        $paidAmount = $this->extractPaidAmount($statusResult['response'] ?? []);
+
+        if ($paidAmount !== null && $paidAmount + 0.01 < $amount) {
+            \Log::warning('IpnController: paid amount lower than requested amount', [
+                'transaction_id' => $transactionId,
+                'paid_amount'    => $paidAmount,
+                'request_amount' => $amount,
+            ]);
+
+            return Response::json([
+                'status'  => 0,
+                'message' => 'Paid amount (' . $paidAmount . ') is lower than the requested amount (' . $amount . ')',
+            ], 422);
+        }
+
+        $unusedAmount = round($amount - $periodPrice * $periods, 2);
+
+        // amount is split equally between the paid devices
+        $pricePerDevice = round($amount / count($deviceIds), 2);
+
+        $results = [];
+        $failed = [];
+        $firstSubscription = null;
+
+        foreach ($pendingIds as $deviceId) {
+            $device = $devices->get($deviceId);
+
+            try {
+                $order = Order::create([
+                    'user_id'     => $this->user->id,
+                    'plan_id'     => $plan->id,
+                    'plan_type'   => 'device_plan',
+                    'price'       => $multiple ? $pricePerDevice : $request->input('amount'),
+                    'entity_id'   => $device->id,
+                    'entity_type' => 'device',
+                    'paid_at'     => Carbon::now()->format('Y-m-d H:i:s'),
+                ]);
+
+                $subscription = Subscription::create([
+                    'user_id'    => $this->user->id,
+                    'gateway'    => 'mobile_ipn',
+                    'gateway_id' => $transactionId,
+                    'order_id'   => $order->id,
+                ]);
+
+                $subscription->activateEntity();
+
+                // extra periods paid for: extend from the new expiration date, one period at a time
+                for ($i = 1; $i < $periods; $i++) {
+                    $subscription->setExpirationDate(
+                        $plan->calculateExpirationDate(Carbon::parse($subscription->expiration_date))
+                    );
+                }
+
+                $device->update(['active' => true]);
+
+                $subscription->refresh();
+                $device->refresh();
+
+                $firstSubscription = $firstSubscription ?: $subscription;
+
+                $results[] = [
+                    'order_id'          => $order->id,
+                    'device_id'         => $device->id,
+                    'device_name'       => $device->name,
+                    'amount'            => $order->price,
+                    'expiration_date'   => $subscription->expiration_date,
+                    'device_expiration' => $device->expiration_date,
+                ];
+            } catch (\Exception $e) {
+                \Log::error('IpnController: activateEntity failed', [
+                    'error'          => $e->getMessage(),
+                    'transaction_id' => $transactionId,
+                    'order_id'       => $order->id ?? null,
+                    'device_id'      => $device->id,
+                ]);
+
+                $failed[] = ['device_id' => $device->id, 'message' => $e->getMessage()];
+            }
+        }
+
+        if ($firstSubscription) {
+            $this->sendPaymentSms($firstSubscription, $transactionId);
+        }
+
+        // single device request: keep the original response format
+        if (!$multiple) {
+            if ($failed) {
+                return Response::json(['status' => 0, 'message' => 'Payment verified but activation failed: ' . $failed[0]['message']], 500);
+            }
+
+            $result = $results[0];
+
+            return Response::json([
+                'status'  => 1,
+                'message' => 'Payment confirmed and plan activated successfully',
+                'data'    => [
+                    'order_id'          => $result['order_id'],
+                    'device_id'         => $result['device_id'],
+                    'plan_name'         => $plan->title,
+                    'amount'            => $result['amount'],
+                    'periods'           => $periods,
+                    'expiration_date'   => $result['expiration_date'],
+                    'device_expiration' => $result['device_expiration'],
+                ],
+            ]);
+        }
+
+        if (!$results) {
+            return Response::json([
+                'status'  => 0,
+                'message' => 'Payment verified but activation failed',
+                'failed'  => $failed,
+            ], 500);
+        }
+
+        return Response::json([
+            'status'  => 1,
+            'message' => $failed
+                ? 'Payment confirmed, but some devices could not be activated'
+                : 'Payment confirmed and plan activated successfully',
+            'data'    => [
+                'transaction_id'    => $transactionId,
+                'plan_name'         => $plan->title,
+                'amount'            => $amount,
+                'periods'           => $periods,
+                'duration'          => $periods . ' x ' . $plan->duration_value . ' ' . $plan->duration_type,
+                'unused_amount'     => $unusedAmount,
+                'devices'           => $results,
+                'already_activated' => $paidDeviceIds,
+                'failed'            => $failed,
+            ],
+        ]);
+    }
+
+    /**
+     * Mobile apps often send several devices through form-data as a single text value,
+     * e.g. device_id = "[2, 3]" or "2,3". Convert such values into a `device_ids` array
+     * so they pass validation; a plain single id ("5") is left as `device_id`.
+     */
+    private function normalizeDeviceInput(array $input)
+    {
+        foreach (['device_ids', 'device_id'] as $key) {
+            if (!array_key_exists($key, $input)) {
+                continue;
+            }
+
+            $list = $this->parseIdList($input[$key]);
+
+            if ($list === null) {
+                continue;
+            }
+
+            if ($key === 'device_id') {
+                unset($input['device_id']);
+
+                if (!isset($input['device_ids'])) {
+                    $input['device_ids'] = $list;
+                }
+            } else {
+                $input['device_ids'] = $list;
+            }
+        }
+
+        return $input;
+    }
+
+    /**
+     * Returns an array of ids for array / JSON array / comma-separated values, null otherwise.
+     */
+    private function parseIdList($value)
+    {
+        if (is_array($value)) {
+            return $this->cleanIds($value);
+        }
+
+        if (!is_string($value)) {
+            return null;
+        }
+
+        $value = trim($value);
+
+        if ($value !== '' && ($value[0] === '[' || strpos($value, ',') !== false)) {
+            return $this->cleanIds([$value]);
+        }
+
+        return null;
+    }
+
+    /**
+     * Flattens the ids into one list: splits "2,3" / "[2, 3]" strings, strips spaces, quotes
+     * and brackets, and drops empty items (e.g. an empty form-data row). Anything still not
+     * numeric is kept, so validation reports it.
+     */
+    private function cleanIds(array $values)
+    {
+        $ids = [];
+
+        array_walk_recursive($values, function ($item) use (&$ids) {
+            if ($item === null || is_bool($item)) {
+                return;
+            }
+
+            foreach (explode(',', (string) $item) as $part) {
+                $part = trim($part, " \t\n\r\0\x0B[]\"'");
+
+                if ($part !== '') {
+                    $ids[] = $part;
+                }
+            }
+        });
+
+        return $ids;
+    }
+
+    /**
+     * Paid amount from the DGePay status response, or null if the response doesn't contain it.
+     */
+    private function extractPaidAmount($data)
+    {
+        if (!is_array($data))
+            return null;
+
+        foreach (['amount', 'paid_amount', 'transaction_amount', 'total_amount', 'txn_amount'] as $key) {
+            if (isset($data[$key]) && is_numeric($data[$key]))
+                return (float) $data[$key];
+        }
+
+        return null;
+    }
+
+    private function checkTransactionStatus($unique_txn_id)
+    {
+        $config = config('dgepay');
+
+        if (empty($config['client_id']) || empty($config['secret_key']) || empty($config['api_key'])) {
+            \Log::error('IpnController: DGePay config incomplete');
+            return null;
+        }
+
+        $token = $this->authenticate($config);
+
+        if (!$token) {
+            \Log::error('IpnController: DGePay authentication failed');
+            return null;
+        }
+
+        $payload = ["unique_txn_id" => $unique_txn_id];
+
+        $jsonStatus = json_encode($payload, JSON_UNESCAPED_SLASHES);
+
+        $checksumString = $this->buildChecksumString($payload);
+        $signature = $this->generateSignature($config['api_key'], $checksumString);
+        $encryptedBody = $this->encryptPayload($config['secret_key'], $jsonStatus);
+
+        $base_url = rtrim($config['base_url'], '/');
+        $url = $base_url . "/payment_gateway/check_transaction_status";
+
+        $headers = [
+            "Authorization: Bearer " . $token,
+            "Signature: " . $signature,
+            "Content-Type: text/plain",
+        ];
+
+        $result = $this->httpPost($url, $headers, $encryptedBody);
+
+        \Log::info('IpnController: DGePay status check response', [
+            'http_code' => $result['status'],
+            'response'  => $result['body'],
+            'curl_err'  => $result['curl_err'],
+        ]);
+
+        if ($result['status'] < 200 || $result['status'] >= 300) {
+            \Log::error('IpnController: DGePay status check failed', [
+                'http_code' => $result['status'],
+                'response'  => $result['body'],
+            ]);
+            return null;
+        }
+
+        $response = json_decode($result['body'], true);
+
+        if (!$response) {
+            \Log::error('IpnController: DGePay status check invalid JSON', [
+                'response' => $result['body'],
+            ]);
+            return null;
+        }
+
+        $data = $response['data'] ?? $response;
+
+        $status = $data['message'] ?? $data['status'] ?? $data['transaction_status'] ?? null;
+
+        \Log::info('IpnController: Status extraction', [
+            'extracted_status' => $status,
+            'response_keys'    => array_keys($response),
+            'data_keys'        => is_array($data) ? array_keys($data) : 'not_array',
+            'raw_data'         => $data,
+        ]);
+
+        return [
+            'status'   => $status,
+            'response' => $data,
+        ];
+    }
+
+    private function authenticate($config)
+    {
+        $base_url = rtrim($config['base_url'], '/') . "/payment_gateway/authenticate";
+
+        $basicAuth = base64_encode($config['client_id'] . ':' . $config['secret_key']);
+
+        $ch = curl_init($base_url);
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 12,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_HTTPHEADER     => [
+                'Authorization: Basic ' . $basicAuth,
+                'Content-Type: application/json',
+                'Accept: application/json',
+            ],
+        ]);
+
+        $auth_res = curl_exec($ch);
+
+        if ($auth_res === false) {
+            \Log::error('IpnController: DGePay auth curl failed', ['error' => curl_error($ch)]);
+            curl_close($ch);
+            return null;
+        }
+
+        $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($http_code < 200 || $http_code >= 300) {
+            return null;
+        }
+
+        $data = json_decode($auth_res, true);
+
+        return $data['token']
+            ?? $data['access_token']
+            ?? $data['data']['access_token']
+            ?? $data['data']['token']
+            ?? null;
+    }
+
+    private function buildChecksumString($payload)
+    {
+        $parts = [];
+
+        $build = function ($obj) use (&$parts, &$build) {
+            if (!is_array($obj)) {
+                return;
+            }
+
+            $keys = array_keys($obj);
+            sort($keys, SORT_STRING);
+
+            foreach ($keys as $key) {
+                $value = $obj[$key];
+                $parts[] = $key;
+
+                if (is_null($value)) {
+                    $parts[] = "null";
+                } elseif (is_array($value) && array_keys($value) !== range(0, count($value) - 1)) {
+                    $build($value);
+                } else {
+                    if ($key === 'amount') {
+                        $stringValue = is_numeric($value) && intval($value) == $value
+                            ? $value . ".0"
+                            : (string) $value;
+                    } else {
+                        $stringValue = (string) $value;
+                    }
+
+                    $stringValue = preg_replace('/\s+/', '', $stringValue);
+                    $stringValue = str_replace(':', '', $stringValue);
+
+                    $parts[] = $stringValue;
+                }
+            }
+        };
+
+        $build($payload);
+
+        return implode('', $parts);
+    }
+
+    private function generateSignature($api_key, $checksumString)
+    {
+        $raw = hash_hmac('sha256', $checksumString, $api_key, true);
+        return base64_encode($raw);
+    }
+
+    private function encryptPayload($secret_key, $jsonBody)
+    {
+        $key16 = substr($secret_key, 0, 16);
+        $encrypted = openssl_encrypt($jsonBody, 'AES-128-ECB', $key16, OPENSSL_RAW_DATA);
+        return base64_encode($encrypted);
+    }
+
+    private function httpPost($url, $headers = [], $body = null)
+    {
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+
+        if (!empty($headers)) {
+            curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        }
+
+        if ($body !== null) {
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
+        }
+
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
+
+        $responseBody = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlError = curl_error($ch);
+        curl_close($ch);
+
+        return [
+            'status'   => $httpCode,
+            'body'     => $responseBody,
+            'curl_err' => $curlError,
+        ];
+    }
+
+    private function sendPaymentSms($subscription, $txnId)
+    {
+        try {
+            $user = $subscription->user;
+
+            if (!$user || empty($user->phone_number)) {
+                return;
+            }
+
+            if (!$user->canSendSMS()) {
+                $smsConfig = settings('sms_gateway');
+                if (!$smsConfig || !$smsConfig['enabled'] || !$smsConfig['use_as_system_gateway']) {
+                    return;
+                }
+            }
+
+            $order = $subscription->order;
+            $plan = $order->plan;
+            $planName = $plan ? $plan->title : 'Plan';
+            $amount = $order->price;
+
+            $body = "Payment successful!\n"
+                . "Amount: {$amount}\n"
+                . "Transaction ID: {$txnId}\n"
+                . "Thank you for your payment.";
+
+            sendSMS($user->phone_number, $body, $user);
+        } catch (\Exception $e) {
+            \Log::error('IpnController: SMS send failed', [
+                'error' => $e->getMessage(),
+                'subscription_id' => $subscription->id ?? null,
+            ]);
+        }
+    }
+}

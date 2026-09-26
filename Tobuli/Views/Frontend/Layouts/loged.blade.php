@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="{{ Language::iso() }}">
+<head>
+    @include('Frontend.Layouts.partials.head')
+    @yield('styles')
+</head>
+
+<body style="overflow: hidden;" @if(!empty($user_panel_users))class="userpanel-open adminrail-open"@endif>
+
+<style>
+    /* front sidebar full height — like the admin panel sidebar */
+    #sidebar{
+        top: calc(var(--topnav-h, 56px) - 13px);
+        bottom:0;
+        height:auto;
+        max-height:none !important;
+    }
+    /* users panel starts right under the header (overrides its inline top) */
+    #usersPanel{ top: var(--topnav-h, 56px) !important; }
+</style>
+
+@include('Frontend.Popups.index_banners_top')
+@include('Frontend.Layouts.partials.loading')
+@include('Frontend.Layouts.partials.header')
+
+@if(!empty($user_panel_users))
+    @include('Frontend.Layouts.partials.admin_icon_rail')
+    @include('Frontend.Layouts.partials.user_list_panel')
+@endif
+
+<div id="sidebar">
+
+    <a class="btn-collapse" onclick="app.changeSetting('toggleSidebar'); if(app.updateCssState) app.updateCssState();"><i></i></a>
+
+    <div class="sidebar-content" style="margin-top: 13px">
+        <ul class="nav nav-tabs nav-default">
+            <li role="presentation" class="active">
+                <a href="#objects_tab" type="button" data-toggle="tab">Devices</a>
+            </li>
+            @if(Auth::user()->perm('events', 'view'))
+                <li role="presentation">
+                    <a href="#events_tab" type="button" data-toggle="tab">{!!trans('front.events')!!}</a>
+                </li>
+            @endif
+            <li role="presentation">
+                <a href="#history_tab" type="button" data-toggle="tab">{!!trans('front.history')!!}</a>
+            </li>
+            {{-- hidden, import for correct tab work (shown, hidden evenets) --}}
+            <li role="presentation" class="hidden"><a href="#alerts_tab" data-toggle="tab"></a></li>
+            <li role="presentation" class="hidden"><a href="#geofencing_tab" data-toggle="tab"></a></li>
+            <li role="presentation" class="hidden"><a href="#geofencing_create" data-toggle="tab"></a></li>
+            <li role="presentation" class="hidden"><a href="#geofencing_edit" data-toggle="tab"></a></li>
+            <li role="presentation" class="hidden"><a href="#routes_tab" data-toggle="tab"></a></li>
+            <li role="presentation" class="hidden"><a href="#routes_create" data-toggle="tab"></a></li>
+            <li role="presentation" class="hidden"><a href="#routes_edit" data-toggle="tab"></a></li>
+            <li role="presentation" class="hidden"><a href="#pois_tab" data-toggle="tab"></a></li>
+            <li role="presentation" class="hidden"><a href="#pois_create" data-toggle="tab"></a></li>
+            <li role="presentation" class="hidden"><a href="#pois_edit" data-toggle="tab"></a></li>
+        </ul>
+
+        @yield('items')
+    </div>
+</div>
+
+<div id="mapWrap">
+    <div id="map"></div>
+    <div id="map-controls">
+        <div>
+            <div class="btn-group-vertical" role="group">
+                <button type="button" class="btn" onclick="app.mapFull();">
+                    <span class="icon map-expand"></span>
+                </button>
+            </div>
+        </div>
+
+        <div>
+            <div class="btn-group-vertical" data-position="fixed" role="group">
+                <button type="button" class="btn" onClick="$('.leaflet-control-layers').toggleClass('leaflet-control-layers-expanded');">
+                    <span class="icon map-change"></span>
+                </button>
+            </div>
+        </div>
+
+        <div>
+            <div class="btn-group-vertical" role="group">
+                <button type="button" class="btn" onclick="app.zoomIn();"><span class="icon zoomIn"></span></button>
+                <button type="button" class="btn" onclick="app.zoomOut();"><span class="icon zoomOut"></span></button>
+            </div>
+        </div>
+
+        <div id="map-controls-layers">
+            <div class="btn-group-vertical" role="group" data-toggle="buttons">
+                <label class="btn">
+                    <input id="clusterDevice" type="checkbox" autocomplete="off" onchange="app.changeSetting('clusterDevice', this.checked);">
+                    <span class="icon group-devices"></span>
+                </label>
+                <label class="btn" data-toggle="tooltip" data-placement="left" title="Devices">
+                    <input id="showDevice" type="checkbox" autocomplete="off" onchange="app.changeSetting('showDevice', this.checked);">
+                    <span class="icon devices"></span>
+                </label>
+                <label class="btn" data-toggle="tooltip" data-placement="left" title="{!!trans('front.geofences')!!}">
+                    <input id="showGeofences" type="checkbox" autocomplete="off" onchange="app.changeSetting('showGeofences', this.checked);">
+                    <span class="icon geofences"></span>
+                </label>
+                <label class="btn" data-toggle="tooltip" data-placement="left" title="{!!trans('front.routes')!!}">
+                    <input id="showRoutes" type="checkbox" autocomplete="off" onchange="app.changeSetting('showRoutes', this.checked);">
+                    <span class="icon routes"></span>
+                </label>
+                <label class="btn" data-toggle="tooltip" data-placement="left" title="{!!trans('front.poi')!!}">
+                    <input id="showPoi" type="checkbox" autocomplete="off" onchange="app.changeSetting('showPoi', this.checked);">
+                    <span class="icon poi"></span>
+                </label>
+                <label class="btn" data-toggle="tooltip" data-placement="left" title="{!!trans('front.show_names')!!}">
+                    <input id="showNames" type="checkbox" autocomplete="off" onchange="app.changeSetting('showNames', this.checked);">
+                    <span class="icon show-name"></span>
+                </label>
+                <label class="btn" data-toggle="tooltip" data-placement="left" title="{!!trans('front.show_tails')!!}">
+                    <input id="showTail" type="checkbox" autocomplete="off" onchange="app.changeSetting('showTail', this.checked);">
+                    <span class="icon show-tail"></span>
+                </label>
+                <label class="btn" data-toggle="tooltip" data-placement="left" title="{!!trans('front.live_traffic')!!}">
+                    <input id="showTraffic" type="checkbox" autocomplete="off" onchange="app.changeSetting('showTraffic', this.checked);">
+                    <span class="icon traffic"></span>
+                </label>
+
+                @if (config('addon.html_geolocation'))
+                    <button type="button" class="btn" onclick="app.getMyLocation();"><span class="icon icon-fa fa-dot-circle-o"></span></button>
+                @endif
+            </div>
+        </div>
+
+        <div id="history-control-layers" style="display: none;">
+            <div class="btn-group-vertical" role="group" data-toggle="buttons">
+                <label class="btn" data-toggle="tooltip" data-placement="left" title="{!!trans('front.route')!!}">
+                    <input id="showHistoryRoute" type="checkbox" autocomplete="off" onchange="app.changeSetting('showHistoryRoute', this.checked);">
+                    <span class="icon routes"></span>
+                </label>
+                <label class="btn" data-toggle="tooltip" data-placement="left" title="{!!trans('front.arrows')!!}">
+                    <input id="showHistoryArrow" type="checkbox" autocomplete="off" onchange="app.changeSetting('showHistoryArrow', this.checked);">
+                    <span class="icon device"></span>
+                </label>
+                <label class="btn" data-toggle="tooltip" data-placement="left" title="{!!trans('front.stops')!!}">
+                    <input id="showHistoryStop" type="checkbox" autocomplete="off" onchange="app.changeSetting('showHistoryStop', this.checked);">
+                    <span class="icon parking"></span>
+                </label>
+                <label class="btn" data-toggle="tooltip" data-placement="left" title="{!!trans('front.events')!!}">
+                    <input id="showHistoryEvent" type="checkbox" autocomplete="off" onchange="app.changeSetting('showHistoryEvent', this.checked);">
+                    <span class="icon event"></span>
+                </label>
+            </div>
+        </div>
+    </div>
+</div>
+
+<a class="ajax-popup-link hidden"></a>
+<input id="upload_file" type="file" style="display: none;" onchange=""/>
+
+@include('Frontend.Layouts.partials.trans')
+
+@yield('self-scripts')
+
+<style>
+    /* device picture icons tinted with the status colour (moving / stopped / offline / engine idle) */
+    .mt-tint-icon.ico-object-arrow{ display:inline-block; position:relative; line-height:0; isolation:isolate; font-size:0; }
+    .mt-tint-icon.ico-object-arrow:before,
+    .mt-tint-icon.ico-object-arrow:after{ content:none !important; display:none !important; }
+    .mt-tint-icon > img{ display:block; }
+    .mt-tint-icon > .mt-tint-layer{
+        position:absolute; left:0; top:0; right:0; bottom:0; pointer-events:none;
+        mix-blend-mode:color;
+        -webkit-mask-size:100% 100%; mask-size:100% 100%;
+        -webkit-mask-repeat:no-repeat; mask-repeat:no-repeat;
+    }
+</style>
+<script type="text/javascript">
+    // Used by app.js for "Rotating icon" and "Icon" types: keeps the picture and colours it
+    // with the device status colour, like the arrow icon.
+    window.mtTintIcon = function (path, color) {
+        var safePath = String(path || '').replace(/"/g, '%22').replace(/'/g, '%27').replace(/[()\s]/g, encodeURIComponent);
+        var img = '<img src="' + safePath + '" />';
+
+        if (!color || !/^[#a-zA-Z0-9(),.%\s]+$/.test(color))
+            return img;
+
+        var mask = "url('" + safePath + "')";
+
+        // class ico-object-arrow: the map rotates this element (picture + colour together)
+        return '<i class="ico-object-arrow mt-tint-icon">' + img +
+            '<span class="mt-tint-layer" style="background:' + color + ';' +
+            '-webkit-mask-image:' + mask + ';mask-image:' + mask + ';"></span></i>';
+    };
+</script>
+<script src="{{ asset_resource('assets/js/core.js') }}" type="text/javascript"></script>
+<script src="{{ asset_resource('assets/js/app.js') }}" type="text/javascript"></script>
+
+<div id="bottombar">
+    @include('Frontend.History.bottom')
+    @include('Frontend.Widgets.index')
+</div>
+
+<div id="conversations"></div>
+
+
+<script type="text/javascript">
+    var handlers = L.drawLocal.draw.handlers;
+    handlers.polygon.tooltip.start = '{{ trans('front.click_to_start_drawing_shape') }}';
+    handlers.polygon.tooltip.cont = '{{ trans('front.click_to_continue_drawing_shape') }}';
+    handlers.polygon.tooltip.end = '{{ trans('front.click_first_point_to_close_this_shape') }}';
+    handlers.polyline.error = '{{ trans('front.shape_edges_cannot_cross') }}';
+    handlers.polyline.tooltip.start = '{{ trans('front.click_to_start_drawing_line') }}';
+    handlers.polyline.tooltip.cont = '{{ trans('front.click_to_continue_drawing_line') }}';
+    handlers.polyline.tooltip.end = '{{ trans('front.click_last_point_to_finish_line') }}';
+
+    handlers.circle.radius = '{{ trans('front.radius') }}';
+    handlers.circle.tooltip.start = '{{ trans('front.click_and_drag_to_draw_shape') }}';
+    handlers.simpleshape.tooltip.end = '{{ trans('front.release_mouse_to_finish_drawing') }}';
+
+    /*** Config for MOD*/ 
+    var urlBase = '{{url("/")}}/';
+    var titleCommands = '{{ trans('front.command') }}';
+    var titleReports = '{{ trans('front.reports') }}';
+    var titleAlerts = '{{ trans('front.alerts') }}';
+    var titleGeofences = '{{ trans('front.geofencing') }}';
+
+</script>
+
+@yield('scripts')
+@include('Frontend.Layouts.partials.app')
+
+<script type="text/javascript">
+    // "Fit objects" button removed: objects on the map are always kept in view.
+    $(window).on("load", function() {
+        if (typeof app === 'undefined') return;
+
+        // ignore a previously saved "fit objects = off" setting
+        if (app.settings) app.settings.fitBounds = true;
+
+        if (!app.devices || typeof app.devices.disableFitBounds !== 'function') return;
+
+        // fitting is paused while the user clicks a cluster / shows a point / uses history;
+        // on the Objects tab it switches back on automatically after 30 seconds
+        var originalDisable = app.devices.disableFitBounds;
+        var resumeTimer = null;
+
+        app.devices.disableFitBounds = function () {
+            var result = originalDisable.apply(this, arguments);
+
+            clearTimeout(resumeTimer);
+            resumeTimer = setTimeout(function tryResume() {
+                // a notification shown on the map keeps the map there a bit longer
+                var wait = (window.mtFitPauseUntil || 0) - Date.now();
+                if (wait > 0) {
+                    resumeTimer = setTimeout(tryResume, wait);
+                    return;
+                }
+
+                if (!app.settings.fitBounds && $('#objects_tab').hasClass('active')) {
+                    app.devices.enableFitBounds();
+                    app.devices.fitBounds(true);
+                }
+            }, 30000);
+
+            return result;
+        };
+    });
+</script>
+
+@if(config('fcm.web.enabled'))
+<script src="{{ asset_resource('assets/js/web-push.js') }}" type="text/javascript"></script>
+@endif
+
+@if(!empty($selected_user_id))
+<script type="text/javascript">
+    @if($selected_user_id === 'all')
+        app.urls.devicesMap = app.urls.devicesMap + (app.urls.devicesMap.indexOf('?') >= 0 ? '&' : '?') + 'account=all';
+        app.urls.devicesSidebar = app.urls.devicesSidebar + (app.urls.devicesSidebar.indexOf('?') >= 0 ? '&' : '?') + 'account=all';
+    @else
+        app.urls.devicesMap = app.urls.devicesMap + (app.urls.devicesMap.indexOf('?') >= 0 ? '&' : '?') + 'user_id={{ $selected_user_id }}';
+        app.urls.devicesSidebar = app.urls.devicesSidebar + (app.urls.devicesSidebar.indexOf('?') >= 0 ? '&' : '?') + 'user_id={{ $selected_user_id }}';
+    @endif
+</script>
+@endif
+
+<script type="text/javascript">
+    $(window).on("load", function() {
+        app.init();
+        @if($dashboard)
+            app.dashboard.init();
+        @endif
+    });
+</script>
+
+<div class="modal" id="js-confirm-link" tabindex="-1" role="dialog" aria-labelledby="myModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-body">
+                loading
+            </div>
+            <div class="modal-footer" style="margin-top: 0">
+                <button type="button" value="confirm" class="btn btn-primary btn-main submit js-confirm-link-yes">{{ trans('admin.confirm') }}</button>
+                <button type="button" value="cancel" class="btn btn-side" data-dismiss="modal">{{ trans('admin.cancel') }}</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@include('Frontend.Popups.index')
+</body>
+</html>
