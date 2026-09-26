@@ -47,6 +47,31 @@
         box-shadow:0 0 0 2px #0e4e9f;
     }
 
+    /* ---- new notifications: red, ringing bell ---- */
+    .nav-bell.has-new .nav-bell-icon svg{
+        color:#ff4d4f;
+        transform-origin:50% 8%;
+        animation:navBellRing 2.4s ease-in-out infinite;
+        filter:drop-shadow(0 0 4px rgba(255,77,79,.65));
+    }
+    .nav-bell.has-new .nav-bell-badge{ animation:navBellPulse 2.4s ease-out infinite; }
+    @keyframes navBellRing{
+        0%, 55%, 100%{ transform:rotate(0); }
+        5%{ transform:rotate(16deg); }  10%{ transform:rotate(-14deg); }
+        15%{ transform:rotate(11deg); } 20%{ transform:rotate(-8deg); }
+        25%{ transform:rotate(5deg); }  30%{ transform:rotate(-3deg); }
+        35%{ transform:rotate(0); }
+    }
+    @keyframes navBellPulse{
+        0%  { box-shadow:0 0 0 2px #0e4e9f, 0 0 0 2px rgba(255,77,79,.7); }
+        70% { box-shadow:0 0 0 2px #0e4e9f, 0 0 0 10px rgba(255,77,79,0); }
+        100%{ box-shadow:0 0 0 2px #0e4e9f, 0 0 0 2px rgba(255,77,79,0); }
+    }
+    @media (prefers-reduced-motion: reduce){
+        .nav-bell.has-new .nav-bell-icon svg,
+        .nav-bell.has-new .nav-bell-badge{ animation:none; }
+    }
+
     /* ---- dropdown panel ---- */
     .nav-bell .nav-bell-panel{
         display:none;
@@ -122,6 +147,7 @@
             n = parseInt(n, 10) || 0;
             badge.textContent = n > 99 ? '99+' : n;
             badge.style.display = n > 0 ? '' : 'none';
+            root.classList.toggle('has-new', n > 0);   // red, ringing bell while there are unread notifications
         }
 
         function render(items) {

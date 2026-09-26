@@ -303,7 +303,8 @@
         </div>
 
         <div id="setup-form-dashboard" class="tab-pane">
-            <div class="checkbox">
+            {{-- "Enable dashboard" is hidden; the current value is still submitted unchanged --}}
+            <div class="checkbox" style="display:none">
                 {!! Form::hidden('dashboard[enabled]', 0) !!}
                 {!! Form::checkbox('dashboard[enabled]', 1, $dashboard['enabled']) !!}
                 {!! Form::label('dashboard[enabled]', trans('front.enable_dashboard')) !!}
