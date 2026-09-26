@@ -63,6 +63,11 @@ class ObjectsController extends BaseController
             ->with(['users', 'traccar'])
             ->search($input['search_phrase'] ?? '');
 
+        // Activated / inactivated filter (used by the dashboard cards): filter_active=1 or filter_active=0
+        if (isset($input['filter_active']) && in_array((string) $input['filter_active'], ['0', '1'], true)) {
+            $query->where('devices.active', (int) $input['filter_active']);
+        }
+
         if (!empty($input['filter_plate'])) {
             $query->where('devices.plate_number', 'like', '%' . $input['filter_plate'] . '%');
         }

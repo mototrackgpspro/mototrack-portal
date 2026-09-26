@@ -28,7 +28,7 @@
         #dashboard_overview .dash-hero{
             position:relative; overflow:hidden;
             display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;
-            padding:22px 26px; margin-bottom:22px; border-radius:20px; color:#fff;
+            padding:36px 32px; min-height:140px; margin-bottom:22px; border-radius:20px; color:#fff;
             background:linear-gradient(120deg,#1e3a8a 0%,#2563eb 45%,#06b6d4 100%);
             background-size:200% 200%;
             box-shadow:0 20px 40px -20px rgba(37,99,235,.65);
@@ -70,6 +70,10 @@
             content:""; position:absolute; right:-34px; top:-34px; width:120px; height:120px; border-radius:50%;
             background:var(--c); opacity:.07; transition:transform .5s ease, opacity .3s ease;
         }
+        #dashboard_overview a.dash-card,
+        #dashboard_overview a.dash-card:hover,
+        #dashboard_overview a.dash-card:focus{ display:block; color:var(--d-text); text-decoration:none; cursor:pointer; }
+        #dashboard_overview a.dash-card:focus-visible{ outline:2px solid var(--c); outline-offset:2px; }
         #dashboard_overview .dash-card:hover{
             transform:translateY(-5px);
             border-color:color-mix(in srgb,var(--c) 40%,#fff);
@@ -237,6 +241,12 @@
     @php
         $__pct = function ($v) use ($total) { return $total > 0 ? min(100, round($v / $total * 100)) : 0; };
         $__monthKm = round(array_sum($chartData), 2);
+        $__mapUrl  = route('objects.index');
+        $__objUrl  = Auth::user()->can('view', new \Tobuli\Entities\Device()) ? route('admin.objects.index') : null;
+        $__link = function (array $query = []) use ($__objUrl, $__mapUrl) {
+            if (!$__objUrl) return $__mapUrl;
+            return $query ? $__objUrl . '?' . http_build_query($query) : $__objUrl;
+        };
     @endphp
     <div id="dashboard_overview">
 
@@ -252,48 +262,48 @@
         </div>
 
         <div class="dash-cards">
-            <div class="dash-card card-total">
+            <a class="dash-card card-total" href="{{ $__link() }}" title="View all vehicles">
                 <div class="card-top"><span class="card-icon"><i class="fa fa-car"></i></span></div>
                 <div class="card-label">Total Vehicles</div>
                 <div class="card-value" data-count>{{ $total }}</div>
                 <div class="card-bar"><span data-w="100"></span></div>
-            </div>
-            <div class="dash-card card-active">
+            </a>
+            <a class="dash-card card-active" href="{{ $__link(['filter_active' => 1]) }}" title="View activated vehicles">
                 <div class="card-top"><span class="card-icon"><i class="fa fa-check-circle"></i></span><span class="card-pct">{{ $__pct($activated) }}%</span></div>
                 <div class="card-label">Activated</div>
                 <div class="card-value" data-count>{{ $activated }}</div>
                 <div class="card-bar"><span data-w="{{ $__pct($activated) }}"></span></div>
-            </div>
-            <div class="dash-card card-inactive">
+            </a>
+            <a class="dash-card card-inactive" href="{{ $__link(['filter_active' => 0]) }}" title="View inactivated vehicles">
                 <div class="card-top"><span class="card-icon"><i class="fa fa-pause-circle"></i></span><span class="card-pct">{{ $__pct($inactivated) }}%</span></div>
                 <div class="card-label">Inactivated</div>
                 <div class="card-value" data-count>{{ $inactivated }}</div>
                 <div class="card-bar"><span data-w="{{ $__pct($inactivated) }}"></span></div>
-            </div>
-            <div class="dash-card card-expired">
+            </a>
+            <a class="dash-card card-expired" href="{{ $__link(['filter_status' => 'expired']) }}" title="View expired vehicles">
                 <div class="card-top"><span class="card-icon"><i class="fa fa-ban"></i></span><span class="card-pct">{{ $__pct($expired) }}%</span></div>
                 <div class="card-label">Expired</div>
                 <div class="card-value" data-count>{{ $expired }}</div>
                 <div class="card-bar"><span data-w="{{ $__pct($expired) }}"></span></div>
-            </div>
-            <div class="dash-card card-expiring">
+            </a>
+            <a class="dash-card card-expiring" href="{{ $__link(['filter_status' => 'active', 'filter_expiry_from' => date('Y-m-d'), 'filter_expiry_to' => date('Y-m-d', strtotime('+7 days'))]) }}" title="View vehicles expiring within 7 days">
                 <div class="card-top"><span class="card-icon"><i class="fa fa-hourglass-half"></i></span><span class="card-pct">{{ $__pct($expiringSoon) }}%</span></div>
                 <div class="card-label">Expiring Soon</div>
                 <div class="card-value" data-count>{{ $expiringSoon }}</div>
                 <div class="card-sub">within 7 days</div>
-            </div>
-            <div class="dash-card card-online">
+            </a>
+            <a class="dash-card card-online" href="{{ $__mapUrl }}" title="Open live map">
                 <div class="card-top"><span class="card-icon"><i class="fa fa-signal"></i></span><span class="card-pct">{{ $__pct($online) }}%</span></div>
                 <div class="card-label">Online</div>
                 <div class="card-value" data-count>{{ $online }}</div>
                 <div class="card-bar"><span data-w="{{ $__pct($online) }}"></span></div>
-            </div>
-            <div class="dash-card card-offline">
+            </a>
+            <a class="dash-card card-offline" href="{{ $__mapUrl }}" title="Open live map">
                 <div class="card-top"><span class="card-icon"><i class="fa fa-power-off"></i></span><span class="card-pct">{{ $__pct($offline) }}%</span></div>
                 <div class="card-label">Offline</div>
                 <div class="card-value" data-count>{{ $offline }}</div>
                 <div class="card-bar"><span data-w="{{ $__pct($offline) }}"></span></div>
-            </div>
+            </a>
         </div>
 
         <div class="dash-panel">

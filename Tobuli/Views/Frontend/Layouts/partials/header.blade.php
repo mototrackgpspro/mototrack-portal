@@ -52,7 +52,7 @@
     #header .top-nav .brand-block{
       position:relative;
       width:var(--brand-w);
-      margin: -3 14px 0 4px;
+      margin:0;
       display:flex;
       align-items:center;
       justify-content:center;
@@ -63,20 +63,19 @@
     }
     /* white "hanging tab": rounded bottom corners, slightly tapered sides,
        soft grey-blue fade at the bottom and a shadow under the edge */
+    /* one smooth vector shape: wide flare at the top, gently tapered sides, rounded bottom corners */
     #header .top-nav .brand-block::before{
       content:"";
       position:absolute;
       top:0; bottom:7px;
-      left:16px; right:16px;
-      background:linear-gradient(to bottom, #fff 0%, #fff 55%, #f1f4f9 80%, #d6e0ee 100%);
-      border-radius:0 0 20px 20px;
-      box-shadow:0 2px 2px rgba(0,0,0,.28), 0 4px 8px rgba(0,0,0,.18);
-      transform:perspective(160px) rotateX(-3deg);
-      transform-origin:top center;
+      left:0; right:0;
+      background:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 57' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='.55' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23d9e1ee'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23g)' d='M0 0C11 0 17 5 20 14C23 24 24 33 26 42C28 52 34 57 47 57L193 57C206 57 212 52 214 42C216 33 217 24 220 14C223 5 229 0 240 0Z'/%3E%3C/svg%3E") no-repeat center / 100% 100%;
+      filter:drop-shadow(0 2px 2px rgba(0,0,0,.25)) drop-shadow(0 4px 6px rgba(8,30,70,.25));
       z-index:-1;
     }
     /* curved "shoulders" where the tab meets the top edge of the bar */
     #header .top-nav .brand-block::after{
+      display:none;
       content:"";
       position:absolute;
       top:0; left:0; right:0;
@@ -253,7 +252,7 @@
             position:relative !important;
         }
         #header .top-nav .brand-block{ width:auto !important; flex:1 !important; margin:0 !important; padding:0 14px !important; justify-content:flex-start !important; }
-        #header .top-nav .brand-block::before{ transform:none !important; border-radius:0 !important; bottom:0 !important; left:0 !important; right:0 !important; box-shadow:none !important; background:#fff !important; }
+        #header .top-nav .brand-block::before{ transform:none !important; border-radius:0 !important; bottom:0 !important; left:0 !important; right:0 !important; box-shadow:none !important; background:#fff !important; filter:none !important; }
         #header .top-nav .brand-block::after{ display:none !important; }
         #header .top-nav .brand-block .navbar-brand{ justify-content:flex-start !important; }
         #header .top-nav .brand-block .navbar-brand img{ height:40px !important; max-width:170px !important; }
@@ -344,7 +343,7 @@
 
 <div id="header" class="folded">
     <nav class="navbar main-navbar top-nav">
-        <div class="brand-block">
+        <div class="brand-block" style="margin-top: -1px">
             @if ( Appearance::assetFileExists('logo') )
                 <a class="navbar-brand" href="/" title="{{ Appearance::getSetting('server_name') }}"><img src="{{ Appearance::getAssetFileUrl('logo') }}"></a>
             @endif
