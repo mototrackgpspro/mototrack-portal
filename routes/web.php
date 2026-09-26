@@ -731,6 +731,11 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth', 'auth.manager', 'act
 
 # Payments
 Route::group(['middleware' => ['auth'], 'namespace' => 'Frontend'], function () {
+    # Customer: pay for several devices in one DGePay payment
+    Route::get('payments/devices', ['as' => 'payments.devices', 'uses' => 'DevicePaymentsController@index']);
+    Route::post('payments/devices/checkout', ['as' => 'payments.devices.checkout', 'uses' => 'DevicePaymentsController@checkout']);
+    Route::get('payments/devices/success', ['as' => 'payments.devices.success', 'uses' => 'DevicePaymentsController@success']);
+
     Route::get('payments/subscriptions', ['as' => 'payments.subscriptions', 'uses' => 'PaymentsController@subscriptions']);
     Route::get('payments/success', ['as' => 'payments.success', 'uses' => 'PaymentsController@success']);
     Route::get('payments/cancel', ['as' => 'payments.cancel', 'uses' => 'PaymentsController@cancel']);

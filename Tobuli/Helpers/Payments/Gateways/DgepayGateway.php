@@ -114,6 +114,216 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
         return Redirect::away($paymentUrl);
     }
 
+    /**
+     * One DGePay payment for several device orders (customer "Pay for Devices" page).
+     *
+     * The first order's subscription gets the transaction id that is sent to DGePay;
+     * the other orders are linked to it as "<txn>-D1", "<txn>-D2", ... and are activated
+     * together with it in handleCallback() when DGePay confirms the payment.
+     *
+     * @param Order[] $orders
+     */
+    public function checkoutMultiple(array $orders, $user)
+    {
+        $orders = array_values($orders);
+
+        if (empty($orders)) {
+            $this->handleException(new Exception('No orders to pay'));
+        }
+
+        $main = $orders[0];
+        $unique_txn_id = "MOTO-" . $main->id . "-" . uniqid();   // same format as checkout()
+
+        $amount = 0;
+
+        foreach ($orders as $i => $order) {
+            $this->storeSubscription($user, $order, $i === 0 ? $unique_txn_id : $unique_txn_id . '-D' . $i);
+            $amount += $this->orderAmount($order);
+        }
+
+        $amount = round($amount, 2);
+
+        $payload = [
+            "amount"          => $amount,
+            "customer_token"  => null,
+            "note"            => $main->plan->title ?? "Payment",
+            "payee_information" => [
+                "dial_code"    => "+880",
+                "phone_number" => "",
+            ],
+            "payment_method"  => null,
+            "redirect_url"    => route('payments.pay_callback', ['gateway' => 'dgepay']),
+            "unique_txn_id"   => $unique_txn_id,
+            "meta_data"       => [
+                "custom_field_1" => (string) $main->id,
+                "custom_field_2" => $main->plan_type,
+                "custom_field_3" => (string) $main->entity_id,
+            ],
+        ];
+
+        return $this->initiatePayment($payload);
+    }
+
+    /**
+     * Sends the payment request to DGePay and redirects the customer to the DGePay page.
+     * (Same request as checkout(), used by checkoutMultiple().)
+     */
+    private function initiatePayment(array $payload)
+    {
+        $token = $this->authenticate();
+
+        if (!$token) {
+            $this->handleException(new Exception('DGePay authentication failed. Check client_id/secret_key in .env'));
+        }
+
+        $jsonBody = json_encode($payload, JSON_UNESCAPED_SLASHES);
+        $checksumString = $this->buildChecksumString($payload);
+        $signature = $this->generateSignature($checksumString);
+        $encryptedBody = $this->encryptPayload($jsonBody);
+
+        $url = rtrim($this->config['base_url'], '/') . "/payment_gateway/initiate_payment";
+        $headers = [
+            "Authorization: Bearer " . $token,
+            "Signature: " . $signature,
+            "Content-Type: text/plain",
+        ];
+
+        $resp = $this->httpPost($url, $headers, $encryptedBody);
+
+        \Log::info('DgepayGateway: initiate_payment (multiple) response', [
+            'status' => $resp['status'],
+            'body'   => $resp['body'],
+            'curl'   => $resp['curl_err'],
+        ]);
+
+        if ($resp['status'] < 200 || $resp['status'] >= 300) {
+            $this->handleException(new Exception('DGePay initiate payment failed: ' . $resp['body']));
+        }
+
+        $respData = json_decode($resp['body'], true);
+        $paymentUrl = $respData['redirect_url']
+            ?? $respData['payment_url']
+            ?? $respData['data']['webview_url']
+            ?? $respData['data']['redirect_url']
+            ?? null;
+
+        if (!$paymentUrl) {
+            $this->handleException(new Exception('DGePay did not return payment URL. Response: ' . $resp['body']));
+        }
+
+        return Redirect::away($paymentUrl);
+    }
+
+    /**
+     * Subscriptions linked to a multi-device payment ("<txn>-D1", "<txn>-D2", ...).
+     * Empty for normal single-device payments.
+     */
+    private function linkedSubscriptions($unique_txn_id)
+    {
+        $like = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $unique_txn_id) . '-D%';
+
+        return Subscription::where('gateway_id', 'like', $like)->with('order')->get();
+    }
+
+    /**
+     * Activates the devices linked to a multi-device payment. Safe to call more than once:
+     * already paid orders are skipped.
+     */
+    private function activateLinkedSubscriptions($unique_txn_id)
+    {
+        foreach ($this->linkedSubscriptions($unique_txn_id) as $linked) {
+            if (!$linked->order || $linked->order->isPaid()) {
+                continue;
+            }
+
+            try {
+                $this->cancelSiblings($linked);
+                $linked->activateEntity();
+                $this->applyExtraPeriods($linked->fresh());
+
+                \Log::info('DgepayGateway: linked device activated', ['gateway_id' => $linked->gateway_id]);
+            } catch (Exception $e) {
+                \Log::error('DgepayGateway: linked device activation failed', [
+                    'gateway_id' => $linked->gateway_id,
+                    'error'      => $e->getMessage(),
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Amount of an order: the stored order price (plan price x quantity),
+     * falling back to the plan price for older orders without a price.
+     */
+    private function orderAmount(Order $order)
+    {
+        $price = (float) $order->price;
+
+        return $price > 0 ? $price : (float) $order->getPrice();
+    }
+
+    /**
+     * How many plan periods an order pays for (order price / plan price), 1 for normal orders.
+     */
+    private function orderPeriods(Order $order)
+    {
+        $plan = $order->plan;
+        $planPrice = $plan ? (float) $plan->price : 0;
+
+        if ($planPrice <= 0 || (float) $order->price <= 0) {
+            return 1;
+        }
+
+        $ratio = (float) $order->price / $planPrice;
+        $periods = (int) round($ratio);
+
+        // only whole multiples of the plan price (orders from the "Pay for Devices" quantity box)
+        if ($periods < 2 || abs($ratio - $periods) > 0.001) {
+            return 1;
+        }
+
+        return min(12, $periods);
+    }
+
+    /**
+     * After the normal activation (1 period), extend the device by the remaining periods.
+     * Does nothing for normal single-period payments.
+     */
+    private function applyExtraPeriods($subscription)
+    {
+        try {
+            if (!$subscription || !$subscription->order) {
+                return;
+            }
+
+
+            $order   = $subscription->order;
+            $plan    = $order->plan;
+            $entity  = $order->entity;
+            $periods = $this->orderPeriods($order);
+
+            if ($periods <= 1 || !$plan || !$entity || empty($subscription->expiration_date)) {
+                return;
+            }
+
+            $expiration = \Carbon\Carbon::parse($subscription->expiration_date);
+
+            for ($i = 1; $i < $periods; $i++) {
+                $expiration = \Carbon\Carbon::parse($plan->calculateExpirationDate($expiration));
+            }
+
+            $expiration = $expiration->toDateTimeString();
+
+            $entity->update(['expiration_date' => $expiration]);
+            $subscription->update(['expiration_date' => $expiration]);
+        } catch (Exception $e) {
+            \Log::error('DgepayGateway: extra periods failed', [
+                'subscription_id' => $subscription->id ?? null,
+                'error'           => $e->getMessage(),
+            ]);
+        }
+    }
+
     public function isConfigCorrect(Request $request)
     {
         $config = $request->only(['client_id', 'api_key', 'secret_key', 'base_url']);
@@ -159,6 +369,11 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
         $unique_txn_id = $callbackData['unique_txn_id'] ?? null;
         $status = $callbackData['status'] ?? null;
 
+        \Log::info('DgepayGateway: callback received', [
+            'unique_txn_id' => $unique_txn_id,
+            'status'        => $status,
+        ]);
+
         if (!$unique_txn_id) {
             $this->handleException(new Exception('DGePay callback missing unique_txn_id'));
         }
@@ -170,18 +385,87 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
         }
 
         if ($subscription->order->isPaid()) {
-            return Redirect::route('payments.success');
+            // multi-device payment: make sure the linked devices were activated too
+            $this->activateLinkedSubscriptions($unique_txn_id);
+
+            return $this->successRedirect($subscription, $unique_txn_id);
         }
 
         if (strtolower($status) !== 'success' && strtolower($status) !== 'completed') {
+            \Log::warning('DgepayGateway: payment not successful', [
+                'unique_txn_id' => $unique_txn_id,
+                'status'        => $status,
+            ]);
+
             return Redirect::route('payments.cancel')->with('message', trans('front.payment_canceled'));
         }
 
-        $this->activateSubscription($unique_txn_id);
+        // first device of the payment (a failure here must not stop the other devices)
+        try {
+            $this->activateSubscription($unique_txn_id);
+
+            // paid for more than one plan period (quantity > 1): extend the expiry further
+            $this->applyExtraPeriods($subscription->fresh());
+        } catch (Exception $e) {
+            \Log::error('DgepayGateway: device activation failed', [
+                'gateway_id' => $unique_txn_id,
+                'error'      => $e->getMessage(),
+            ]);
+        }
+
+        // multi-device payment: activate the other devices paid in the same transaction
+        $this->activateLinkedSubscriptions($unique_txn_id);
+
+        $this->logRenewals($unique_txn_id);
 
         $this->sendPaymentSms($subscription);
 
+        return $this->successRedirect($subscription, $unique_txn_id);
+    }
+
+    /**
+     * Device plan payments go to the summary page that lists every renewed device;
+     * other payments keep the normal success page.
+     */
+    private function successRedirect($subscription, $unique_txn_id)
+    {
+        if ($subscription->order && $subscription->order->plan_type === 'device_plan') {
+            return Redirect::route('payments.devices.success', ['txn' => $unique_txn_id]);
+        }
+
         return Redirect::route('payments.success');
+    }
+
+    /**
+     * Writes the result of a payment to the log: every device with its new expiry date.
+     */
+    private function logRenewals($unique_txn_id)
+    {
+        try {
+            $subscriptions = Subscription::where('gateway_id', $unique_txn_id)->with('order')->get()
+                ->concat($this->linkedSubscriptions($unique_txn_id));
+
+            $devices = [];
+
+            foreach ($subscriptions as $s) {
+                $order  = $s->fresh() ? $s->fresh()->order : null;
+                $entity = $order ? $order->entity : null;
+
+                $devices[] = [
+                    'device_id'  => $order->entity_id ?? null,
+                    'device'     => $entity->name ?? null,
+                    'paid'       => $order ? $order->isPaid() : false,
+                    'expiration' => $entity->expiration_date ?? null,
+                ];
+            }
+
+            \Log::info('DgepayGateway: payment completed', [
+                'unique_txn_id' => $unique_txn_id,
+                'devices'       => $devices,
+            ]);
+        } catch (Exception $e) {
+            \Log::error('DgepayGateway: renewal log failed', ['error' => $e->getMessage()]);
+        }
     }
 
     private function authenticate()
@@ -377,11 +661,23 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
             $order = $subscription->order;
             $plan = $order->plan;
             $planName = $plan ? $plan->title : 'Plan';
-            $amount = $order->getPrice();
+            $amount = $this->orderAmount($order);
             $txnId = $subscription->gateway_id;
+
+            $linked = $this->linkedSubscriptions($txnId);
+            $devicesLine = '';
+
+            if ($linked->count()) {
+                foreach ($linked as $l) {
+                    $amount += $l->order ? $this->orderAmount($l->order) : 0;
+                }
+                $amount = round($amount, 2);
+                $devicesLine = "Devices: " . ($linked->count() + 1) . "\n";
+            }
 
             $body = "Payment successful!\n"
                 . "Plan: {$planName}\n"
+                . $devicesLine
                 . "Amount: {$amount}\n"
                 . "Transaction ID: {$txnId}\n"
                 . "Thank you for your payment.";

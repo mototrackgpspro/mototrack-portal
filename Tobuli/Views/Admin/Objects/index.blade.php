@@ -103,6 +103,32 @@
 
 @section('javascript')
 <script>
+    // Bulk payment: open the "Pay for Devices" page with the ticked vehicles selected.
+    // Runs in the capture phase so it takes over from the generic table handler; with no
+    // vehicle ticked the click is left alone and the existing "select a device" message shows.
+    document.addEventListener('click', function (e) {
+        var trigger = e.target.closest ? e.target.closest('[data-multi="bulk_payment"]') : null;
+        if (!trigger) return;
+
+        var table = document.getElementById('table_{{ $section }}');
+        if (!table) return;
+
+        var ids = Array.prototype.slice
+            .call(table.querySelectorAll('input[type="checkbox"]:checked'))
+            .map(function (cb) { return cb.value; })
+            .filter(function (v) { return /^\d+$/.test(v); });
+
+        if (!ids.length) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+
+        window.location.href = '{{ route('payments.devices') }}?' + ids.map(function (id) {
+            return 'device_id%5B%5D=' + encodeURIComponent(id);
+        }).join('&');
+    }, true);
+
     tables.set_config('table_{{ $section }}', {
         url: '{{ route("admin.{$section}.index") }}',
         do_destroy: {

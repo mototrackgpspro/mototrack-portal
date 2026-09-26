@@ -45,6 +45,9 @@
     </div>
 @endif
 
+{{-- Customer: pay for one or more devices with DGePay --}}
+<a class="rail-item {{ request()->routeIs('payments.devices') ? 'active' : '' }}" href="{{ route('payments.devices') }}" title="Pay for Devices"><i class="fa fa-money"></i><span class="rail-label">Pay for Devices</span></a>
+
 {{-- Admin shortcuts: same routes and permission checks as the top navigation (Tobuli/Helpers/NavigationHelper.php) --}}
 @if (Auth::User()->can('view', new \Tobuli\Entities\User()))
     <a class="rail-item {{ request()->routeIs('admin.clients.*') ? 'active' : '' }}" href="{{ route('admin.clients.index') }}" title="Users"><i class="fa fa-users"></i><span class="rail-label">Users</span></a>

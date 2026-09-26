@@ -126,9 +126,7 @@
 
                     @if (Auth::user()->perm('devices', 'edit') && !in_array($item->id, $paidDeviceIds ?? []))
                         <td>
-                            <a href="javascript:"
-                               data-url="{{ route('admin.objects.payment.modal', $item->id) }}"
-                               data-modal="admin_payment"
+                            <a href="{{ route('payments.devices', ['device_id' => [$item->id]]) }}"
                                class="btn btn-xs btn-success">
                                 <i class="fa fa-credit-card"></i> Pay
                             </a>
