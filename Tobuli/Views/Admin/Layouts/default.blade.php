@@ -69,15 +69,15 @@
         z-index:50;
       }
 
-    /* logo on a white panel flush with the left edge; its right edge is a smooth S-curve into the blue bar */
+    /* logo on a white panel flush with the left edge; sits on white M-sketch strokes drawn on the navbar colour (no white panel) */
     .brand-block{
       position:relative;
       width:var(--brand-w);
       margin:0;
       display:flex;
       align-items:center;
-      justify-content:center;
-      padding:0 60px 0 16px;
+      justify-content:flex-start;
+      padding:0 12px;
       flex-shrink:0;
       background:transparent;
       z-index:1;
@@ -86,18 +86,16 @@
       content:"";
       position:absolute;
       top:0; bottom:0;
-      left:0; right:0;
-      background:
-        linear-gradient(#fff,#fff) left top / calc(100% - 55px) 100% no-repeat,
-        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0H4C44 30 2 70 50 100H0Z' fill='%23fff'/%3E%3C/svg%3E") right top / 56px 100% no-repeat;
-      filter:drop-shadow(4px 0 5px rgba(3,20,55,.28));
+      left:0; right:0; /* sketch fills the whole logo area */
+      background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='215 -35 1387 732' preserveAspectRatio='none'%3E%3Cg fill='%23fff' stroke='%23fff' stroke-width='55' stroke-linejoin='round'%3E%3Cpath d='M252 662C272 540 285 420 300 380C312 345 330 315 357 295L480 205C600 138 780 50 900 4C935 -8 962 5 960 45C958 100 945 160 937 199C800 265 600 390 500 455C400 525 320 600 252 662Z'/%3E%3Cpath d='M705 330C800 270 870 230 937 199C1000 172 1100 133 1175 115C1205 110 1225 120 1224 150C1222 200 1210 250 1200 299L1195 305C1100 325 1000 375 930 410C850 462 780 505 705 560C690 565 668 555 662 525C658 480 670 420 690 375C695 355 700 340 705 330Z'/%3E%3Cpath d='M1000 413C1030 385 1060 355 1090 338C1250 285 1400 250 1565 239C1450 275 1300 365 1200 413C1120 460 1060 520 1030 550C1010 568 985 575 975 565C965 550 970 490 985 450C990 435 995 420 1000 413Z'/%3E%3C/g%3E%3C/svg%3E") left center / 100% 100% no-repeat;
       z-index:-1;
     }
 
       /* logo fills the white tab (scaled up or down, never distorted) */
       .brand-block img.logo-mark{
         display:block;
-        height:calc(var(--topnav-h) - 26px);
+        height:calc(var(--topnav-h) * .6); /* logo sits on the sketch, left aligned */
+        margin-left:4%;
         width:auto;
         max-width:100%;
         max-height:none;
@@ -491,20 +489,20 @@
       /* placed LAST so these overrides actually win on small screens */
       @media (max-width: 1500px){
         :root{ --brand-w:220px; }
-        .brand-block{ padding:0 58px 0 14px; }
+        .brand-block{ padding:0 12px; }
         .main-nav > li > a{ padding:0 14px; }
         .main-nav > li:last-child > a{ max-width:200px; padding-right:36px; }
       }
       @media (max-width: 1199px){
         :root{ --topnav-h:58px; --brand-w:190px; --ui-font:13px; --ui-icon:16px; }
-        .brand-block{ margin:0 8px 0 0; padding:0 54px 0 12px; }
+        .brand-block{ margin:0 8px 0 0; padding:0 12px; }
         .main-nav > li > a{ padding:0 10px; gap:6px; }
         .main-nav > li:last-child > a{ max-width:160px; padding-right:32px; }
         .main-nav > li:last-child::after{ right:14px; }
       }
       @media (max-width: 991px){
         :root{ --brand-w:160px; --ui-font:12.5px; --ui-icon:15px; }
-        .brand-block{ padding:0 50px 0 10px; }
+        .brand-block{ padding:0 12px; }
         .main-nav > li > a{ padding:0 8px; }
         .main-nav > li:last-child > a{ max-width:130px; }
       }
@@ -523,9 +521,9 @@
           margin:0 !important;
           justify-content:flex-start !important;
         }
-        .brand-block::before{ transform:none !important; border-radius:0 !important; bottom:0 !important; left:0 !important; right:0 !important; box-shadow:none !important; background:#fff !important; filter:none !important; }
+        .brand-block::before{ transform:none !important; border-radius:0 !important; bottom:0 !important; left:0 !important; right:auto !important; width:230px !important; box-shadow:none !important; filter:none !important; }
         .brand-block::after{ display:none !important; }
-        .brand-block img.logo-mark{ height:40px !important; max-width:170px !important; }
+        .brand-block img.logo-mark{ height:calc(var(--topnav-h) * .6) !important; max-width:190px !important; margin-left:10px !important; }
         .main-nav{
           display:none !important;
           position:absolute !important;
@@ -688,6 +686,8 @@
     try { if (localStorage.getItem('mt_rail_narrow') === '1') document.body.classList.add('rail-narrow'); } catch (e) {}
 </script>
 
+@include('Frontend.Layouts.partials.theme_red')
+
 <!-- ============ APP BODY ============ -->
 <div class="app-body">
 
@@ -697,6 +697,7 @@
             <i class="fa fa-bars"></i><span class="rail-label">Menu</span><i class="fa fa-angle-double-left rail-caret"></i>
         </button>
         @include('admin::Layouts.partials.rail_menu')
+        @include('Frontend.Layouts.partials.rail_watermark')
     </div>
 
     <div class="content">
@@ -722,7 +723,6 @@
     <div class="container-fluid">
         <p>
             <span>{{ date('Y') }} &copy; {{ Appearance::getSetting('server_name') }}
-            | {{ CustomFacades\Server::ip() }}
             | v{{ config('tobuli.version') }}
             @if (Auth::User()->isAdmin())
                 @if ( $limit = CustomFacades\Server::getDeviceLimit())

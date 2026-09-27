@@ -23,6 +23,7 @@ class DashboardController extends Controller
         $expiringSoon = 0;
         $online = 0;
         $offline = 0;
+        $offlineDevices = [];
 
         foreach ($devices as $device) {
             if ($device->active) {
@@ -35,14 +36,33 @@ class DashboardController extends Controller
                     }
                 }
 
-                $status = $device->getStatus();
+                $status = $this->liveStatus($device);
                 if ($status === Device::STATUS_ONLINE || $status === Device::STATUS_ENGINE || $status === Device::STATUS_ACK) {
                     $online++;
                 } elseif ($status === Device::STATUS_OFFLINE || $status === Device::STATUS_BLOCKED) {
                     $offline++;
+
+                    // list shown when the Offline card is clicked
+                    $lastSeen = $device->traccar ? $device->traccar->server_time : null;
+                    if (!$lastSeen || substr($lastSeen, 0, 4) === '0000') $lastSeen = null;
+                    $ago = '-';
+                    if ($lastSeen) {
+                        try { $ago = Carbon::parse($lastSeen)->diffForHumans(); } catch (\Exception $e) {}
+                    }
+                    $offlineDevices[] = [
+                        'device'    => $device->name,
+                        'plate'     => $device->plate_number ?: '-',
+                        'imei'      => $device->imei,
+                        'last_seen' => $lastSeen ?: 'Never',
+                        'ago'       => $ago,
+                        'ts'        => $lastSeen ? strtotime($lastSeen) : 0,
+                    ];
                 }
             }
         }
+
+        // longest offline first
+        usort($offlineDevices, function ($a, $b) { return $a['ts'] - $b['ts']; });
 
         $recentPositions = [];
         $lastLocations = [];
@@ -158,7 +178,7 @@ class DashboardController extends Controller
 
         return view('admin::Reports.dashboard', compact(
             'total', 'activated', 'inactivated', 'expired', 'expiringSoon',
-            'online', 'offline', 'lastLocations', 'recentPositions',
+            'online', 'offline', 'offlineDevices', 'lastLocations', 'recentPositions',
             'chartLabels', 'chartData',
             'isAdminDashboard', 'powerCuts', 'powerCutCount', 'regionStats'
         ));
@@ -246,6 +266,32 @@ class DashboardController extends Controller
         }
     }
 
+    /**
+     * Current device status, treating a device that reported to the server within the
+     * online timeout as online (same rule as the "Last locations" table).
+     */
+    private function liveStatus($device)
+    {
+        $status = $device->getStatus();
+
+        if ($status === Device::STATUS_OFFLINE && $device->traccar) {
+            $serverTime = $device->traccar->server_time;
+
+            if ($serverTime && substr($serverTime, 0, 4) !== '0000') {
+                $timeoutMinutes = (int) settings('main_settings.default_object_online_timeout');
+                if ($timeoutMinutes < 1) $timeoutMinutes = 5;
+
+                try {
+                    if (Carbon::parse($serverTime)->diffInMinutes(Carbon::now()) <= $timeoutMinutes) {
+                        $status = Device::STATUS_ONLINE;
+                    }
+                } catch (\Exception $e) {}
+            }
+        }
+
+        return $status;
+    }
+
     private function powerCuts($devices)
     {
         try {
@@ -273,13 +319,20 @@ class DashboardController extends Controller
             $rows = [];
 
             foreach ($query->limit(2000)->get(['id', 'device_id', 'message', 'latitude', 'longitude', 'speed', 'address', 'time', 'created_at']) as $event) {
-                if (isset($rows[$event->device_id])) {
+                if (array_key_exists($event->device_id, $rows)) {
                     continue; // keep only the latest power cut per vehicle
                 }
 
                 $device = $devicesById->get($event->device_id);
 
                 if (!$device || !$event->latitude || !$event->longitude) {
+                    continue;
+                }
+
+                // the vehicle is back online since the cut -> no longer counted as a power cut
+                $status = $this->liveStatus($device);
+                if (in_array($status, [Device::STATUS_ONLINE, Device::STATUS_ENGINE, Device::STATUS_ACK], true)) {
+                    $rows[$event->device_id] = null; // mark handled so an older cut is not picked up
                     continue;
                 }
 
@@ -294,11 +347,11 @@ class DashboardController extends Controller
                     'speed'     => round((float) $event->speed, 1),
                     'address'   => $event->address ?: '',
                     'time'      => (string) ($event->time ?: $event->created_at),
-                    'status'    => $device->getStatus(),
+                    'status'    => $status,
                 ];
             }
 
-            return array_values($rows);
+            return array_values(array_filter($rows));
         } catch (\Exception $e) {
             \Log::error('Dashboard power cuts failed: ' . $e->getMessage());
 

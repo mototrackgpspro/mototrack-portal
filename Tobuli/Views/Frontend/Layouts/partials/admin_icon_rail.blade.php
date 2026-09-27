@@ -139,6 +139,7 @@
         <i class="fa fa-bars"></i><span class="rail-label">Menu</span><i class="fa fa-angle-double-left rail-caret"></i>
     </button>
     @include('Frontend.Layouts.partials.rail_menu')
+    @include('Frontend.Layouts.partials.rail_watermark')
 </div>
 
 <script>

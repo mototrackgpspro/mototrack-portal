@@ -103,11 +103,13 @@ class DevicesSidebarController extends AbstractSidebarItemsController
 
             $userIds[] = $this->user->id;
 
+            // each device only once, even when it is attached to several users
+            // (a join on user_device_pivot returned one row per user -> wrong group counts)
             $query = Device::query()
                 ->select('devices.*')
-                ->join('user_device_pivot', 'user_device_pivot.device_id', '=', 'devices.id')
-                ->whereIn('user_device_pivot.user_id', $userIds)
-                ->distinct()
+                ->whereIn('devices.id', function ($q) use ($userIds) {
+                    $q->select('device_id')->from('user_device_pivot')->whereIn('user_id', $userIds);
+                })
                 ->with(['traccar', 'sensors' => function (HasMany $query) {
                     $types = ['speed'];
 
@@ -122,9 +124,27 @@ class DevicesSidebarController extends AbstractSidebarItemsController
                 $query->search($search);
             }
 
-            return $this->filterAll
-                ? $query->filter(request()->all())
-                : $query->filterGroupId($groupId);
+            if ($this->filterAll) {
+                return $query->filter(request()->all());
+            }
+
+            // groups are the admin's own groups: a device is in a group when the admin put it there,
+            // every other device is "Ungrouped"
+            $adminId = $this->user->id;
+
+            if ($groupId) {
+                return $query->whereIn('devices.id', function ($q) use ($adminId, $groupId) {
+                    $q->select('device_id')->from('user_device_pivot')
+                        ->where('user_id', $adminId)
+                        ->where('group_id', $groupId);
+                });
+            }
+
+            return $query->whereNotIn('devices.id', function ($q) use ($adminId) {
+                $q->select('device_id')->from('user_device_pivot')
+                    ->where('user_id', $adminId)
+                    ->where('group_id', '>', 0);
+            });
         }
 
         $query = $this->user

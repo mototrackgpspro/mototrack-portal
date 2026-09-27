@@ -66,7 +66,7 @@ class Geofence extends AbstractEntity implements DisplayInterface
             }
 
             $polygon = $item->type === self::TYPE_POLYGON
-                ? "PolygonFromText('POLYGON((" . gen_polygon_text(json_decode($item->coordinates, true)) . "))')"
+                ? "ST_PolygonFromText('POLYGON((" . gen_polygon_text(json_decode($item->coordinates, true)) . "))')"
                 : 'NULL';
 
             DB::unprepared("UPDATE geofences SET polygon = $polygon WHERE id = $item->id");

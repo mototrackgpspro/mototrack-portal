@@ -27,6 +27,8 @@
     @include('Frontend.Layouts.partials.admin_icon_rail')
     @include('Frontend.Layouts.partials.user_list_panel')
 @endif
+@include('Frontend.Layouts.partials.theme_red')
+@include('Frontend.Layouts.partials.map_footer')
 
 <div id="sidebar">
 

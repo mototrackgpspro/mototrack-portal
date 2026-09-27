@@ -48,15 +48,15 @@
         font-weight:400;
     }
 
-    /* logo on a white panel flush with the left edge; its right edge is a smooth S-curve into the blue bar */
+    /* logo on a white panel flush with the left edge; its right edge is the white M-sketch strokes into the blue bar */
     #header .top-nav .brand-block{
       position:relative;
       width:var(--brand-w);
       margin:0;
       display:flex;
       align-items:center;
-      justify-content:center;
-      padding:0 60px 0 16px;
+      justify-content:flex-start;
+      padding:0 12px;
       flex-shrink:0;
       background:transparent;
       z-index:1;
@@ -65,11 +65,8 @@
       content:"";
       position:absolute;
       top:0; bottom:0;
-      left:0; right:0;
-      background:
-        linear-gradient(#fff,#fff) left top / calc(100% - 55px) 100% no-repeat,
-        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0H4C44 30 2 70 50 100H0Z' fill='%23fff'/%3E%3C/svg%3E") right top / 56px 100% no-repeat;
-      filter:drop-shadow(4px 0 5px rgba(3,20,55,.28));
+      left:0; right:0; /* sketch fills the whole logo area */
+      background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='215 -35 1387 732' preserveAspectRatio='none'%3E%3Cg fill='%23fff' stroke='%23fff' stroke-width='55' stroke-linejoin='round'%3E%3Cpath d='M252 662C272 540 285 420 300 380C312 345 330 315 357 295L480 205C600 138 780 50 900 4C935 -8 962 5 960 45C958 100 945 160 937 199C800 265 600 390 500 455C400 525 320 600 252 662Z'/%3E%3Cpath d='M705 330C800 270 870 230 937 199C1000 172 1100 133 1175 115C1205 110 1225 120 1224 150C1222 200 1210 250 1200 299L1195 305C1100 325 1000 375 930 410C850 462 780 505 705 560C690 565 668 555 662 525C658 480 670 420 690 375C695 355 700 340 705 330Z'/%3E%3Cpath d='M1000 413C1030 385 1060 355 1090 338C1250 285 1400 250 1565 239C1450 275 1300 365 1200 413C1120 460 1060 520 1030 550C1010 568 985 575 975 565C965 550 970 490 985 450C990 435 995 420 1000 413Z'/%3E%3C/g%3E%3C/svg%3E") left center / 100% 100% no-repeat;
       z-index:-1;
     }
 
@@ -85,18 +82,18 @@
         color:#202020;
         display:flex;
         align-items:center;
-        justify-content:center;
+        justify-content:flex-start;
     }
     #header .top-nav .brand-block .navbar-brand:before,
     #header .top-nav .brand-block .navbar-brand:after{ display:none; }
     /* logo fills the white tab (scaled up or down, never distorted) */
     #header .top-nav .brand-block .navbar-brand img{
         display:block;
-        height:calc(var(--topnav-h) - 26px);
+        height:calc(var(--topnav-h) * .6); /* logo sits on the sketch, left aligned */
+        margin-left:4%;
         width:auto;
         max-width:100%;
         max-height:none;
-        margin:0;
         object-fit:contain;
     }
 
@@ -215,20 +212,20 @@
     /* ============ RESPONSIVE ============ */
     @media (max-width: 1500px){
         :root{ --brand-w:220px; }
-        #header .top-nav .brand-block{ padding:0 58px 0 14px; }
+        #header .top-nav .brand-block{ padding:0 12px; }
         #header .top-nav .main-nav > li > a{ padding:0 14px; }
         #header .top-nav .main-nav > li:nth-last-child(2) > a{ padding-right:36px; }
     }
     @media (max-width: 1199px){
         :root{ --topnav-h:58px; --brand-w:190px; --ui-font:13px; --ui-icon:16px; }
-        #header .top-nav .brand-block{ margin:0 8px 0 0; padding:0 54px 0 12px; }
+        #header .top-nav .brand-block{ margin:0 8px 0 0; padding:0 12px; }
         #header .top-nav .main-nav > li > a{ padding:0 10px; gap:6px; }
         #header .top-nav .main-nav > li:nth-last-child(2) > a{ padding-right:30px; }
         #header .top-nav .main-nav > li:nth-last-child(2)::after{ right:12px; }
     }
     @media (max-width: 991px){
         :root{ --brand-w:160px; --ui-font:12.5px; --ui-icon:15px; }
-        #header .top-nav .brand-block{ padding:0 50px 0 10px; }
+        #header .top-nav .brand-block{ padding:0 12px; }
         #header .top-nav .main-nav > li > a{ padding:0 8px; }
     }
     @media (max-width: 767px){
@@ -238,11 +235,11 @@
             flex-wrap:nowrap !important;
             position:relative !important;
         }
-        #header .top-nav .brand-block{ width:auto !important; flex:1 !important; margin:0 !important; padding:0 14px !important; justify-content:flex-start !important; }
-        #header .top-nav .brand-block::before{ transform:none !important; border-radius:0 !important; bottom:0 !important; left:0 !important; right:0 !important; box-shadow:none !important; background:#fff !important; filter:none !important; }
+        #header .top-nav .brand-block{ width:auto !important; flex:1 !important; margin:0 !important; padding:0 12px !important; justify-content:flex-start !important; }
+        #header .top-nav .brand-block::before{ transform:none !important; border-radius:0 !important; bottom:0 !important; left:0 !important; right:auto !important; width:230px !important; box-shadow:none !important; filter:none !important; }
         #header .top-nav .brand-block::after{ display:none !important; }
         #header .top-nav .brand-block .navbar-brand{ justify-content:flex-start !important; }
-        #header .top-nav .brand-block .navbar-brand img{ height:40px !important; max-width:170px !important; }
+        #header .top-nav .brand-block .navbar-brand img{ height:calc(var(--topnav-h) * .6) !important; max-width:190px !important; margin-left:10px !important; }
         #header .top-nav .main-nav{
             display:none !important;
             position:absolute !important;

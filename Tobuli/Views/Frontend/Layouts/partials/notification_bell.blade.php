@@ -44,7 +44,7 @@
         min-width:18px; height:18px; padding:0 5px; box-sizing:border-box;
         border-radius:9px; background:#e5484d; color:#fff;
         font-size:11px; font-weight:700; line-height:18px; text-align:center;
-        box-shadow:0 0 0 2px #0e4e9f;
+        box-shadow:0 0 0 2px #fff;
     }
 
     /* ---- new notifications: red, ringing bell ---- */
@@ -63,9 +63,9 @@
         35%{ transform:rotate(0); }
     }
     @keyframes navBellPulse{
-        0%  { box-shadow:0 0 0 2px #0e4e9f, 0 0 0 2px rgba(255,77,79,.7); }
-        70% { box-shadow:0 0 0 2px #0e4e9f, 0 0 0 10px rgba(255,77,79,0); }
-        100%{ box-shadow:0 0 0 2px #0e4e9f, 0 0 0 2px rgba(255,77,79,0); }
+        0%  { box-shadow:0 0 0 2px #fff, 0 0 0 2px rgba(255,77,79,.7); }
+        70% { box-shadow:0 0 0 2px #fff, 0 0 0 10px rgba(255,77,79,0); }
+        100%{ box-shadow:0 0 0 2px #fff, 0 0 0 2px rgba(255,77,79,0); }
     }
     @media (prefers-reduced-motion: reduce){
         .nav-bell.has-new .nav-bell-icon svg,

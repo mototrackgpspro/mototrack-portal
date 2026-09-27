@@ -159,6 +159,33 @@
         .pc-pop .pc-row{ color:#475569; }
         .pc-pop .pc-row span{ color:#0f172a; font-weight:600; }
 
+        /* ---------- offline vehicles list ---------- */
+        .off-modal{ position:fixed; inset:0; z-index:2000; display:none; align-items:center; justify-content:center; padding:16px; }
+        .off-modal.is-open{ display:flex; }
+        .off-backdrop{ position:absolute; inset:0; background:rgba(15,23,42,.55); }
+        .off-dialog{ position:relative; width:100%; max-width:820px; max-height:85vh; display:flex; flex-direction:column;
+            background:#fff; border-radius:16px; box-shadow:0 24px 60px -12px rgba(15,23,42,.45); overflow:hidden; }
+        .off-head{ display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid #e2e8f0; }
+        .off-head h4{ margin:0; font-size:16px; font-weight:700; color:#0f172a; display:flex; align-items:center; gap:10px; }
+        .off-head h4 > i{ color:#ef4444; }
+        .off-count{ padding:2px 10px; border-radius:999px; font-size:12px; color:#ef4444; background:#fee2e2; }
+        .off-close{ border:0; background:#f1f5f9; width:32px; height:32px; border-radius:50%; font-size:20px; line-height:1; color:#475569; cursor:pointer; }
+        .off-close:hover{ background:#e2e8f0; }
+        .off-search{ margin:12px 20px 0; padding:9px 12px; border:1px solid #e2e8f0; border-radius:10px; font-size:13px; outline:none; }
+        .off-search:focus{ border-color:#2563eb; }
+        .off-body{ overflow:auto; padding:8px 20px 20px; }
+        .off-body .dash-table{ width:100%; border-collapse:collapse; font-size:13px; }
+        .off-body .dash-table th{ position:sticky; top:0; background:#f8fafc; padding:11px 12px; text-align:left; font-size:11.5px; text-transform:uppercase; letter-spacing:.04em; color:#64748b; white-space:nowrap; }
+        .off-body .dash-table td{ padding:11px 12px; border-top:1px solid #f1f5f9; color:#0f172a; vertical-align:middle; }
+        .off-body .veh{ display:flex; align-items:center; gap:8px; font-weight:600; }
+        .off-body .veh-ico{ width:28px; height:28px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; color:#ef4444; background:#fee2e2; }
+        .off-body .plate{ padding:3px 8px; border-radius:6px; font-size:12px; font-weight:600; color:#334155; background:#f1f5f9; border:1px solid #e2e8f0; }
+        .off-body .muted{ color:#64748b; white-space:nowrap; }
+        .off-body .muted i{ margin-right:5px; opacity:.7; }
+        .off-body .off-ago{ color:#ef4444; }
+        .off-body .no-data{ text-align:center; padding:28px; color:#64748b; }
+        .off-body .no-data i{ color:#16a34a; margin-right:6px; }
+
         /* ---------- panels ---------- */
         #dashboard_overview .dash-panel{
             background:#fff; border:1px solid var(--d-border); border-radius:var(--d-radius);
@@ -331,7 +358,7 @@
                 <div class="card-value" data-count>{{ $online }}</div>
                 <div class="card-bar"><span data-w="{{ $__pct($online) }}"></span></div>
             </a>
-            <a class="dash-card card-offline" href="{{ $__mapUrl }}" title="Open live map">
+            <a class="dash-card card-offline" href="#offlineList" data-offline-open title="Show offline vehicles">
                 <div class="card-top"><span class="card-icon"><i class="fa fa-power-off"></i></span><span class="card-pct">{{ $__pct($offline) }}%</span></div>
                 <div class="card-label">Offline</div>
                 <div class="card-value" data-count>{{ $offline }}</div>
@@ -500,10 +527,65 @@
             </div>
         </div>
 
+        {{-- Offline vehicles list (opened from the Offline card) --}}
+        <div class="off-modal" id="offlineList" aria-hidden="true">
+            <div class="off-backdrop" data-offline-close></div>
+            <div class="off-dialog" role="dialog" aria-labelledby="offlineListTitle">
+                <div class="off-head">
+                    <h4 id="offlineListTitle"><i class="fa fa-power-off"></i> Offline Vehicles <span class="off-count">{{ count($offlineDevices) }}</span></h4>
+                    <button type="button" class="off-close" data-offline-close aria-label="Close">&times;</button>
+                </div>
+                @if (count($offlineDevices) > 5)
+                    <input type="text" class="off-search" placeholder="Search vehicle, plate or IMEI..." data-offline-search>
+                @endif
+                <div class="off-body">
+                    <table class="dash-table">
+                        <thead>
+                        <tr>
+                            <th>Vehicle</th>
+                            <th>Plate</th>
+                            <th>IMEI</th>
+                            <th>Last Seen</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        @forelse($offlineDevices as $od)
+                            <tr>
+                                <td><div class="veh"><span class="veh-ico"><i class="fa fa-car"></i></span>{{ $od['device'] }}</div></td>
+                                <td><span class="plate">{{ $od['plate'] }}</span></td>
+                                <td class="muted">{{ $od['imei'] }}</td>
+                                <td class="muted"><i class="fa fa-clock-o"></i>{{ $od['last_seen'] }}@if ($od['ago'] !== '-') <small class="off-ago">({{ $od['ago'] }})</small>@endif</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="4" class="no-data"><i class="fa fa-check-circle"></i>All vehicles are online</td></tr>
+                        @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
     </div>
 @stop
 
 @section('javascript')
+    <script>
+        (function () {
+            var modal = document.getElementById('offlineList');
+            if (!modal) return;
+            document.body.appendChild(modal); // keep it above the page layout
+            function open(e) { if (e) e.preventDefault(); modal.classList.add('is-open'); modal.setAttribute('aria-hidden', 'false'); }
+            function close() { modal.classList.remove('is-open'); modal.setAttribute('aria-hidden', 'true'); }
+            document.querySelectorAll('[data-offline-open]').forEach(function (a) { a.addEventListener('click', open); });
+            modal.querySelectorAll('[data-offline-close]').forEach(function (b) { b.addEventListener('click', close); });
+            document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+            var q = modal.querySelector('[data-offline-search]');
+            if (q) q.addEventListener('input', function () {
+                var t = q.value.toLowerCase();
+                modal.querySelectorAll('tbody tr').forEach(function (tr) { tr.style.display = tr.textContent.toLowerCase().indexOf(t) > -1 ? '' : 'none'; });
+            });
+        })();
+    </script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
     @if (!empty($isAdminDashboard))
     <script>
@@ -550,6 +632,14 @@
 
                 var bounds = [];
 
+                function statusBadge(st) {
+                    var cls = 'badge-offline';
+                    if (st === 'online') cls = 'badge-online';
+                    else if (st === 'ack') cls = 'badge-ack';
+                    else if (st === 'engine') cls = 'badge-engine';
+                    return '<span class="status-badge ' + cls + '">' + esc(st || 'offline') + '</span>';
+                }
+
                 points.forEach(function (p) {
                     var html = '<div class="pc-pop">'
                         + '<b class="pc-title">' + esc(p.device) + '</b>'
@@ -558,7 +648,7 @@
                         + '<div class="pc-row">IMEI: <span>' + esc(p.imei) + '</span></div>'
                         + '<div class="pc-row">Time: <span>' + esc(p.time) + '</span></div>'
                         + '<div class="pc-row">Speed: <span>' + esc(p.speed) + ' km/h</span></div>'
-                        + '<div class="pc-row">Status now: <span>' + esc(p.status) + '</span></div>'
+                        + '<div class="pc-row">Status now: ' + statusBadge(p.status) + '</div>'
                         + (p.address ? '<div class="pc-row">Address: <span>' + esc(p.address) + '</span></div>' : '')
                         + '<div class="pc-row">Location: <span>' + p.lat.toFixed(5) + ', ' + p.lng.toFixed(5) + '</span></div>'
                         + '</div>';
