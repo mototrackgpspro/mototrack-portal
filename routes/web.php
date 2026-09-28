@@ -241,6 +241,10 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::get('history/export', ['as' => 'history.export', 'uses' => 'HistoryExportController@generate']);
     Route::get('history/download/{file}/{name}', ['as' => 'history.download', 'uses' => 'HistoryExportController@download']);
 
+    # Playback (separate page: map + animated route replay)
+    Route::get('playback', ['as' => 'playback.index', 'uses' => 'PlaybackController@index']);
+    Route::get('playback/data', ['as' => 'playback.data', 'uses' => 'PlaybackController@data']);
+
     # Events
     Route::get('events', ['as' => 'events.index', 'uses' => 'EventsController@index']);
     Route::get('events/do_destroy', ['as' => 'events.do_destroy', 'uses' => 'EventsController@doDestroy']);

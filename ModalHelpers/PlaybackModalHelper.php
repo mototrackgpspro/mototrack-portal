@@ -44,9 +44,14 @@ class PlaybackModalHelper extends ModalHelper
         $limit = (int) Arr::get($this->data, 'limit', self::DEFAULT_LIMIT);
         $limit = max(1, min($limit, self::MAX_LIMIT));
 
+        // whole days: every position whose date falls between the selected From and To dates (inclusive)
+        $fromDay = date('Y-m-d', strtotime($this->data['from_date']));
+        $toDay   = date('Y-m-d', strtotime($this->data['to_date']));
+
         try {
             $query = $device->positions()
-                ->whereBetween('time', [$from, $to])
+                ->whereDate('time', '>=', $fromDay)
+                ->whereDate('time', '<=', $toDay)
                 ->orderBy('time', 'asc')
                 ->orderBy('id', 'asc');
 

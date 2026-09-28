@@ -1,72 +1,269 @@
-@extends('Frontend.Layouts.frontend')
+<!doctype html>
+<html lang="{{ Language::iso() }}">
+<head>
+    @include('Frontend.Layouts.partials.head')
+    @php
+        // ---- 3D login scene configuration ------------------------------------
+        $__gpsAssets = 'assets/gps-login';
+        $__gpsCss    = public_path($__gpsAssets . '/css/gps-login.css');
 
-@section('content')
-    @if ( Appearance::getSetting('welcome_text') )
-    <h1 class="sign-in-text text-center">
-        {!! Appearance::getSetting('welcome_text') !!}
-    </h1>
-    @endif
+        // Static picture shown when WebGL is unavailable:
+        // the "Background" uploaded in the admin panel, or the default picture.
+        $__loginHero = Appearance::assetFileExists('background')
+            ? Appearance::getAssetFileUrl('background')
+            : asset('images/login/login-bg.jpg');
 
-    <div class="panel">
-        <div class="panel-background"></div>
-        <div class="panel-body">
+        // three.js: a local copy (public/assets/gps-login/vendor/three/) is used when present, CDN otherwise
+        $__threeLocal = file_exists(public_path($__gpsAssets . '/vendor/three/three.module.min.js'));
+        $__threeBase  = $__threeLocal
+            ? asset($__gpsAssets . '/vendor/three') . '/'
+            : 'https://cdn.jsdelivr.net/npm/three@0.160.0/';
+        $__importMap = [
+            'imports' => [
+                'three'         => $__threeLocal ? $__threeBase . 'three.module.min.js' : $__threeBase . 'build/three.module.min.js',
+                'three/addons/' => $__threeLocal ? $__threeBase . 'addons/' : $__threeBase . 'examples/jsm/',
+            ],
+        ];
 
-            @if ( Appearance::assetFileExists('logo-main') )
-            <a href="{{ route('home') }}">
-                <img class="img-responsive center-block" src="{{ Appearance::getAssetFileUrl('logo-main') }}" alt="Logo">
-            </a>
-            @endif
+        // Cache busting for the scene modules: every module URL is mapped to
+        // "?v=<last modified time>", so browsers always load the latest files after an update.
+        $__jsDir = public_path($__gpsAssets . '/js');
+        $__jsVersion = 0;
+        if (is_dir($__jsDir)) {
+            $__it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($__jsDir, \FilesystemIterator::SKIP_DOTS));
+            foreach ($__it as $__f) {
+                if (strtolower($__f->getExtension()) !== 'js') continue;
+                $__rel = str_replace('\\', '/', substr($__f->getPathname(), strlen($__jsDir) + 1));
+                $__url = asset($__gpsAssets . '/js/' . $__rel);
+                $__importMap['imports'][$__url] = $__url . '?v=' . $__f->getMTime();
+                $__jsVersion = max($__jsVersion, $__f->getMTime());
+            }
+        }
 
-            <hr>
+        // Optional GLB models: only files that really exist are passed to the scene
+        $__models = [];
+        foreach (['bus', 'truck', 'car', 'bridge' => 'padma-bridge', 'monument'] as $__key => $__file) {
+            $__key = is_int($__key) ? $__file : $__key;
+            if (file_exists(public_path('assets/3d/' . $__file . '.glb'))) {
+                $__models[$__key] = asset('assets/3d/' . $__file . '.glb');
+            }
+        }
+
+        $__gpsConfig = [
+            'models'   => (object) $__models,
+            // Live data source for the markers. Options:
+            //   ['provider' => 'mock', 'intervalMs' => 1000]
+            //   ['provider' => 'polling', 'url' => url('/api/login-showcase-vehicles'), 'intervalMs' => 5000]
+            //   ['provider' => 'socket', 'url' => 'https://your-socket-host', 'room' => 'showcase', 'event' => 'position']
+            'tracking' => ['provider' => 'mock', 'intervalMs' => 1000],
+            'vehicles' => [
+                ['id' => 'BUS-102',   'type' => 'bus',   'speed' => 42, 'status' => 'moving', 'lat' => 23.4460, 'lng' => 90.2620, 'direction' => 1],
+                ['id' => 'TRUCK-205', 'type' => 'truck', 'speed' => 35, 'status' => 'moving', 'lat' => 23.4455, 'lng' => 90.2580, 'direction' => 1],
+                ['id' => 'CAR-301',   'type' => 'car',   'speed' => 55, 'status' => 'online', 'lat' => 23.4450, 'lng' => 90.2700, 'direction' => -1],
+            ],
+        ];
+    @endphp
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+    <link rel="stylesheet" href="{{ asset($__gpsAssets . '/css/gps-login.css') }}?v={{ file_exists($__gpsCss) ? filemtime($__gpsCss) : 1 }}">
+    @unless ($__threeLocal)
+        <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    @endunless
+
+    <script type="importmap">{!! json_encode($__importMap, JSON_UNESCAPED_SLASHES) !!}</script>
+    <script>window.GPS_LOGIN = {!! json_encode($__gpsConfig, JSON_UNESCAPED_SLASHES) !!};</script>
+</head>
+<body class="gps-login">
+
+<div class="gps-login__layout">
+
+    {{-- ================= LEFT: 3D Padma Bridge scene ================= --}}
+    <section class="gps-scene" id="gpsScene" aria-label="Live vehicle tracking over the Padma Bridge">
+        <div class="gps-scene__fallback" style="background-image:url('{{ $__loginHero }}')"></div>
+        <div class="gps-scene__mount" id="gpsSceneMount"></div>
+        <div class="gps-scene__loader">Loading live map…</div>
+        <div class="gps-scene__caption">
+            <span class="gps-scene__live-dot"></span>
+            <span><b>Live tracking</b> · Padma Bridge, Bangladesh</span>
+        </div>
+    </section>
+
+    {{-- ================= RIGHT: login panel ================= --}}
+    <main class="gps-panel">
+        <div class="gps-card">
+
+            <div class="gps-brand">
+                <a class="gps-brand__mark" href="{{ route('home') }}" aria-label="Home">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z"/><circle cx="12" cy="10" r="2.4"/></svg>
+                </a>
+                <div>
+                    <h1 class="gps-brand__name">MotoTrack<span>24</span></h1>
+                    <p class="gps-brand__sub">Smart GPS Vehicle Tracking System</p>
+                </div>
+            </div>
+
+            <h2 class="gps-card__title">Sign in to your account</h2>
+            <p class="gps-card__lead">Monitor your fleet in real time, anywhere.</p>
 
             @if (Session::has('success'))
-                <div class="alert alert-success alert-dismissible">
-                    {!! Session::get('success') !!}
-                </div>
+                <div class="gps-alert gps-alert--success" role="status">{!! Session::get('success') !!}</div>
             @endif
-
             @if (Session::has('message'))
-                <div class="alert alert-danger alert-dismissible">
-                    {!! Session::get('message') !!}
+                <div class="gps-alert gps-alert--error" role="alert">{!! Session::get('message') !!}</div>
+            @endif
+            @if (isset($errors) && $errors->any() && ! $errors->has('email') && ! $errors->has('password'))
+                <div class="gps-alert gps-alert--error" role="alert">
+                    <ul>
+                        @foreach ($errors->all() as $__error)
+                            <li>{{ $__error }}</li>
+                        @endforeach
+                    </ul>
                 </div>
             @endif
 
-            @includeWhen($emailLogin, 'front::Login.partials.email')
+            @if ($emailLogin)
+                {!! Form::open(['route' => 'authentication.store', 'class' => 'form', 'id' => 'gpsLoginForm', 'novalidate' => true]) !!}
 
-            @if(count($externalLoginMethods))
-                <div class="row justify-content-center">
-                    <h3 class="text-center">{{ trans('front.external_login') }}</h3>
-
-                    @foreach($externalLoginMethods as $method)
-                        <div class="col-md-4">
-                            <div class="form-group">
-                                @include('front::Login.partials.azure')
-                            </div>
-                        </div>
-                    @endforeach
+                <div class="gps-field {{ isset($errors) && $errors->has('email') ? 'has-error' : '' }}">
+                    <label for="sign-in-form-email">Email Address</label>
+                    <div class="gps-input">
+                        <svg class="gps-input__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/></svg>
+                        {!! Form::text('email', null, [
+                            'class' => 'form-control',
+                            'placeholder' => 'you@company.com',
+                            'id' => 'sign-in-form-email',
+                            'autocomplete' => 'username',
+                            'required' => true,
+                        ]) !!}
+                    </div>
+                    <div class="gps-field__error" data-for="email">
+                        {{ isset($errors) && $errors->has('email') ? $errors->first('email') : 'Please enter your email address.' }}
+                    </div>
                 </div>
+
+                <div class="gps-field {{ isset($errors) && $errors->has('password') ? 'has-error' : '' }}">
+                    <label for="sign-in-form-password">Password</label>
+                    <div class="gps-input">
+                        <svg class="gps-input__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
+                        {!! Form::password('password', [
+                            'class' => 'form-control',
+                            'placeholder' => '••••••••',
+                            'id' => 'sign-in-form-password',
+                            'autocomplete' => 'current-password',
+                            'required' => true,
+                        ]) !!}
+                        <button type="button" class="gps-toggle-pass" id="gpsTogglePass" aria-label="Show password" aria-pressed="false">
+                            <svg class="icon-show" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                            <svg class="icon-hide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="display:none"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.9 8.3 2 12 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+                        </button>
+                    </div>
+                    <div class="gps-field__error" data-for="password">
+                        {{ isset($errors) && $errors->has('password') ? $errors->first('password') : 'Please enter your password.' }}
+                    </div>
+                </div>
+
+                @include('Frontend.Captcha.form')
+
+                <div class="gps-row">
+                    @if (config('session.remember_me'))
+                        <label class="gps-check">
+                            <input type="checkbox" name="remember_me" value="1" id="sign-in-form-remember" checked>
+                            {!! trans('validation.attributes.remember_me') !!}
+                        </label>
+                    @else
+                        <span></span>
+                    @endif
+                    <a class="gps-link" href="{!! route('password_reminder.create') !!}">Forgot Password?</a>
+                </div>
+
+                <button class="gps-btn" id="gpsLoginBtn" name="Submit" value="Login" type="submit">
+                    <span class="gps-btn__spinner" aria-hidden="true"></span>
+                    <span class="gps-btn__label">LOGIN</span>
+                </button>
+
+                {!! Form::close() !!}
             @endif
+
+            @if (count($externalLoginMethods))
+                <div class="gps-divider">{{ trans('front.external_login') }}</div>
+                @foreach ($externalLoginMethods as $method)
+                    <div class="form-group">
+                        @include('front::Login.partials.azure')
+                    </div>
+                @endforeach
+            @endif
+
+            <div class="gps-card__foot">
+                <span>
+                    @if (settings('main_settings.allow_users_registration'))
+                        New here? <a href="{!! route('registration.create') !!}">Create an account</a>
+                    @else
+                        Need help? <a href="tel:01818668800">01818668800</a>
+                    @endif
+                </span>
+                <span>&copy; {{ date('Y') }} MotoTrack24</span>
+            </div>
         </div>
-    </div>
+    </main>
+</div>
 
-    @if ( Appearance::getSetting('google_play_link') || Appearance::getSetting('apple_store_link') )
-        <div class="app-links">
-            @if ( Appearance::getSetting('google_play_link') )
-                <div class="col-xs-6">
-                    <a href="{{ Appearance::getSetting('google_play_link') }}" target="_blank"><img src="{{ asset('assets/images/google-play.png') }}" class="img-responsive" /></a>
-                </div>
-            @endif
+<script>
+    (function () {
+        // show / hide password
+        var toggle = document.getElementById('gpsTogglePass'),
+            pass = document.getElementById('sign-in-form-password');
+        if (toggle && pass) {
+            toggle.addEventListener('click', function () {
+                var show = pass.type === 'password';
+                pass.type = show ? 'text' : 'password';
+                toggle.setAttribute('aria-pressed', show ? 'true' : 'false');
+                toggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+                toggle.querySelector('.icon-show').style.display = show ? 'none' : '';
+                toggle.querySelector('.icon-hide').style.display = show ? '' : 'none';
+            });
+        }
 
-            @if ( Appearance::getSetting('apple_store_link') )
-                <div class="col-xs-6">
-                    <a href="{{ Appearance::getSetting('apple_store_link') }}" target="_blank"><img src="{{ asset('assets/images/apple-store.png') }}" class="img-responsive" /></a>
-                </div>
-            @endif
-            <div class="clearfix"></div>
-        </div>
-    @endif
+        // light client-side check + loading state (server-side Laravel validation still applies)
+        var form = document.getElementById('gpsLoginForm'),
+            btn = document.getElementById('gpsLoginBtn');
+        if (!form || !btn) return;
 
-    @if ( Appearance::getSetting('bottom_text') )
-        <p class="sign-in-text">{!! Appearance::getSetting('bottom_text') !!}</p>
-    @endif
-@stop
+        function field(input) { return input.closest('.gps-field'); }
+
+        ['sign-in-form-email', 'sign-in-form-password'].forEach(function (id) {
+            var input = document.getElementById(id);
+            if (input) input.addEventListener('input', function () { field(input).classList.remove('has-error'); });
+        });
+
+        form.addEventListener('submit', function (e) {
+            var ok = true;
+            ['sign-in-form-email', 'sign-in-form-password'].forEach(function (id) {
+                var input = document.getElementById(id);
+                if (input && !input.value.trim()) {
+                    field(input).classList.add('has-error');
+                    ok = false;
+                }
+            });
+            if (!ok) {
+                e.preventDefault();
+                return;
+            }
+            btn.classList.add('is-loading');
+            btn.querySelector('.gps-btn__label').textContent = 'SIGNING IN…';
+            // disable after the submit event so the button value is still posted
+            setTimeout(function () { btn.disabled = true; }, 0);
+        });
+
+        // restore the button when the page is shown from the back/forward cache
+        window.addEventListener('pageshow', function () {
+            btn.classList.remove('is-loading');
+            btn.disabled = false;
+            btn.querySelector('.gps-btn__label').textContent = 'LOGIN';
+        });
+    })();
+</script>
+
+<script type="module" src="{{ asset($__gpsAssets . '/js/main.js') }}?v={{ $__jsVersion }}"></script>
+</body>
+</html>

@@ -2,6 +2,9 @@
     <a class="rail-item {{ Route::currentRouteName() === 'dashboard' ? 'active' : '' }}" href="{{ route('dashboard') }}" title="Dashboard"><i class="fa fa-tachometer"></i><span class="rail-label">Dashboard</span></a>
 @endif
 <a class="rail-item {{ Route::currentRouteName() === 'objects.index' ? 'active' : '' }}" href="{{ route('objects.index') }}" title="Overview"><i class="fa fa-th-large"></i><span class="rail-label">Overview</span></a>
+@if (Auth::User()->perm('history', 'view'))
+    <a class="rail-item {{ request()->routeIs('playback.*') ? 'active' : '' }}" href="{{ route('playback.index') }}" title="Playback"><i class="fa fa-play-circle"></i><span class="rail-label">Playback</span></a>
+@endif
 @if (Auth::User()->perm('reports', 'view'))
     <div class="dropdown rail-dropdown" id="railReportDropdown">
         <a class="rail-item {{ in_array(Route::currentRouteName(), ['reports.index', 'reports.distance_report_monthly', 'reports.distance_report_hourly', 'reports.distance_report_daily', 'reports.distance_report_location', 'reports.distance_report_objects', 'reports.distance_report_speed', 'reports.distance_report_trip', 'reports.distance_report_lastlocation', 'reports.distance_report_activity', 'reports.distance_report_movement_summary', 'reports.payment_report']) ? 'active' : '' }}" href="javascript:;" title="My report">

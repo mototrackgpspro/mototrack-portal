@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="{{ Language::iso() }}">
+<head>
+    @include('Frontend.Layouts.partials.head')
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap">
+    @php
+        // Login picture: the "Background" image uploaded in the admin panel, or the default picture if none is uploaded
+        $__loginHero = Appearance::assetFileExists('background')
+            ? Appearance::getAssetFileUrl('background')
+            : asset('images/login/login-bg.jpg');
+    @endphp
+    <style>
+        :root{
+            --lg-blue:#0b5bd3;
+            --lg-blue-dark:#0a3f9c;
+            --lg-navy:#0d1b4c;
+            --lg-red:#e11d2e;
+            --lg-ink:#1f2937;
+            --lg-muted:#6b7280;
+            --lg-line:#d6e2f5;
+        }
+        html, body{ height:100%; }
+        body.mt-login{
+            margin:0;
+            font-family:"Poppins", "Segoe UI", Arial, sans-serif;
+            background:#eef4fd;
+            color:var(--lg-ink);
+            overflow-x:hidden;
+        }
+        /* full-page background picture (Admin → Main server settings → Appearance → Background) */
+        .mt-login-wrap{
+            display:flex;
+            min-height:100vh; min-height:100dvh;
+            background:#cfe5fb url("{!! $__loginHero !!}") center / cover no-repeat;
+        }
+
+        /* form sits on the right, over the picture */
+        .mt-login-side{
+            flex:1;
+            min-width:0;
+            display:flex;
+            align-items:center;
+            justify-content:flex-end;
+            padding:clamp(16px, 3vh, 40px) clamp(16px, 6vw, 120px);
+        }
+
+        .mt-login-card{
+            position:relative;
+            z-index:1;
+            width:100%;
+            max-width:520px;
+            box-sizing:border-box;
+            background:rgba(255,255,255,.96);
+            -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px);
+            border-radius:clamp(14px, 2vw, 22px);
+            padding:clamp(22px, 4.2vh, 44px) clamp(20px, 3vw, 46px) clamp(18px, 3.2vh, 34px);
+            box-shadow:0 30px 60px -25px rgba(13,59,140,.35), 0 2px 6px rgba(13,59,140,.06);
+        }
+
+        .mt-login-brand{ display:flex; align-items:center; margin-bottom:clamp(14px, 3.2vh, 34px); }
+        .mt-login-brand img{ display:block; height:clamp(56px, 9vh, 96px); width:auto; max-width:100%; object-fit:contain; }
+
+        .mt-login-card h1{ margin:0; font-size:clamp(24px, 3.4vh, 34px); font-weight:800; color:var(--lg-navy); letter-spacing:-.3px; line-height:1.2; }
+        .mt-login-card .mt-lead{ margin:6px 0 clamp(14px, 2.6vh, 26px); font-size:clamp(14px, 1.8vh, 17px); color:var(--lg-muted); }
+
+        .mt-field{ position:relative; margin-bottom:clamp(12px, 2.2vh, 22px); }
+        .mt-field .mt-ico{
+            position:absolute; left:clamp(14px, 1.6vw, 20px); top:50%; transform:translateY(-50%);
+            width:22px; height:22px; color:#475569; pointer-events:none;
+        }
+        .mt-field input{
+            width:100%;
+            box-sizing:border-box;
+            height:clamp(48px, 6.4vh, 66px);
+            padding:0 54px 0 clamp(46px, 4.6vw, 64px);
+            font-size:clamp(15px, 1.8vh, 17px);
+            font-family:inherit;
+            color:var(--lg-ink);
+            background:#fff;
+            border:1.5px solid var(--lg-line);
+            border-radius:12px;
+            outline:none;
+            transition:border-color .15s ease, box-shadow .15s ease;
+        }
+        .mt-field input::placeholder{ color:#64748b; }
+        .mt-field input:focus{ border-color:var(--lg-blue); box-shadow:0 0 0 4px rgba(11,91,211,.12); }
+        .mt-field .mt-eye{
+            position:absolute; right:10px; top:50%; transform:translateY(-50%);
+            width:40px; height:40px; border:0; background:transparent; cursor:pointer;
+            color:#475569; display:flex; align-items:center; justify-content:center; padding:0;
+        }
+        .mt-field .mt-eye svg{ width:24px; height:24px; }
+
+        .mt-login-row{
+            display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;
+            margin:2px 0 clamp(14px, 2.4vh, 24px); font-size:clamp(14px, 1.7vh, 16px);
+        }
+        .mt-check{ display:flex; align-items:center; gap:10px; cursor:pointer; margin:0; font-weight:500; color:var(--lg-ink); }
+        .mt-check input{ width:22px; height:22px; accent-color:var(--lg-blue); margin:0; cursor:pointer; }
+        .mt-login-row a{ color:var(--lg-blue); text-decoration:none; font-weight:500; }
+        .mt-login-row a:hover{ text-decoration:underline; }
+
+        .mt-btn-signin{
+            width:100%;
+            height:clamp(48px, 6.2vh, 64px);
+            border:0;
+            border-radius:14px;
+            background:linear-gradient(180deg, #1467e0, var(--lg-blue-dark));
+            color:#fff;
+            font-family:inherit;
+            font-size:clamp(17px, 2.1vh, 21px);
+            font-weight:700;
+            letter-spacing:.5px;
+            display:flex; align-items:center; justify-content:center; gap:12px;
+            cursor:pointer;
+            box-shadow:0 12px 24px -10px rgba(11,91,211,.6);
+            transition:transform .1s ease, box-shadow .15s ease;
+        }
+        .mt-btn-signin:hover{ box-shadow:0 16px 28px -10px rgba(11,91,211,.7); }
+        .mt-btn-signin:active{ transform:translateY(1px); }
+        .mt-btn-signin svg{ width:22px; height:22px; }
+
+        .mt-or{ display:flex; align-items:center; gap:18px; margin:clamp(14px, 2.8vh, 28px) 0 clamp(12px, 2.2vh, 22px); color:var(--lg-ink); font-weight:500; font-size:14px; }
+        .mt-or::before, .mt-or::after{ content:""; flex:1; height:1px; background:#c9d6ea; }
+
+        .mt-help{
+            display:flex; align-items:center; gap:clamp(12px, 1.8vw, 22px);
+            padding:clamp(10px, 1.6vh, 16px) clamp(12px, 1.4vw, 18px) clamp(10px, 1.6vh, 16px) clamp(12px, 1.8vw, 24px);
+            border:1.5px solid var(--lg-line);
+            border-radius:16px;
+            background:#f7faff;
+            text-decoration:none !important;
+        }
+        .mt-help .mt-help-ico,
+        .mt-help .mt-help-call{
+            flex:0 0 auto;
+            width:clamp(44px, 6vh, 64px); height:clamp(44px, 6vh, 64px);
+            border-radius:50%;
+            display:flex; align-items:center; justify-content:center;
+        }
+        .mt-help .mt-help-ico{ background:#e7effc; color:var(--lg-blue-dark); }
+        .mt-help .mt-help-call{ background:var(--lg-blue-dark); color:#fff; }
+        .mt-help .mt-help-ico svg{ width:55%; height:55%; }
+        .mt-help .mt-help-call svg{ width:45%; height:45%; }
+        .mt-help .mt-help-text{ flex:1; min-width:0; }
+        .mt-help .mt-help-text span{ display:block; color:var(--lg-blue); font-size:clamp(13px, 1.6vh, 16px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .mt-help .mt-help-text b{ display:block; color:var(--lg-navy); font-size:clamp(19px, 2.7vh, 27px); font-weight:700; letter-spacing:.5px; white-space:nowrap; }
+
+        .mt-login-foot{ text-align:center; margin-top:clamp(14px, 2.6vh, 26px); font-size:14px; color:var(--lg-muted); }
+        .mt-login-foot a{ color:var(--lg-blue); margin-left:6px; text-decoration:none; font-weight:500; }
+
+        .mt-login-card .alert{ border-radius:10px; margin-bottom:16px; }
+        .mt-login-card .form-group{ margin-bottom:16px; }   /* captcha, external logins */
+
+        /* ---------- tablets & phones (portrait): picture as a top banner, form below ---------- */
+        @media (max-width:900px), (max-aspect-ratio:1/1){
+            .mt-login-wrap{
+                background:
+                    url("{!! $__loginHero !!}") left top / auto clamp(260px, 42vh, 520px) no-repeat,
+                    linear-gradient(180deg, #cfe5fb 0%, #eef4fd 60%);
+            }
+            .mt-login-side{
+                justify-content:center;
+                align-items:flex-start;
+                padding:calc(clamp(260px, 42vh, 520px) - 48px) 16px 32px;
+            }
+            .mt-login-card{ max-width:600px; }
+        }
+        /* small phones */
+        @media (max-width:420px){
+            .mt-login-side{ padding-left:10px; padding-right:10px; }
+            .mt-login-card{ padding:22px 16px 18px; border-radius:16px; }
+            .mt-login-card h1{ font-size:24px; }
+            .mt-help .mt-help-text b{ font-size:19px; }
+            .mt-help .mt-help-text span{ font-size:12.5px; }
+        }
+    </style>
+</head>
+<body class="mt-login">
+
+<div class="mt-login-wrap">
+
+    <div class="mt-login-side">
+        <div class="mt-login-card">
+
+            <div class="mt-login-brand">
+                @if ( Appearance::assetFileExists('logo') )
+                    <a href="{{ route('home') }}"><img id="mtLoginLogo" src="{{ Appearance::getAssetFileUrl('logo') }}" alt="Logo"></a>
+                @elseif ( Appearance::assetFileExists('logo-main') )
+                    <a href="{{ route('home') }}"><img id="mtLoginLogo" src="{{ Appearance::getAssetFileUrl('logo-main') }}" alt="Logo"></a>
+                @endif
+            </div>
+
+            <h1>Welcome Back!</h1>
+            <p class="mt-lead">Sign in to your account to continue</p>
+
+            @if (Session::has('success'))
+                <div class="alert alert-success">{!! Session::get('success') !!}</div>
+            @endif
+            @if (Session::has('message'))
+                <div class="alert alert-danger">{!! Session::get('message') !!}</div>
+            @endif
+
+            @if ($emailLogin)
+                {!! Form::open(array('route' => 'authentication.store', 'class' => 'form')) !!}
+
+                <div class="mt-field">
+                    <svg class="mt-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+                    {!! Form::text('email', null, ['placeholder' => 'Email / Mobile Number', 'id' => 'sign-in-form-email', 'autocomplete' => 'username', 'required' => true]) !!}
+                </div>
+
+                <div class="mt-field">
+                    <svg class="mt-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.3"/></svg>
+                    {!! Form::password('password', ['placeholder' => trans('validation.attributes.password'), 'id' => 'sign-in-form-password', 'autocomplete' => 'current-password', 'required' => true]) !!}
+                    <button type="button" class="mt-eye" id="mtTogglePass" aria-label="Show password">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                </div>
+
+                @include('Frontend.Captcha.form')
+
+                <div class="mt-login-row">
+                    @if (config('session.remember_me'))
+                        <label class="mt-check">
+                            <input type="checkbox" name="remember_me" value="1" id="sign-in-form-remember" checked>
+                            {!! trans('validation.attributes.remember_me') !!}
+                        </label>
+                    @else
+                        <span></span>
+                    @endif
+                    <a href="{!! route('password_reminder.create') !!}">Forgot Password?</a>
+                </div>
+
+                <button class="mt-btn-signin" name="Submit" value="Login" type="submit">
+                    SIGN IN
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg>
+                </button>
+
+                {!! Form::close() !!}
+            @endif
+
+            @if(count($externalLoginMethods))
+                <div class="mt-or">{{ trans('front.external_login') }}</div>
+                @foreach($externalLoginMethods as $method)
+                    <div class="form-group">
+                        @include('front::Login.partials.azure')
+                    </div>
+                @endforeach
+            @endif
+
+            <div class="mt-or">OR</div>
+
+            <a class="mt-help" href="tel:01818668800">
+                <span class="mt-help-ico">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13" width="4" height="6" rx="1.5"/><rect x="17" y="13" width="4" height="6" rx="1.5"/><path d="M19 19c0 1.7-2 2.5-5 2.5"/></svg>
+                </span>
+                <span class="mt-help-text">
+                    <span>Call for any assistance</span>
+                    <b>01818668800</b>
+                </span>
+                <span class="mt-help-call">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg>
+                </span>
+            </a>
+
+            <div class="mt-login-foot">
+                Don't have an account?
+                @if (settings('main_settings.allow_users_registration'))
+                    <a href="{!! route('registration.create') !!}">Sign Up</a>
+                @else
+                    <a href="tel:01818668800">Contact Us</a>
+                @endif
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    /* trim empty padding around the uploaded logo so it shows at a proper size */
+    (function () {
+        var img = document.getElementById('mtLoginLogo');
+        if (!img) return;
+        function trim() {
+            try {
+                if (img.getAttribute('data-trimmed')) return;
+                var w = img.naturalWidth, h = img.naturalHeight;
+                if (!w || !h) return;
+                var c = document.createElement('canvas'); c.width = w; c.height = h;
+                var ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0);
+                var d = ctx.getImageData(0, 0, w, h).data, t = h, l = w, r = -1, b = -1;
+                for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+                    var i = (y * w + x) * 4;
+                    if (!(d[i + 3] < 12 || (d[i] > 245 && d[i + 1] > 245 && d[i + 2] > 245))) {
+                        if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y;
+                    }
+                }
+                if (r < 0) return;
+                var cw = r - l + 1, ch = b - t + 1;
+                if (cw * ch > w * h * 0.85) return;
+                var o = document.createElement('canvas'); o.width = cw; o.height = ch;
+                o.getContext('2d').drawImage(c, l, t, cw, ch, 0, 0, cw, ch);
+                img.setAttribute('data-trimmed', '1');
+                img.src = o.toDataURL('image/png');
+            } catch (e) {}
+        }
+        if (img.complete) trim(); else img.addEventListener('load', trim);
+    })();
+
+    (function () {
+        var btn = document.getElementById('mtTogglePass'),
+            input = document.getElementById('sign-in-form-password');
+        if (!btn || !input) return;
+        btn.addEventListener('click', function () {
+            input.type = input.type === 'password' ? 'text' : 'password';
+        });
+    })();
+</script>
+</body>
+</html>

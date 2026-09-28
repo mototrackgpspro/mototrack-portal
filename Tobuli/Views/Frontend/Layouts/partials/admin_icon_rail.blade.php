@@ -120,6 +120,7 @@
     #adminRail .fa-users:before{ content:"\f0c0"; }
     #adminRail .fa-tachometer:before{ content:"\f0e4"; }
     #adminRail .fa-sign-out:before{ content:"\f08b"; }
+    #adminRail .fa-play-circle:before{ content:"\f144"; }
 
     /* hide sidebar & rail menu on mobile devices */
     @media (max-width:767px){

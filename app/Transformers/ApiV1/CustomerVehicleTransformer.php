@@ -4,12 +4,31 @@ namespace App\Transformers\ApiV1;
 
 use App\Transformers\BaseTransformer;
 use Tobuli\Entities\Device;
+use Tobuli\Sensors\Types\Blocked;
 
 class CustomerVehicleTransformer extends BaseTransformer {
 
+    /**
+     * Engine blocked (immobilizer / cut-off) from the device's "Blocked" sensor.
+     * false when the Blocked plugin is off or the device has no Blocked sensor.
+     */
+    public static function engineBlocked(Device $device): bool
+    {
+        try {
+            if (!Blocked::isEnabled())
+                return false;
+
+            $sensor = $device->getSensorByType(Blocked::getType());
+
+            return $sensor ? (bool) $sensor->getValueCurrent($device)->getValue() : false;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
     protected static function requireLoads()
     {
-        return ['traccar', 'driver', 'deviceType'];
+        return ['traccar', 'driver', 'deviceType', 'sensors'];
     }
 
     public function transform(Device $device)
@@ -35,6 +54,7 @@ class CustomerVehicleTransformer extends BaseTransformer {
             'device_type'         => $device->deviceType ? $device->deviceType->title : null,
             'status'              => $device->getStatus(),
             'engine_status'       => $engineStatus,
+            'engine_blocked'      => self::engineBlocked($device),
             'live_speed'          => $device->getSpeed(),
             'driver_name'         => $device->driver ? $device->driver->name : null,
             'lat'                 => $lat,
