@@ -22,6 +22,7 @@
                     </a>
                 @endif
 
+                @if (isAdmin())
                 @if (Auth::User()->perm('custom_device_add', 'view'))
                     <a class="btn btn-primary" href="{!!route('register.step.create', 'device')!!}">
                         <i class="icon add"></i>
@@ -69,6 +70,7 @@
                         </button>
                     @endif
                     </div>
+                @endif
                 @endif
             </span>
         </div>
