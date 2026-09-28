@@ -7,4 +7,6 @@
 @if (Auth::User()->perm('devices', 'view'))
     <a class="rail-item {{ request()->routeIs('payments.devices*') ? 'active' : '' }}" href="{{ route('payments.devices') }}" title="Pay for Devices"><i class="fa fa-money"></i><span class="rail-label">Pay for Devices</span></a>
 @endif
-<a class="rail-item" id="railTogglePanel" href="javascript:void(0)" onclick="app.toggleUsersPanel()" title="Accounts"><i class="fa fa-users"></i><span class="rail-label">Accounts</span></a>
+@if (!empty($user_panel_users))
+    <a class="rail-item" id="railTogglePanel" href="javascript:void(0)" onclick="app.toggleUsersPanel()" title="Accounts"><i class="fa fa-users"></i><span class="rail-label">Accounts</span></a>
+@endif

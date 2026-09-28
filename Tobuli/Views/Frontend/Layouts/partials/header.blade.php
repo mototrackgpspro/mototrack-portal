@@ -428,6 +428,7 @@
                         </a>
                     </li>
                     @endif
+                    @if (isAdmin())
                     @if ( Auth::User()->perm('reports', 'view') )
                     <li>
                         <a href="javascript:" data-url="{!!route('reports.create')!!}" data-modal="reports_create" role="button">
@@ -435,6 +436,7 @@
                             <span class="text">{!!trans('front.reports')!!}</span>
                         </a>
                     </li>
+                    @endif
                     @endif
                     <li>
                         <a href="#objects_tab" data-toggle="tab" onclick="app.ruler();">
@@ -463,6 +465,7 @@
                             <span class="text">{!! trans('front.show_address') !!}</span>
                         </a>
                     </li>
+                    @if (isAdmin())
                     @if ( Auth::User()->perm('send_command', 'view') )
                     <li>
                         <a href="javascript:" data-url="{{ route('send_command.create') }}" data-modal="send_command">
@@ -509,7 +512,8 @@
                             <span class="text">{!!trans('front.dashboard')!!}</span>
                         </a>
                     </li>
-                    @if ( Auth::User()->perm('sharing', 'view') )
+                    @endif
+                    @if ( isAdmin() && Auth::User()->perm('sharing', 'view') )
                     <li>
                         <a href="javascript:" data-url="{{ route('sharing.index') }}" data-modal="sharing">
                             <span class="icon sharing"></span>
@@ -544,12 +548,14 @@
                 </ul>
             </li>
 
+            @if (isAdmin())
             <li>
                 <a href="javascript:" data-url="{!!route('my_account_settings.edit')!!}" data-modal="my_account_settings_edit" role="button" rel="tooltip" data-placement="bottom" title="{!!trans('front.setup')!!}">
                     <span class="icon setup"></span>
                     <span class="text">{!!trans('front.setup')!!}</span>
                 </a>
             </li>
+            @endif
 
             @include('Frontend.Layouts.partials.notification_bell')
 

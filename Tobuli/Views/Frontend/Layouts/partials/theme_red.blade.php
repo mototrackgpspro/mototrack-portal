@@ -285,7 +285,7 @@
     /* ================= MAP PAGE: DEVICES / EVENTS / HISTORY TABS ================= */
     html body #sidebar .sidebar-content > .nav-tabs{
         border-bottom:1px solid var(--mt-line) !important;
-        padding:0 10px 10px !important;
+        padding:10px 10px 10px !important;
         display:flex;
         gap:6px;
     }
