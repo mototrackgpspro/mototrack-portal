@@ -106,7 +106,19 @@
     #mnrep .mn-tab:hover{ border-color:var(--mn-red); color:var(--mn-red); }
     #mnrep .mn-tab.active{ background:var(--mn-red); border-color:var(--mn-red); color:#fff; }
 
-    #mnrep .mn-scroll{ overflow-x:auto; }
+    /* horizontal scroll for the date columns */
+    #mnrep{ min-width:0; max-width:100%; }
+    #mnrep .mn-table-card{ max-width:100%; }
+    #mnrep .mn-scroll{ display:block; width:100%; max-width:100%; overflow-x:auto; overflow-y:hidden; -webkit-overflow-scrolling:touch; cursor:grab; }
+    #mnrep .mn-scroll.dragging{ cursor:grabbing; user-select:none; }
+    #mnrep .mn-scroll::-webkit-scrollbar{ height:10px; }
+    #mnrep .mn-scroll::-webkit-scrollbar-thumb{ background:#f3a4ab; border-radius:10px; }
+    #mnrep .mn-scroll::-webkit-scrollbar-track{ background:#f5f6f8; }
+    #mnrep table.mn-table{ width:max-content; min-width:100%; }
+    #mnrep table.mn-table .mn-day{ min-width:78px; }
+    #mnrep .mn-scroll-btns{ display:inline-flex; gap:6px; margin-left:8px; vertical-align:middle; }
+    #mnrep .mn-scroll-btns button{ width:28px; height:24px; border:1px solid var(--mn-line); border-radius:6px; background:#fff; color:var(--mn-red); cursor:pointer; }
+    #mnrep .mn-scroll-btns button:hover{ border-color:var(--mn-red); }
     #mnrep table.mn-table{ width:100%; border-collapse:collapse; font-size:13px; }
     #mnrep table.mn-table thead th{ background:var(--mn-red-soft2); color:var(--mn-ink); font-weight:700; padding:10px 12px; border-bottom:2px solid var(--mn-red-soft); white-space:nowrap; text-align:right; }
     #mnrep table.mn-table tbody td{ padding:9px 12px; border-bottom:1px solid var(--mn-line); white-space:nowrap; text-align:right; }
@@ -323,7 +335,9 @@
 
         <div class="mn-note">
             <span><i class="fa fa-info-circle"></i> Daily values show distance travelled in kilometres. Fleet total covers all matching vehicles.</span>
-            <span>Scroll horizontally to view all dates <i class="fa fa-long-arrow-right"></i></span>
+            <span id="mnScrollHint">Scroll horizontally to view all dates
+                <span class="mn-scroll-btns"><button type="button" data-dir="-1" title="Scroll left"><i class="fa fa-chevron-left"></i></button><button type="button" data-dir="1" title="Scroll right"><i class="fa fa-chevron-right"></i></button></span>
+            </span>
         </div>
 
         <div class="mn-foot">
@@ -392,6 +406,44 @@
             $(this).toggleClass('mn-hidden', g !== 'all' && String($(this).data('group')) !== g);
         });
     });
+
+    // ---- horizontal scroll: buttons, Shift+wheel / wheel, drag ----
+    (function () {
+        var box = document.querySelector('#mnrep .mn-scroll');
+        if (!box) return;
+
+        function updateHint() {
+            $('#mnScrollHint').toggle(box.scrollWidth > box.clientWidth + 2);
+        }
+        updateHint();
+        $(window).on('resize', updateHint);
+        $('.mn-tab').on('click', function () { setTimeout(updateHint, 0); });
+
+        $('.mn-scroll-btns button').on('click', function () {
+            box.scrollBy({ left: $(this).data('dir') * Math.max(240, box.clientWidth * 0.6), behavior: 'smooth' });
+        });
+
+        // mouse wheel scrolls sideways when the table is wider than the card
+        box.addEventListener('wheel', function (e) {
+            if (box.scrollWidth <= box.clientWidth) return;
+            var d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : (e.shiftKey ? e.deltaY : 0);
+            if (d) { box.scrollLeft += d; e.preventDefault(); }
+        }, { passive: false });
+
+        // drag with the mouse
+        var down = false, startX = 0, startLeft = 0, moved = false;
+        box.addEventListener('mousedown', function (e) {
+            if (e.button !== 0) return;
+            down = true; moved = false; startX = e.pageX; startLeft = box.scrollLeft;
+        });
+        window.addEventListener('mousemove', function (e) {
+            if (!down) return;
+            var dx = e.pageX - startX;
+            if (Math.abs(dx) > 4) { moved = true; box.classList.add('dragging'); }
+            if (moved) { box.scrollLeft = startLeft - dx; e.preventDefault(); }
+        });
+        window.addEventListener('mouseup', function () { down = false; box.classList.remove('dragging'); });
+    })();
 
     // ---- print / download / export (all dates, even hidden ones) ----
     function cellText($c) { return $c.text().replace(/\s+/g, ' ').trim(); }

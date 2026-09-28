@@ -291,6 +291,12 @@
     }
     html body #sidebar .sidebar-content > .nav-tabs > li{ float:none; flex:1; margin:0 !important; }
     html body #sidebar .sidebar-content > .nav-tabs > li.hidden{ display:none !important; }
+    /* no coloured underline under the active tab (template draws it with li.active:after) */
+    html body #sidebar .sidebar-content > .nav-tabs > li:after,
+    html body #sidebar .sidebar-content > .nav-tabs > li:before,
+    html body #sidebar .sidebar-content > .nav-tabs > li > a:after{ display:none !important; content:none !important; }
+    html body #sidebar .sidebar-content > .nav-tabs > li,
+    html body #sidebar .sidebar-content > .nav-tabs > li > a{ border-bottom:none !important; }
     html body #sidebar .sidebar-content > .nav-tabs > li > a{
         border:none !important;
         border-radius:10px !important;

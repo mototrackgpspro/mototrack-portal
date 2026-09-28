@@ -40,7 +40,8 @@
                 <a href="#objects_tab" type="button" data-toggle="tab">Devices</a>
             </li>
             @if(Auth::user()->perm('events', 'view'))
-                <li role="presentation">
+                {{-- Events tab removed from the tab list (kept hidden so events scripts keep working) --}}
+                <li role="presentation" class="hidden">
                     <a href="#events_tab" type="button" data-toggle="tab">{!!trans('front.events')!!}</a>
                 </li>
             @endif
