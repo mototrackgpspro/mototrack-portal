@@ -820,7 +820,10 @@
 
             try {
                 if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-                    new Notification(title, { body: body, icon: '/assets/images/marker-icon-2x.png' });
+                    var opts = { body: body, icon: (app.urls && app.urls.asset ? app.urls.asset : '/') + 'images/push-icon.png' };
+                    if (ev.id) opts.tag = 'mt-event-' + ev.id;   // same tag as the push -> one notification, not two
+                    var n = new Notification(title, opts);
+                    n.onclick = function () { window.focus(); };
                 }
             } catch (e) {}
 

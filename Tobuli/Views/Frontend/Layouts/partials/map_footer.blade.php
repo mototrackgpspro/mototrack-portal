@@ -21,7 +21,23 @@
     #sidebar{ bottom:34px !important; }
     #mapWrap{ height:calc(100% - 34px) !important; }
     #bottombar{ bottom:34px !important; }
+
+    /* the map page must never scroll as a whole (focus in a sidebar form, e.g. Add geofence,
+       was scrolling the document and pushing the header out of view) */
+    html, body{ height:100%; overflow:hidden !important; }
+    @supports (overflow:clip){ html, body{ overflow:clip !important; } }
 </style>
+<script>
+    (function () {
+        function resetPageScroll() {
+            if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+            if (document.documentElement.scrollTop) document.documentElement.scrollTop = 0;
+            if (document.body && document.body.scrollTop) document.body.scrollTop = 0;
+        }
+        window.addEventListener('scroll', resetPageScroll, { passive: true });
+        document.addEventListener('focusin', function () { setTimeout(resetPageScroll, 0); });
+    })();
+</script>
 
 <div class="mt-map-footer">
     {{ date('Y') }} &copy; {{ Appearance::getSetting('server_name') }}

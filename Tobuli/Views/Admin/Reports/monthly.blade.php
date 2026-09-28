@@ -108,18 +108,25 @@
 
     /* horizontal scroll for the date columns */
     #mnrep{ min-width:0; max-width:100%; }
-    #mnrep .mn-table-card{ max-width:100%; }
-    #mnrep .mn-scroll{ display:block; width:100%; max-width:100%; overflow-x:auto; overflow-y:hidden; -webkit-overflow-scrolling:touch; cursor:grab; }
+    #mnrep .mn-table-card{ width:100%; max-width:100%; min-width:0; contain:inline-size; }
+    #mnrep .mn-scroll{ display:block; width:0; min-width:100%; max-width:100%; overflow-x:scroll; overflow-y:hidden; -webkit-overflow-scrolling:touch; cursor:grab; }
+    #mnrep .mn-scroll-top{ display:block; width:0; min-width:100%; max-width:100%; overflow-x:scroll; overflow-y:hidden; height:14px; }
+    #mnrep .mn-scroll-top > div{ height:1px; }
+    #mnrep .mn-scroll-top::-webkit-scrollbar{ height:10px; }
+    #mnrep .mn-scroll-top::-webkit-scrollbar-thumb{ background:#f3a4ab; border-radius:10px; }
+    #mnrep .mn-scroll-top::-webkit-scrollbar-track{ background:#f5f6f8; }
     #mnrep .mn-scroll.dragging{ cursor:grabbing; user-select:none; }
     #mnrep .mn-scroll::-webkit-scrollbar{ height:10px; }
     #mnrep .mn-scroll::-webkit-scrollbar-thumb{ background:#f3a4ab; border-radius:10px; }
     #mnrep .mn-scroll::-webkit-scrollbar-track{ background:#f5f6f8; }
     #mnrep table.mn-table{ width:max-content; min-width:100%; }
     #mnrep table.mn-table .mn-day{ min-width:78px; }
+    #mnrep table.mn-table thead tr > :nth-child(2){ min-width:220px; }
+    #mnrep table.mn-table thead tr > :nth-child(3){ min-width:170px; }
     #mnrep .mn-scroll-btns{ display:inline-flex; gap:6px; margin-left:8px; vertical-align:middle; }
     #mnrep .mn-scroll-btns button{ width:28px; height:24px; border:1px solid var(--mn-line); border-radius:6px; background:#fff; color:var(--mn-red); cursor:pointer; }
     #mnrep .mn-scroll-btns button:hover{ border-color:var(--mn-red); }
-    #mnrep table.mn-table{ width:100%; border-collapse:collapse; font-size:13px; }
+    #mnrep table.mn-table{ border-collapse:collapse; font-size:13px; }
     #mnrep table.mn-table thead th{ background:var(--mn-red-soft2); color:var(--mn-ink); font-weight:700; padding:10px 12px; border-bottom:2px solid var(--mn-red-soft); white-space:nowrap; text-align:right; }
     #mnrep table.mn-table tbody td{ padding:9px 12px; border-bottom:1px solid var(--mn-line); white-space:nowrap; text-align:right; }
     #mnrep table.mn-table .tl{ text-align:left; }
@@ -281,6 +288,7 @@
             </div>
         </div>
 
+        <div class="mn-scroll-top" id="mnScrollTop"><div></div></div>
         <div class="mn-scroll">
             <table class="mn-table" id="monthly_report_table">
                 <thead>
@@ -412,11 +420,19 @@
         var box = document.querySelector('#mnrep .mn-scroll');
         if (!box) return;
 
+        var top = document.getElementById('mnScrollTop');
+        if (top) {
+            top.addEventListener('scroll', function () { if (box.scrollLeft !== top.scrollLeft) box.scrollLeft = top.scrollLeft; });
+            box.addEventListener('scroll', function () { if (top.scrollLeft !== box.scrollLeft) top.scrollLeft = box.scrollLeft; });
+        }
+
         function updateHint() {
             $('#mnScrollHint').toggle(box.scrollWidth > box.clientWidth + 2);
+            if (top) top.firstElementChild.style.width = box.scrollWidth + 'px';
         }
         updateHint();
-        $(window).on('resize', updateHint);
+        $(window).on('load resize', updateHint);
+        setTimeout(updateHint, 300);
         $('.mn-tab').on('click', function () { setTimeout(updateHint, 0); });
 
         $('.mn-scroll-btns button').on('click', function () {

@@ -404,7 +404,7 @@
                     <span class="text">{!!trans('front.tools')!!}</span>
                 </a>
                 <ul class="dropdown-menu dropdown-menu-left" role="menu" aria-labelledby="dropTools">
-                    @if ( Auth::User()->perm('alerts', 'view') )
+                    @if ( isAdmin() && Auth::User()->perm('alerts', 'view') )
                     <li>
                         <a href="javascript:" data-url="{!! route('alerts.index_modal') !!}" data-modal="alerts" role="button">
                             <span class="icon alerts"></span>

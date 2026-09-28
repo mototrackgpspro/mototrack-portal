@@ -71,6 +71,26 @@ class WebPushController extends Controller
         $js .= "firebase.initializeApp($configJson);\n";
         $js .= "const messaging = firebase.messaging();\n";
 
+        // Background pushes (portal closed): always use the small MotoTrack icon from THIS site.
+        // The icon URL in the push itself is built from APP_URL on the server and can be wrong / slow,
+        // and the old favicon.png (4267px, 200 KB) often failed to load in time -> notification without icon.
+        // Firebase shows the notification via registration.showNotification(), so we set the icon there.
+        $js .= <<<'JS'
+const MT_PUSH_ICON = new URL('images/push-icon.png', self.registration.scope).href;
+(function (reg) {
+    const show = reg.showNotification.bind(reg);
+    reg.showNotification = function (title, options) {
+        options = Object.assign({}, options || {});
+        options.icon = MT_PUSH_ICON;
+        if (!options.badge) options.badge = MT_PUSH_ICON;
+        return show(title, options);
+    };
+})(self.registration);
+self.addEventListener('install', function () { self.skipWaiting(); });
+self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
+
+JS;
+
         return response($js, 200)->header('Content-Type', 'application/javascript');
     }
 
