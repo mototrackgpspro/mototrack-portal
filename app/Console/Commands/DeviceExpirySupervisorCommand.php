@@ -3,6 +3,8 @@
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Tobuli\Entities\Device;
+use Tobuli\Entities\User;
+use Tobuli\Helpers\SMS\SMSGatewayManager;
 use Carbon\Carbon;
 
 /**
@@ -15,7 +17,11 @@ use Carbon\Carbon;
  */
 class DeviceExpirySupervisorCommand extends Command
 {
-    protected $name = 'devices:expiry_supervisor';
+    /**
+     * --debug   print why each device/user did or did not get an SMS
+     * --dry-run do everything except really sending SMS / deactivating
+     */
+    protected $signature = 'devices:expiry_supervisor {--debug} {--dry-run}';
 
     protected $description = 'Send expiry SMS on the last 3 days and deactivate expired individual devices at 12 PM BD time';
 
@@ -27,6 +33,11 @@ class DeviceExpirySupervisorCommand extends Command
 
     /** deactivation time on the expiry day (BD time) */
     const DEACTIVATE_HOUR = 12;
+
+    /** SMS text settings */
+    const SMS_RENEW_URL = 'mototrack24.com';
+    const SMS_BKASH     = '01818668844';
+    const SMS_HELPLINE  = ''; // e.g. '01XXXXXXXXX' - leave empty to hide "Help:"
 
     public function handle()
     {
@@ -54,46 +65,51 @@ class DeviceExpirySupervisorCommand extends Command
 
         $sent = 0;
 
+        $this->debug("Now (BD): " . Carbon::now(self::TIMEZONE) . " | candidates with expiry {$from->toDateString()} .. {$to->toDateString()}: " . $devices->count());
+
         foreach ($devices as $device) {
-            if ($device->users->isEmpty()) continue;
+            $tag = "Device #{$device->id} \"{$device->name}\" (exp {$device->expiration_date})";
+
+            if ($device->users->isEmpty()) { $this->debug("$tag -> SKIP: no users attached"); continue; }
 
             $expiryDay = $this->expiryDay($device);
 
-            if (!$expiryDay) continue;
+            if (!$expiryDay) { $this->debug("$tag -> SKIP: bad expiration_date"); continue; }
 
             $daysLeft = (int) $today->diffInDays($expiryDay, false);
 
-            if (!in_array($daysLeft, self::SMS_DAYS_BEFORE, true)) continue;
+            if (!in_array($daysLeft, self::SMS_DAYS_BEFORE, true)) { $this->debug("$tag -> SKIP: {$daysLeft} day(s) left"); continue; }
 
             // expiry day: individual devices are switched off at 12 PM, no SMS after that
-            if ($daysLeft === 0 && $this->deactivationTimePassed($expiryDay) && !$this->isCorporate($device)) continue;
+            if ($daysLeft === 0 && $this->deactivationTimePassed($expiryDay) && !$this->isCorporate($device)) {
+                $this->debug("$tag -> SKIP: expiry day after 12 PM"); continue;
+            }
 
             foreach ($device->users as $user) {
-                if (empty($user->phone_number)) continue;
+                $utag = "$tag user #{$user->id} {$user->email}";
 
-                if (!$user->canSendSMS()) {
-                    $smsConfig = settings('sms_gateway');
-                    if (!$smsConfig || !$smsConfig['enabled'] || !$smsConfig['use_as_system_gateway']) {
-                        continue;
-                    }
-                }
+                if (empty($user->phone_number)) { $this->debug("$utag -> SKIP: user has no phone number"); continue; }
 
                 // once per device + user + day (the command runs every hour)
                 $cacheKey = "device_expiry_sms:{$device->id}:{$user->id}:" . $today->format('Y-m-d');
 
-                if (Cache::has($cacheKey)) continue;
+                if (Cache::has($cacheKey)) { $this->debug("$utag -> SKIP: already sent today"); continue; }
 
-                $expiryDate = $expiryDay->format('Y-m-d');
+                $body = $this->expiryMessage($device, $expiryDay, $daysLeft);
 
-                $body = "Dear {$user->email},\n"
-                    . "Your device \"{$device->name}\" ({$device->plate_number}) subscription will expire on {$expiryDate}.\n"
-                    . "Please renew to avoid service interruption.";
+                if ($this->option('dry-run')) {
+                    $this->debug("$utag -> WOULD SEND to {$user->phone_number} via " . $this->gatewayLabel($user));
+                    $this->debug("   SMS (" . mb_strlen($body) . " chars): {$body}");
+                    continue;
+                }
 
                 try {
-                    sendSMS($user->phone_number, $body, $user);
+                    $this->sendExpirySms($user, $user->phone_number, $body);
                     Cache::put($cacheKey, 1, now()->addDays(2));
                     $sent++;
-                } catch (\Exception $e) {
+                    $this->debug("$utag -> SENT to {$user->phone_number} via " . $this->gatewayLabel($user));
+                } catch (\Throwable $e) {
+                    $this->debug("$utag -> FAILED: " . $e->getMessage());
                     \Log::error('DeviceExpirySupervisor: SMS failed', [
                         'device_id' => $device->id,
                         'user_id'   => $user->id,
@@ -133,11 +149,79 @@ class DeviceExpirySupervisorCommand extends Command
                 continue;
             }
 
+            if ($this->option('dry-run')) {
+                $this->debug("Device #{$device->id} \"{$device->name}\" -> WOULD DEACTIVATE");
+                continue;
+            }
+
             $device->update(['active' => false]);
             $deactivated++;
         }
 
         $this->info("Devices deactivated: {$deactivated}, corporate skipped: {$skippedCorporate}");
+    }
+
+    /**
+     * Send through the user's own SMS gateway when they have one, otherwise through the
+     * system (admin) SMS gateway.
+     *
+     * The old code called the global sendSMS() helper, which silently returns without sending
+     * when the user lacks the "SMS gateway" permission (normal customers) and never uses the
+     * system gateway - so customers never received the expiry SMS. Throws on any failure.
+     */
+    private function sendExpirySms(User $user, string $phone, string $body): void
+    {
+        $manager = new SMSGatewayManager();
+
+        if ($user->canSendSMS()) {
+            $manager->loadSender($user)->send($phone, $body);
+            return;
+        }
+
+        $system = settings('sms_gateway');
+
+        if (empty($system) || empty($system['enabled'])) {
+            throw new \RuntimeException('System SMS gateway is not enabled (Admin > SMS gateway)');
+        }
+
+        $manager->loadSender($user, $system)->send($phone, $body);
+    }
+
+    /**
+     * Short customer SMS.
+     */
+    private function expiryMessage(Device $device, Carbon $expiryDay, int $daysLeft): string
+    {
+        $vehicle = trim((string) $device->name);
+        $plate   = trim((string) $device->plate_number);
+
+        if ($plate !== '' && strcasecmp($plate, $vehicle) !== 0) {
+            $vehicle .= " ({$plate})";
+        }
+
+        $date = $expiryDay->format('d M Y');
+
+        if ($daysLeft >= 2) {
+            $left = "{$daysLeft} days left";
+        } elseif ($daysLeft === 1) {
+            $left = "1 day left";
+        } else {
+            $left = "today";
+        }
+
+        return "Your vehicle {$vehicle} expires on {$date} ({$left}). Renew now bKash: " . self::SMS_BKASH;
+    }
+
+    private function gatewayLabel(User $user): string
+    {
+        return $user->canSendSMS() ? 'user gateway' : 'system gateway';
+    }
+
+    private function debug(string $line): void
+    {
+        if ($this->option('debug') || $this->option('dry-run')) {
+            $this->line($line);
+        }
     }
 
     /**

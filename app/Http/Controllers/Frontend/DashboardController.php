@@ -316,6 +316,11 @@ class DashboardController extends Controller
                 $query->whereIn('events.device_id', $devicesById->keys()->all());
             }
 
+            // Latest "power restored" event per vehicle. A cut is cleared only by a LATER restore
+            // event - not by the vehicle being online, because trackers keep reporting on their
+            // backup battery after the main power is cut.
+            $restoredAfter = $this->powerRestoreEventIds($devicesById);
+
             $rows = [];
 
             foreach ($query->limit(2000)->get(['id', 'device_id', 'message', 'latitude', 'longitude', 'speed', 'address', 'time', 'created_at']) as $event) {
@@ -329,12 +334,13 @@ class DashboardController extends Controller
                     continue;
                 }
 
-                // the vehicle is back online since the cut -> no longer counted as a power cut
-                $status = $this->liveStatus($device);
-                if (in_array($status, [Device::STATUS_ONLINE, Device::STATUS_ENGINE, Device::STATUS_ACK], true)) {
+                // power came back after this cut -> no longer counted
+                if (isset($restoredAfter[$event->device_id]) && $restoredAfter[$event->device_id] > $event->id) {
                     $rows[$event->device_id] = null; // mark handled so an older cut is not picked up
                     continue;
                 }
+
+                $status = $this->liveStatus($device);
 
                 $rows[$event->device_id] = [
                     'device_id' => $device->id,
@@ -357,5 +363,40 @@ class DashboardController extends Controller
 
             return [];
         }
+    }
+
+    /**
+     * [device_id => id of the latest "power restored / connected" event] in the same time window.
+     * Matches the built-in "plugged" event (if this GPSWox version has it) and custom events such as
+     * "Power Connected", "External Power Connected", "Power Restored", "Power Reconnected".
+     */
+    private function powerRestoreEventIds($devicesById): array
+    {
+        $query = Event::query()
+            ->where('events.created_at', '>=', Carbon::now()->subHours(self::POWER_CUT_HOURS))
+            ->where(function ($q) {
+                if (defined(Event::class . '::TYPE_PLUGGED')) {
+                    $q->where('events.type', constant(Event::class . '::TYPE_PLUGGED'));
+                }
+                $q->orWhere(function ($q) {
+                    $q->where('events.type', Event::TYPE_CUSTOM)
+                        ->where(function ($q) {
+                            $q->where('events.message', 'like', '%power connected%')
+                                ->orWhere('events.message', 'like', '%power restored%')
+                                ->orWhere('events.message', 'like', '%power reconnected%')
+                                ->orWhere('events.message', 'like', '%power on%');
+                        });
+                });
+            });
+
+        if (!$this->user->isAdmin()) {
+            $query->whereIn('events.device_id', $devicesById->keys()->all());
+        }
+
+        return $query->groupBy('events.device_id')
+            ->selectRaw('events.device_id, MAX(events.id) as last_id')
+            ->pluck('last_id', 'device_id')
+            ->map(function ($id) { return (int) $id; })
+            ->all();
     }
 }
