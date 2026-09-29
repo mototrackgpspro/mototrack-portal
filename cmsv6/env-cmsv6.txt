@@ -1,0 +1,41 @@
+# ---------------------------------------------------------------
+# CMSV6 integration (cmsv6/ module) - TESTING
+# Replace the CHANGE_ME values, then run: php artisan cmsv6:test
+# ---------------------------------------------------------------
+# Master switch: keep false while testing with cmsv6:test (read-only).
+# Set true to start position sync + enable /cmsv6/videos page.
+CMSV6_ENABLED=false
+CMSV6_SYNC_ENABLED=true
+
+# CMSV6 server (API used by Laravel) - CHANGE_ME
+CMSV6_API_URL=http://CHANGE_ME_CMSV6_IP:8080
+# URL the browser uses to open the CMSV6 player (http is OK on local mototrack.test; https on live)
+CMSV6_PUBLIC_URL=http://CHANGE_ME_CMSV6_IP:8080
+
+# CMSV6 login (dedicated sub-account) - CHANGE_ME
+CMSV6_ACCOUNT=CHANGE_ME
+CMSV6_PASSWORD=CHANGE_ME
+
+# Session / HTTP
+CMSV6_SESSION_TTL=20
+CMSV6_HTTP_TIMEOUT=10
+
+# GPS sync
+CMSV6_SYNC_INTERVAL=10
+CMSV6_TIMEZONE=Asia/Dhaka
+CMSV6_ACC_BIT=1
+# Only if CMSV6 devIdno differs from MotoTrack IMEI: "devIdno:imei,devIdno:imei"
+CMSV6_DEVICE_MAP=
+
+# Video
+CMSV6_VIDEO_MODE=iframe
+CMSV6_MEDIA_HOST=CHANGE_ME_CMSV6_IP
+CMSV6_MEDIA_PORT=6604
+CMSV6_MEDIA_HTTP=http://CHANGE_ME_CMSV6_IP:6604
+# Optional URL template overrides (leave empty to use defaults in cmsv6/config/cmsv6.php)
+#CMSV6_PLAYER_TEMPLATE=
+#CMSV6_FLV_TEMPLATE=
+#CMSV6_HLS_TEMPLATE=
+
+# Page accent colour
+CMSV6_THEME_COLOR="#d32f2f"

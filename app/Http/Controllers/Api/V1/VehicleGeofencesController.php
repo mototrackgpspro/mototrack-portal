@@ -58,7 +58,7 @@ class VehicleGeofencesController extends Controller
 
     public function store()
     {
-        if (!$this->user->perm('alerts', 'edit')) {
+        if (!$this->canManageOwnVehicle()) {
             return response()->json(['status' => 0, 'perm' => 0, 'message' => trans('front.dont_have_permission')], 403);
         }
 
@@ -131,7 +131,7 @@ class VehicleGeofencesController extends Controller
 
     public function destroy()
     {
-        if (!$this->user->perm('alerts', 'remove') && !$this->user->perm('alerts', 'edit')) {
+        if (!$this->canManageOwnVehicle()) {
             return response()->json(['status' => 0, 'perm' => 0, 'message' => trans('front.dont_have_permission')], 403);
         }
 
@@ -194,6 +194,16 @@ class VehicleGeofencesController extends Controller
         }
 
         return $query->get();
+    }
+
+    /**
+     * Any active (non-demo) user may link/unlink geofences on THEIR OWN vehicles.
+     * No "Alerts -> Edit" permission needed: findDevice() only returns the user's own devices
+     * and findGeofence() only the user's own geofences, so nobody can touch someone else's data.
+     */
+    protected function canManageOwnVehicle(): bool
+    {
+        return $this->user && !$this->user->isDemo();
     }
 
     protected function findDevice()
