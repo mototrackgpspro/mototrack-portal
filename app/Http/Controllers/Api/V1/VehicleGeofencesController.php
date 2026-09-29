@@ -17,10 +17,10 @@ use Tobuli\Entities\Geofence;
  * the web alert list work exactly like a normal geofence alert.
  *
  *   GET    api/vehicle-geofences?device_id=5                              list links of a vehicle
- *   POST   api/vehicle-geofences   device_id=5&geofence_id=9&zone=both   link (or change zone)
+ *   POST   api/vehicle-geofences   device_id=5&geofence_id=9&zone=out    link (or change zone)
  *   DELETE api/vehicle-geofences   device_id=5&geofence_id=9             unlink
  *
- * zone: in | out | both (default both)
+ * zone: in | out | both (default out = alert when the vehicle LEAVES its geofence)
  */
 class VehicleGeofencesController extends Controller
 {
@@ -63,7 +63,7 @@ class VehicleGeofencesController extends Controller
         }
 
         $data = request()->all();
-        $data['zone'] = strtolower((string) ($data['zone'] ?? 'both'));
+        $data['zone'] = strtolower((string) ($data['zone'] ?? 'out'));
 
         $validator = Validator::make($data, [
             'device_id'   => 'required|integer',
