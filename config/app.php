@@ -191,6 +191,7 @@ $result = [
         'App\Providers\AppearanceServiceProvider',
         'App\Providers\QueryBuilderMacrosProvider',
         \App\Providers\AuthManagerProvider::class,
+        \Staff\StaffServiceProvider::class,
     ],
 
 	/*

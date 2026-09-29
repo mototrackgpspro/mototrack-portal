@@ -116,6 +116,7 @@ class ComposerStaticInit91e4de6bb9a76e5100d18c58646688dc
             'Symfony\\Component\\Cache\\' => 24,
             'Svg\\' => 4,
             'Stripe\\' => 7,
+            'Staff\\' => 6,
             'Spatie\\Activitylog\\' => 19,
             'SendGrid\\Stats\\' => 15,
             'SendGrid\\Mail\\' => 14,
@@ -424,6 +425,10 @@ class ComposerStaticInit91e4de6bb9a76e5100d18c58646688dc
         'Stripe\\' =>
         array (
             0 => __DIR__ . '/..' . '/stripe/stripe-php/lib',
+        ),
+        'Staff\\' =>
+        array (
+            0 => __DIR__ . '/../..' . '/staff/src',
         ),
         'Spatie\\Activitylog\\' =>
         array (

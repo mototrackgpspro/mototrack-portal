@@ -375,8 +375,8 @@ class DashboardController extends Controller
         $query = Event::query()
             ->where('events.created_at', '>=', Carbon::now()->subHours(self::POWER_CUT_HOURS))
             ->where(function ($q) {
-                if (defined(Event::class . '::TYPE_PLUGGED')) {
-                    $q->where('events.type', constant(Event::class . '::TYPE_PLUGGED'));
+                if (defined(Event::class . '::TYPE_PLUGGED_IN')) {
+                    $q->where('events.type', constant(Event::class . '::TYPE_PLUGGED_IN'));
                 }
                 $q->orWhere(function ($q) {
                     $q->where('events.type', Event::TYPE_CUSTOM)
@@ -393,10 +393,17 @@ class DashboardController extends Controller
             $query->whereIn('events.device_id', $devicesById->keys()->all());
         }
 
-        return $query->groupBy('events.device_id')
-            ->selectRaw('events.device_id, MAX(events.id) as last_id')
-            ->pluck('last_id', 'device_id')
-            ->map(function ($id) { return (int) $id; })
-            ->all();
+        try {
+            return $query->toBase()
+                ->groupBy('events.device_id')
+                ->selectRaw('events.device_id, MAX(events.id) as last_id')
+                ->pluck('last_id', 'device_id')
+                ->map(function ($id) { return (int) $id; })
+                ->all();
+        } catch (\Exception $e) {
+            \Log::error('Dashboard power restore lookup failed: ' . $e->getMessage());
+
+            return []; // still show the cuts
+        }
     }
 }

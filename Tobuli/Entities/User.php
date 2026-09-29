@@ -327,6 +327,21 @@ class User extends AbstractEntity implements
     }
 
     public function accessibleDevices() {
+        // Regional Head (staff module): on the read-only distance report pages only,
+        // "my devices" = the vehicles of the customers in his region. Everywhere else unchanged.
+        if ((int) $this->group_id === 7
+            && app()->providerIsLoaded(\Staff\StaffServiceProvider::class)
+            && \Illuminate\Support\Str::is('reports.distance_report_*', (string) optional(request()->route())->getName())
+        ) {
+            $regionDeviceIds = (new \Staff\Scope($this))->deviceIds();
+
+            return $this->hasMany('Tobuli\Entities\Device', 'user_id', 'id')
+                ->orWhere(function ($query) use ($regionDeviceIds) {
+                    $query->whereIn('devices.id', $regionDeviceIds ?: [0]);
+                })
+                ->orderBy('devices.name', 'asc');
+        }
+
         if ($this->isAdmin() || $this->isSupervisor()) {
             $relation = $this->hasMany('Tobuli\Entities\Device', 'user_id', 'id')
                 ->orWhere(function ($query) {

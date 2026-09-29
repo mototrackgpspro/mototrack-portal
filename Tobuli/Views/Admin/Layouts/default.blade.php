@@ -677,8 +677,12 @@
     </button>
 
     <ul class="main-nav">
+        @if (app()->providerIsLoaded(\Staff\StaffServiceProvider::class) && \Staff\Roles::isStaff(Auth::user()))
+            @include('staff::partials.nav')
+        @else
         @include('Frontend.Layouts.partials.notification_bell')
         {!! getNavigation() !!}
+        @endif
     </ul>
 </div>
 
@@ -696,7 +700,11 @@
         <button type="button" class="rail-toggle" id="railToggle" title="Collapse / expand menu">
             <i class="fa fa-bars"></i><span class="rail-label">Menu</span><i class="fa fa-angle-double-left rail-caret"></i>
         </button>
+        @if (app()->providerIsLoaded(\Staff\StaffServiceProvider::class) && \Staff\Roles::isStaff(Auth::user()))
+            @include('staff::partials.rail')
+        @else
         @include('admin::Layouts.partials.rail_menu')
+        @endif
         @include('Frontend.Layouts.partials.rail_watermark')
     </div>
 
