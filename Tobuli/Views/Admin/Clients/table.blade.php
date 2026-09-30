@@ -35,42 +35,69 @@
                             <label></label>
                         </div>
                     </td>
+                    @php
+                        $__devCount = (int) $item->devices_count;
+                        $__limit    = is_null($item->devices_limit) ? null : (int) $item->devices_limit;
+                        $__pctUsed  = $__limit ? min(100, round($__devCount / max(1, $__limit) * 100)) : 0;
+                        $__expState = 'inf';
+                        if ($item->hasExpiration()) {
+                            $__expTs = strtotime($item->subscription_expiration);
+                            $__expState = !$__expTs ? 'ok' : ($__expTs < time() ? 'exp' : ($__expTs < time() + 7 * 86400 ? 'soon' : 'ok'));
+                        }
+                    @endphp
                     <td>
-                        <span class="label label-sm label-{!! $item->active ? 'success' : 'danger' !!}">
-                            {!! trans('validation.attributes.active') !!}
+                        <span class="u-pill {{ $item->active ? 'on' : 'off' }}">
+                            {{ $item->active ? trans('validation.attributes.active') : 'Inactive' }}
                         </span>
                     </td>
                     <td>
-                        {!! $item->email !!}
+                        <div class="u-user">
+                            <span class="u-avatar {{ $item->group_id == 1 ? 'admin' : '' }}">{{ mb_substr($item->email, 0, 1) }}</span>
+                            <span class="u-email">{{ $item->email }}
+                                @if (!empty($item->phone_number))<span class="u-sub"><i class="fa fa-phone"></i> {{ $item->phone_number }}</span>@endif
+                            </span>
+                        </div>
                     </td>
                     @if (Auth::User()->isAdmin())
                         <td>
-                            {!! trans('admin.group_'.$item->group_id) !!}
+                            <span class="u-group g{{ $item->group_id }}">{!! trans('admin.group_'.$item->group_id) !!}</span>
                         </td>
                         <td>
                             {!! $item->manager->email ?? '' !!}
                         </td>
                     @endif
                     <td>
-                        {{ $item->devices_count }}
+                        <span class="u-count {{ $__devCount ? '' : 'zero' }}">{{ $__devCount }}</span>
                     </td>
                     @if (Auth::User()->isAdmin())
                         <td>
-                            {{ $item->subusers_count }}
+                            <span class="u-count {{ $item->subusers_count ? '' : 'zero' }}">{{ $item->subusers_count }}</span>
                         </td>
                     @endif
                     <td>
-                        {!! is_null($item->devices_limit) ? trans('front.unlimited') : $item->devices_limit !!}
-                        {{ !empty($item->billing_plan) ? "({$item->billing_plan->title})" : '' }}
+                        <div class="u-limit">
+                            @if (is_null($__limit))
+                                <small>{{ $__devCount }} <em>/ {!! trans('front.unlimited') !!}</em></small>
+                                <div class="u-bar"><i style="width:100%;opacity:.25;background:#6366f1"></i></div>
+                            @else
+                                <small>{{ $__devCount }} <em>/ {{ $__limit }}</em></small>
+                                <div class="u-bar"><i class="{{ $__pctUsed >= 100 ? 'full' : ($__pctUsed >= 80 ? 'warn' : '') }}" style="width:{{ $__pctUsed }}%"></i></div>
+                            @endif
+                            @if (!empty($item->billing_plan))<small><em>{{ $item->billing_plan->title }}</em></small>@endif
+                        </div>
                     </td>
                     <td>
-                        {!! $item->hasExpiration()
-                                ? Formatter::time()->human($item->subscription_expiration)
-                                : trans('front.unlimited')
-                        !!}
+                        <span class="u-date {{ $__expState }}">
+                            @if ($item->hasExpiration())
+                                <i class="fa {{ $__expState == 'exp' ? 'fa-exclamation-circle' : 'fa-calendar' }}"></i>{!! Formatter::time()->human($item->subscription_expiration) !!}
+                            @else
+                                <i class="fa fa-check-circle"></i>{!! trans('front.unlimited') !!}
+                            @endif
+                        </span>
                     </td>
                     <td>
-                        {!! Formatter::time()->human($item->loged_at) !!}
+                        @php $__login = Formatter::time()->human($item->loged_at); @endphp
+                        <span class="u-date {{ $__login === '-' ? 'never' : '' }}"><i class="fa fa-clock-o"></i>{!! $__login === '-' ? 'Never' : $__login !!}</span>
                     </td>
                     <td class="actions">
                         @php

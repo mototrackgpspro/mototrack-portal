@@ -18,8 +18,12 @@ export class PadmaBridge {
     static METRICS = {
         length: 1800,          // bridge runs along X from -900 to +900
         roadY: 25,             // top of the road surface
-        roadHalfWidth: 11,     // 4 lanes + median
-        lanes: [-7.6, -2.9, 2.9, 7.6],   // lane centre Z positions (+Z = toward the camera)
+        roadHalfWidth: 15.5,   // 4 wide lanes + shoulders + median
+        lanes: [-11.2, -4.1, 4.1, 11.2], // lane centre Z positions (+Z = toward the camera)
+        deckHalfWidth: 18,     // concrete deck incl. walkways
+        trussHalfWidth: 17.8,  // steel truss planes
+        railY: 14.45,          // top of the rails on the lower (railway) deck
+        tracks: [-3.4, 3.4],   // centre Z of the two railway tracks
         span: 75,              // pier spacing
         trussBottomY: 13,
     };
@@ -50,7 +54,7 @@ export class PadmaBridge {
         const barrier  = mats.standard('barrier',  { color: '#d9d5cb', roughness: .7 });
 
         // road slab
-        const slab = new THREE.Mesh(this.#geo(new THREE.BoxGeometry(M.length, 1.3, 25)), concrete);
+        const slab = new THREE.Mesh(this.#geo(new THREE.BoxGeometry(M.length, 1.3, M.deckHalfWidth * 2)), concrete);
         slab.position.y = M.roadY - .65;
         slab.castShadow = true;
         slab.receiveShadow = true;
@@ -61,16 +65,32 @@ export class PadmaBridge {
         roadTex.needsUpdate = true;
         roadTex.repeat.set(M.length / 40, 1);
         mats.textures.set('road-bridge', roadTex);
-        const asphalt = mats.get('asphalt', () => new THREE.MeshStandardMaterial({ map: roadTex, roughness: .92, metalness: 0 }));
+        const asphalt = mats.get('asphalt', () => new THREE.MeshStandardMaterial({ map: roadTex, roughness: .88, metalness: 0 }));
         const road = new THREE.Mesh(this.#geo(new THREE.PlaneGeometry(M.length, M.roadHalfWidth * 2)), asphalt);
         road.rotation.x = -Math.PI / 2;
         road.position.y = M.roadY + .01;
         road.receiveShadow = true;
         this.group.add(road);
 
+        // raised walkways on both sides of the carriageway
+        const walkMat = mats.standard('walkway', { color: '#a8a39a', roughness: .9 });
+        const walkW = M.deckHalfWidth - M.roadHalfWidth - .45;
+        const walkGeo = this.#geo(new THREE.BoxGeometry(M.length, .35, walkW));
+        const kerbGeo = this.#geo(new THREE.BoxGeometry(M.length, .4, .3));
+        const kerbMat = mats.standard('kerb', { color: '#e8e4da', roughness: .6 });
+        for (const s of [-1, 1]) {
+            const w = new THREE.Mesh(walkGeo, walkMat);
+            w.position.set(0, M.roadY + .17, s * (M.roadHalfWidth + walkW / 2));
+            w.receiveShadow = true;
+            this.group.add(w);
+            const k = new THREE.Mesh(kerbGeo, kerbMat);
+            k.position.set(0, M.roadY + .2, s * (M.roadHalfWidth + .15));
+            this.group.add(k);
+        }
+
         // parapets + median barrier
         const parapetGeo = this.#geo(new THREE.BoxGeometry(M.length, 1.1, .45));
-        for (const z of [-12.1, 12.1]) {
+        for (const z of [-(M.deckHalfWidth - .2), M.deckHalfWidth - .2]) {
             const p = new THREE.Mesh(parapetGeo, barrier);
             p.position.set(0, M.roadY + .55, z);
             p.castShadow = this.quality === 'high';
@@ -81,17 +101,26 @@ export class PadmaBridge {
         this.group.add(median);
 
         // lower (railway) deck inside the truss
-        const railDeck = new THREE.Mesh(this.#geo(new THREE.BoxGeometry(M.length, .9, 11)), concrete);
+        const railDeck = new THREE.Mesh(this.#geo(new THREE.BoxGeometry(M.length, .9, 16)), concrete);
         railDeck.position.y = M.trussBottomY + .45;
         railDeck.receiveShadow = true;
         this.group.add(railDeck);
 
         const rail = mats.standard('rail', { color: '#6b6f75', roughness: .4, metalness: .8 });
         const railGeo = this.#geo(new THREE.BoxGeometry(M.length, .22, .16));
-        for (const z of [-2.6, -1.1, 1.1, 2.6]) {
-            const r = new THREE.Mesh(railGeo, rail);
-            r.position.set(0, M.trussBottomY + 1.0, z);
-            this.group.add(r);
+        // ballast bed + sleepers under each track
+        const ballast = mats.standard('ballast', { color: '#7b746b', roughness: 1 });
+        const bedGeo = this.#geo(new THREE.BoxGeometry(M.length, .3, 3.6));
+        for (const tz of M.tracks) {
+            const bed = new THREE.Mesh(bedGeo, ballast);
+            bed.position.set(0, M.trussBottomY + 1.05, tz);
+            bed.receiveShadow = true;
+            this.group.add(bed);
+            for (const dz of [-.72, .72]) {
+                const r = new THREE.Mesh(railGeo, rail);
+                r.position.set(0, M.railY - .11, tz + dz);
+                this.group.add(r);
+            }
         }
     }
 
@@ -104,7 +133,7 @@ export class PadmaBridge {
         const botY = M.trussBottomY;
         const panel = 12.5;
         const half = M.length / 2;
-        const sides = [-12.2, 12.2];
+        const sides = [-M.trussHalfWidth, M.trussHalfWidth];
 
         const members = [];     // [from, to, thickness]
         const addMember = (a, b, t) => members.push([a, b, t]);
@@ -159,7 +188,7 @@ export class PadmaBridge {
 
         // tapered octagonal column + pier cap, instanced along the river
         const columnGeo = this.#geo(new THREE.CylinderGeometry(2.1, 2.9, 17, 8));
-        const capGeo = this.#geo(new THREE.BoxGeometry(6, 2.4, 30));
+        const capGeo = this.#geo(new THREE.BoxGeometry(6, 2.4, M.deckHalfWidth * 2 + 4));
         const footGeo = this.#geo(new THREE.CylinderGeometry(4.2, 4.6, 2, 10));
 
         const xs = [];
@@ -171,7 +200,7 @@ export class PadmaBridge {
         const m = new THREE.Matrix4();
 
         xs.forEach((x, i) => {
-            [-8, 8].forEach((z, k) => {
+            [-11.5, 11.5].forEach((z, k) => {
                 m.makeTranslation(x, 3.5, z);             // from y=-5 (under water) to y=12
                 columns.setMatrixAt(i * 2 + k, m);
                 m.makeTranslation(x, .3, z);              // pile cap at the waterline
@@ -201,7 +230,7 @@ export class PadmaBridge {
         for (let x = -M.length / 2 + 10; x < M.length / 2; x += step) xs.push(x);
 
         const poleGeo = this.#geo(new THREE.CylinderGeometry(.14, .2, 10, 6));
-        const armGeo = this.#geo(new THREE.BoxGeometry(.14, .14, 5.2));
+        const armGeo = this.#geo(new THREE.BoxGeometry(.14, .14, 8.4));
         const lampGeo = this.#geo(new THREE.BoxGeometry(.9, .28, .5));
 
         const poles = new THREE.InstancedMesh(poleGeo, poleMat, xs.length);
@@ -212,8 +241,8 @@ export class PadmaBridge {
         xs.forEach((x, i) => {
             m.makeTranslation(x, M.roadY + 5.8, 0); poles.setMatrixAt(i, m);
             m.makeTranslation(x, M.roadY + 10.7, 0); arms.setMatrixAt(i, m);
-            m.makeTranslation(x, M.roadY + 10.55, -2.5); lamps.setMatrixAt(i * 2, m);
-            m.makeTranslation(x, M.roadY + 10.55, 2.5); lamps.setMatrixAt(i * 2 + 1, m);
+            m.makeTranslation(x, M.roadY + 10.55, -4.1); lamps.setMatrixAt(i * 2, m);
+            m.makeTranslation(x, M.roadY + 10.55, 4.1); lamps.setMatrixAt(i * 2 + 1, m);
         });
         for (const im of [poles, arms, lamps]) {
             im.instanceMatrix.needsUpdate = true;

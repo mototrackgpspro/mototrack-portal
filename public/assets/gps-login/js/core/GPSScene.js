@@ -6,6 +6,7 @@ import { PadmaBridge } from '../environment/PadmaBridge.js';
 import { Terrain } from '../environment/Terrain.js';
 import { Monument } from '../environment/Monument.js';
 import { FlagAnimation } from '../environment/FlagAnimation.js';
+import { Birds } from '../environment/Birds.js';
 import { VEHICLE_BUILDERS, disposeSharedVehicleParts } from '../vehicles/vehicleModels.js';
 import { Vehicle } from '../vehicles/Vehicle.js';
 import { ModelLoader } from '../assets/ModelLoader.js';
@@ -13,15 +14,18 @@ import { VehicleTracker } from '../tracking/VehicleTracker.js';
 import { createProvider } from '../tracking/GPSDataProviders.js';
 import { TrackingMarkers } from '../tracking/TrackingMarkers.js';
 
-/** Lane layout on the bridge deck (PadmaBridge.METRICS.lanes = [-7.6, -2.9, 2.9, 7.6]). */
+/** Lane layout on the bridge deck (PadmaBridge.METRICS.lanes = [-11.2, -4.1, 4.1, 11.2]).
+ *  The train runs on the lower (railway) deck inside the truss. */
 const LANE_BY_TYPE = {
-    truck: { laneZ: 7.6,  direction: 1,  startX: -60 },
-    bus:   { laneZ: 2.9,  direction: 1,  startX: 60 },
-    car:   { laneZ: -2.9, direction: -1, startX: 20 },
+    truck: { laneZ: 11.2, direction: 1,  startX: -60 },
+    bus:   { laneZ: 4.1,  direction: 1,  startX: 60 },
+    car:   { laneZ: -4.1, direction: -1, startX: 20 },
+    train: { laneZ: PadmaBridge.METRICS.tracks[1], direction: -1, startX: 260, rail: true },
 };
-const VEHICLE_LENGTH = { bus: 12, truck: 10, car: 4.6 };
+const VEHICLE_LENGTH = { bus: 12, truck: 10, car: 4.6, train: 118 };
 /** vehicles are drawn larger than life so they read clearly at this camera distance */
 const VEHICLE_SCALE = 1.8;
+const SCALE_BY_TYPE = { train: 1.3 };
 
 /**
  * The whole login-page 3D scene: Padma Bridge over the river, the national
@@ -75,7 +79,7 @@ export class GPSScene {
         this.scene.background = new THREE.Color(haze);
 
         this.camera = new THREE.PerspectiveCamera(50, 1, 1, 6000);
-        this.camBase = new THREE.Vector3(-40, 80, 250);
+        this.camBase = new THREE.Vector3(-40, 90, 250);   // a little higher so the road deck is visible
         this.target = new THREE.Vector3(10, 12, 0);
         this.lookTarget = this.target.clone();
 
@@ -124,6 +128,7 @@ export class GPSScene {
             position: monumentPos, rotationY: toCam, groundY, quality: this.quality,
         });
         this.flag = new FlagAnimation(this.scene, this.materials, { position: flagPos, quality: this.quality });
+        this.birds = new Birds(this.scene, { quality: this.quality });
 
         // optional GLB models (the Blade view only lists files that exist)
         this.models = new ModelLoader(this.config.models || {});
@@ -176,19 +181,21 @@ export class GPSScene {
         for (const data of list) {
             const type = VEHICLE_BUILDERS[data.type] ? data.type : 'car';
             const lane = LANE_BY_TYPE[type];
+            const scale = SCALE_BY_TYPE[type] || VEHICLE_SCALE;
+            const isRail = !!lane.rail;
 
             // procedural model always provides wheels/lights metadata; a GLB replaces its body
             let model = VEHICLE_BUILDERS[type](this.materials, data.color);
-            const glb = await this.models.load(type, { targetLength: VEHICLE_LENGTH[type] * VEHICLE_SCALE, castShadow });
+            const glb = await this.models.load(type, { targetLength: VEHICLE_LENGTH[type] * scale, castShadow });
             if (glb) {
                 const box = new THREE.Box3().setFromObject(glb);
-                model = { group: glb, wheels: [], wheelRadius: 1, length: VEHICLE_LENGTH[type] * VEHICLE_SCALE, height: box.max.y };
+                model = { group: glb, wheels: [], wheelRadius: 1, length: VEHICLE_LENGTH[type] * scale, height: box.max.y };
             } else {
                 model.group.traverse(o => { if (o.isMesh) { o.castShadow = castShadow; o.receiveShadow = true; } });
-                model.group.scale.setScalar(VEHICLE_SCALE);
-                model.wheelRadius *= VEHICLE_SCALE;
-                model.height *= VEHICLE_SCALE;
-                model.length *= VEHICLE_SCALE;
+                model.group.scale.setScalar(scale);
+                model.wheelRadius *= scale;
+                model.height *= scale;
+                model.length *= scale;
             }
             this.scene.add(model.group);
 
@@ -199,10 +206,11 @@ export class GPSScene {
                 laneZ: data.laneZ ?? lane.laneZ,
                 direction: data.direction ?? lane.direction,
                 startX: data.startX ?? lane.startX,
-                roadY,
+                roadY: isRail ? PadmaBridge.METRICS.railY : roadY,
                 // loop points sit just outside the visible part of the bridge
-                wrapMin: -270,
-                wrapMax: 540,
+                // (the long train needs extra room so its last coach is off-screen too)
+                wrapMin: isRail ? -270 - model.length : -270,
+                wrapMax: isRail ? 540 + model.length : 540,
             }));
         }
     }
@@ -281,6 +289,7 @@ export class GPSScene {
         this.sky.update(this.camera, t);
         this.water.update(delta, t);
         this.flag.update(delta, t);
+        this.birds?.update(delta, t);
         for (const v of this.vehicles) v.update(delta, this.tracker.get(v.id));
 
         this.renderer.render(this.scene, this.camera);
@@ -295,7 +304,7 @@ export class GPSScene {
         this.markers?.dispose();
         this.vehicles.forEach(v => v.dispose());
         disposeSharedVehicleParts();
-        [this.sky, this.water, this.bridge, this.terrain, this.monument, this.flag].forEach(o => o?.dispose());
+        [this.sky, this.water, this.bridge, this.terrain, this.monument, this.flag, this.birds].forEach(o => o?.dispose());
         this.models?.dispose();
         this.materials?.dispose();
         this.renderer?.dispose();

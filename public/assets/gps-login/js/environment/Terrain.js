@@ -128,7 +128,7 @@ export class Terrain {
         for (const c of this.keepClear) {
             if ((x - c.x) ** 2 + (z - c.z) ** 2 < c.r * c.r) return false;
         }
-        return Math.abs(z) > 22;        // never under the bridge deck
+        return Math.abs(z) > 26;        // never under the (widened) bridge deck
     }
 
     #samplePoints(poly, count, margin = 12) {

@@ -133,4 +133,69 @@ export function buildCar(materials, color = '#e9edf2') {
     return { group: g, wheels: w, wheelRadius: .34, length: L, height: 1.6 + clear };
 }
 
-export const VEHICLE_BUILDERS = { bus: buildBus, truck: buildTruck, car: buildCar };
+/**
+ * Bangladesh Railway style passenger train: diesel locomotive + coaches.
+ * The group origin is the middle of the locomotive (that is where the GPS marker sits);
+ * the coaches trail behind it along -X.
+ */
+export function buildTrain(materials, color = '#1e6b4f', coaches = 5) {
+    const p = sharedParts(materials);
+    const g = new THREE.Group();
+    const W = 3.0, clear = .95;
+    const locoL = 17, coachL = 19, gap = 1.1;
+
+    const locoBody = materials.standard('train-loco', { color: '#c8322b', roughness: .45, metalness: .3 });
+    const locoBand = materials.standard('train-loco-band', { color: '#f2c230', roughness: .5 });
+    const coachBody = materials.standard(`train-coach-${color}`, { color, roughness: .5, metalness: .25 });
+    const coachBand = materials.standard('train-coach-band', { color: '#efe6cf', roughness: .55 });
+    const roofMat = materials.standard('train-roof', { color: '#8d949b', roughness: .55, metalness: .4 });
+    const windowMat = materials.get('train-window', () => new THREE.MeshStandardMaterial({
+        color: '#1d2a36', emissive: '#ffe7a8', emissiveIntensity: .25, roughness: .2, metalness: .5,
+    }));
+    const bogieMat = p.chassis;
+
+    const wheelList = [];
+    const bogie = (x) => {
+        part(g, p.box, bogieMat, [3.2, .55, W - .3], [x, clear - .25, 0], false);
+        for (const dx of [-.95, .95]) {
+            for (const s of [-1, 1]) {
+                const w = part(g, p.wheel, p.tyre, [.48, .48, .22], [x + dx, .48, s * (W / 2 - .45)], false);
+                wheelList.push(w);
+            }
+        }
+    };
+
+    // ---- locomotive (front = +X) -------------------------------------
+    const H = 3.4;
+    part(g, p.box, locoBody, [locoL, H, W], [0, clear + H / 2, 0]);
+    part(g, p.box, locoBand, [locoL + .02, .45, W + .02], [0, clear + 1.05, 0], false);
+    part(g, p.box, roofMat, [locoL - 1.5, .35, W - .5], [-.4, clear + H + .17, 0]);
+    // sloped cab nose + windscreen
+    const nose = part(g, p.box, locoBody, [1.6, 1.4, W - .05], [locoL / 2 + .45, clear + .9, 0]);
+    nose.rotation.z = -.35;
+    part(g, p.box, p.glass, [.1, 1.0, W - .4], [locoL / 2 + .02, clear + H - .9, 0], false);
+    part(g, p.box, p.glass, [2.2, .8, W + .04], [locoL / 2 - 1.7, clear + H - .9, 0], false);
+    part(g, p.box, p.head, [.1, .35, .5], [locoL / 2 + .9, clear + .6, 0], false);
+    bogie(locoL / 2 - 3.2); bogie(-locoL / 2 + 3.2);
+
+    // ---- coaches -------------------------------------------------------
+    let x = -locoL / 2 - gap - coachL / 2;
+    for (let i = 0; i < coaches; i++) {
+        const cH = 3.6;
+        part(g, p.box, coachBody, [coachL, cH, W], [x, clear + cH / 2, 0]);
+        part(g, p.box, coachBand, [coachL + .02, 1.05, W + .02], [x, clear + 2.2, 0], false);
+        // row of windows on both sides
+        part(g, p.box, windowMat, [coachL - 2.2, .7, W + .05], [x, clear + 2.2, 0], false);
+        part(g, p.box, roofMat, [coachL - .2, .4, W - .2], [x, clear + cH + .2, 0]);
+        // dark gangway between cars
+        part(g, p.box, bogieMat, [gap + .1, 2.6, W - .8], [x + coachL / 2 + gap / 2, clear + 1.6, 0], false);
+        bogie(x + coachL / 2 - 3); bogie(x - coachL / 2 + 3);
+        x -= coachL + gap;
+    }
+    part(g, p.box, p.tail, [.1, .35, .5], [x + coachL / 2 + gap - .05, clear + .7, 0], false);
+
+    const length = locoL + coaches * (coachL + gap);
+    return { group: g, wheels: wheelList, wheelRadius: .48, length, height: clear + 4.3 };
+}
+
+export const VEHICLE_BUILDERS = { bus: buildBus, truck: buildTruck, car: buildCar, train: buildTrain };

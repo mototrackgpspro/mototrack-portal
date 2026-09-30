@@ -42,7 +42,7 @@
 
         // Optional GLB models: only files that really exist are passed to the scene
         $__models = [];
-        foreach (['bus', 'truck', 'car', 'bridge' => 'padma-bridge', 'monument'] as $__key => $__file) {
+        foreach (['bus', 'truck', 'car', 'train', 'bridge' => 'padma-bridge', 'monument'] as $__key => $__file) {
             $__key = is_int($__key) ? $__file : $__key;
             if (file_exists(public_path('assets/3d/' . $__file . '.glb'))) {
                 $__models[$__key] = asset('assets/3d/' . $__file . '.glb');
@@ -60,6 +60,7 @@
                 ['id' => 'BUS-102',   'type' => 'bus',   'speed' => 42, 'status' => 'moving', 'lat' => 23.4460, 'lng' => 90.2620, 'direction' => 1],
                 ['id' => 'TRUCK-205', 'type' => 'truck', 'speed' => 35, 'status' => 'moving', 'lat' => 23.4455, 'lng' => 90.2580, 'direction' => 1],
                 ['id' => 'CAR-301',   'type' => 'car',   'speed' => 55, 'status' => 'online', 'lat' => 23.4450, 'lng' => 90.2700, 'direction' => -1],
+                ['id' => 'TRAIN-701', 'type' => 'train', 'speed' => 60, 'status' => 'moving', 'lat' => 23.4452, 'lng' => 90.2750, 'direction' => -1],
             ],
         ];
     @endphp
