@@ -14,6 +14,7 @@ use Carbon\Carbon;
  *  - SMS is sent once a day on 28, 29 and 30 September (2 days before, 1 day before, expiry day)
  *  - the device is deactivated on 30 September at 12:00 PM Bangladesh time
  *  - devices of CORPORATE users are never deactivated automatically (they still get the SMS)
+ *  - once the device has expired / been deactivated, one "expired" SMS is sent (whoever deactivated it)
  */
 class DeviceExpirySupervisorCommand extends Command
 {
@@ -43,6 +44,7 @@ class DeviceExpirySupervisorCommand extends Command
     {
         $this->sendExpiryAlerts();
         $this->deactivateExpired();
+        $this->sendExpiredNotices();
 
         $this->info("DONE");
     }
@@ -159,6 +161,85 @@ class DeviceExpirySupervisorCommand extends Command
         }
 
         $this->info("Devices deactivated: {$deactivated}, corporate skipped: {$skippedCorporate}");
+    }
+
+    /**
+     * One "expired" SMS per device + expiry date, after the device has expired or been deactivated
+     * (by this command at 12 PM or by the standard GPSWox expiration check). Looks back 3 days so a
+     * missed run still sends it.
+     */
+    private function sendExpiredNotices()
+    {
+        $now = Carbon::now(self::TIMEZONE);
+
+        $devices = Device::with('users')
+            ->whereNotNull('expiration_date')
+            ->where('expiration_date', '!=', '0000-00-00 00:00:00')
+            ->where('expiration_date', '!=', '0000-00-00')
+            ->where('expiration_date', '>=', $this->dbTime($now->copy()->subDays(3)->startOfDay()))
+            ->where('expiration_date', '<=', $this->dbTime($now->copy()->endOfDay()))
+            ->get();
+
+        $sent = 0;
+
+        foreach ($devices as $device) {
+            $expiryDay = $this->expiryDay($device);
+            if (!$expiryDay) continue;
+
+            $tag = "Device #{$device->id} \"{$device->name}\" (exp {$device->expiration_date})";
+
+            $expiredAt = Carbon::parse($device->expiration_date, config('app.timezone'))->setTimezone(self::TIMEZONE);
+            $isExpired = $now->greaterThanOrEqualTo($expiredAt)
+                || (!$device->active && $this->deactivationTimePassed($expiryDay));
+
+            if (!$isExpired) { $this->debug("$tag -> expired SMS: not expired yet"); continue; }
+
+            if ($device->users->isEmpty()) { $this->debug("$tag -> expired SMS SKIP: no users attached"); continue; }
+
+            foreach ($device->users as $user) {
+                $utag = "$tag user #{$user->id} {$user->email}";
+
+                if (empty($user->phone_number)) { $this->debug("$utag -> expired SMS SKIP: user has no phone number"); continue; }
+
+                $cacheKey = "device_expired_sms:{$device->id}:{$user->id}:" . $expiryDay->format('Y-m-d');
+                if (Cache::has($cacheKey)) { $this->debug("$utag -> expired SMS SKIP: already sent"); continue; }
+
+                $body = $this->expiredMessage($device, $expiryDay);
+
+                if ($this->option('dry-run')) {
+                    $this->debug("$utag -> WOULD SEND expired SMS to {$user->phone_number}: {$body}");
+                    continue;
+                }
+
+                try {
+                    $this->sendExpirySms($user, $user->phone_number, $body);
+                    Cache::put($cacheKey, 1, now()->addDays(10));
+                    $sent++;
+                    $this->debug("$utag -> expired SMS SENT to {$user->phone_number}");
+                } catch (\Throwable $e) {
+                    $this->debug("$utag -> expired SMS FAILED: " . $e->getMessage());
+                    \Log::error('DeviceExpirySupervisor: expired SMS failed', [
+                        'device_id' => $device->id, 'user_id' => $user->id, 'error' => $e->getMessage(),
+                    ]);
+                }
+            }
+        }
+
+        $this->info("Expired SMS sent: {$sent}");
+    }
+
+    private function expiredMessage(Device $device, Carbon $expiryDay): string
+    {
+        $vehicle = trim((string) $device->name);
+        $plate   = trim((string) $device->plate_number);
+
+        if ($plate !== '' && strcasecmp($plate, $vehicle) !== 0) {
+            $vehicle .= " ({$plate})";
+        }
+
+        return "Your vehicle {$vehicle} expired on " . $expiryDay->format('d M Y')
+            . ($device->active ? '' : ' and tracking is stopped')
+            . ". Renew now bKash: " . self::SMS_BKASH;
     }
 
     /**

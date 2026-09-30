@@ -120,9 +120,11 @@ class Kernel extends ConsoleKernel {
             ->everyMinute()
             ->withoutOverlapping();
 
+        // hourly: SMS on the last 3 days, deactivation at 12 PM, "expired" SMS right after
         $schedule
             ->command('devices:expiry_supervisor')
-            ->daily();
+            ->hourly()
+            ->withoutOverlapping();
     }
 
     /**

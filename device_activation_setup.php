@@ -77,9 +77,6 @@ $FORMATS = [
         ['brand' => 'Concox / GT06 protocol', 'model' => 'GT06, GT06N, JM01, WeTrack, GV20, AT4 (and GT06 clones)', 'commands' => [
             'APN,%APNNAME%#',
             'SERVER,1,{HOST},{PORT},0#',
-            'GMT,E,6,0#',
-            'TIMER,10,300#',
-            'RESET#',
         ]],
     ],
     'gps103' => [
