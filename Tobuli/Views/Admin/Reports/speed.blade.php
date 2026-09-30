@@ -525,4 +525,5 @@
     });
 })(jQuery);
 </script>
+@include('admin::Reports.partials.searchable_select')
 @stop
