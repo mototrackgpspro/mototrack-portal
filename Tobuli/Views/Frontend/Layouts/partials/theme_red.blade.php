@@ -329,4 +329,21 @@
         background-color:var(--mt-red-dark) !important;
         border-color:var(--mt-red-dark) !important;
     }
+
+    /* map cluster markers: outer ring red, inner ring green, centre yellow */
+    html body .cluster .cluster-inner:before,
+    html body .cluster.cluster-large .cluster-inner:before{
+        border-color:#e11d2e #e11d2e transparent #e11d2e !important;
+    }
+    html body .cluster .cluster-inner:after,
+    html body .cluster.cluster-large .cluster-inner:after{
+        border-color:#16a34a #16a34a transparent #16a34a !important;
+    }
+    html body .cluster .cluster-inner b,
+    html body .cluster.cluster-large .cluster-inner b{
+        background:#facc15 !important;
+        color:#1f2937 !important;
+        font-weight:800;
+        box-shadow:0 0 0 2px #fff, 0 2px 6px rgba(0,0,0,.25);
+    }
 </style>
