@@ -81,7 +81,9 @@ class DeviceConfigController extends Controller
         if ($this
             ->configService
             ->setSmsManager($smsSenderService)
-            ->configureDevice($device->sim_number, $apnData, $config->commands)
+            ->configureDevice($device->sim_number, $apnData, $config->commands, [
+                'device' => $device, 'config' => $config, 'user' => Auth::user(), 'source' => 'Map',
+            ])
         ) {
             return ['status' => 2];
         }

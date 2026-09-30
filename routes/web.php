@@ -296,6 +296,7 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::get('reports/distance-report/movement-summary', ['as' => 'reports.distance_report_movement_summary', 'uses' => 'DistanceReportController@movementSummary']);
     Route::get('reports/payment-report', ['as' => 'reports.payment_report', 'uses' => 'PaymentReportController@index']);
     Route::get('reports/alert-report', ['as' => 'reports.alert_report', 'uses' => 'AlertReportController@index']);
+    Route::get('reports/device-activation-report', ['as' => 'reports.device_activation_report', 'uses' => 'DeviceActivationReportController@index']);
     
     Route::resource('reports', 'ReportsController', ['except' => ['edit', 'update', 'destroy']]);
 
