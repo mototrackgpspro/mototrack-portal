@@ -16,9 +16,11 @@
         var img = new Image();
         img.onload = function () {
             try {
-                var w = img.naturalWidth, h = img.naturalHeight;
+                // work on a small copy: a big logo would make the clean-up slow and delay the car
+                var k = Math.min(1, 400 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+                var w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
                 var c = document.createElement('canvas'); c.width = w; c.height = h;
-                var ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0);
+                var ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, w, h);
                 var id = ctx.getImageData(0, 0, w, h), d = id.data;
                 var top = h, left = w, right = -1, bottom = -1;
                 for (var y = 0; y < h; y++) {
@@ -67,9 +69,10 @@
     window.mtCarLoader = function (container, jsonUrl, logoUrl, onReady) {
         if (!container || !window.lottie) return;
 
-        var json = null, logo, pending = 2;
+        var json = null, logo, pending = 2, started = false;
         function start() {
-            if (--pending) return;
+            if (--pending > 0 || started) return;
+            started = true;
             try {
                 var anim = lottie.loadAnimation({
                     container: container, renderer: 'svg', loop: true, autoplay: true,
@@ -86,6 +89,9 @@
             .then(function (d) { json = d; start(); })
             .catch(function () { start(); });
 
-        cleanLogo(logoUrl, function (l) { logo = l; start(); });
+        // never let the logo hold the car back: after 700 ms start without it
+        var logoDone = false;
+        var logoTimer = setTimeout(function () { if (!logoDone) { logoDone = true; start(); } }, 700);
+        cleanLogo(logoUrl, function (l) { if (logoDone) return; logoDone = true; clearTimeout(logoTimer); logo = l; start(); });
     };
 })();

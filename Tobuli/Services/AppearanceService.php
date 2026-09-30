@@ -10,7 +10,7 @@ use Validator;
 
 class AppearanceService
 {
-    const ALLOWED_EXTENSIONS = ['png', 'jpg', 'jpeg', 'jfif', 'gif', 'svg', 'ico'];
+    const ALLOWED_EXTENSIONS = ['png', 'jpg', 'jpeg', 'jfif', 'gif', 'svg', 'ico', 'webp'];
 
     /**
      * @var User
@@ -317,7 +317,16 @@ class AppearanceService
         $this->settings = null;
 
         if (empty($this->user)) {
-            return settings('main_settings', array_merge(settings('main_settings'), $settings));
+            // settings() reports "false" when nothing changed (e.g. only a logo was uploaded),
+            // which showed "validation.invalid_value" although the upload worked - treat that as success
+            try {
+                settings('main_settings', array_merge((array) settings('main_settings'), $settings));
+            } catch (\Throwable $e) {
+                \Log::error('Appearance settings save failed: ' . $e->getMessage());
+                return false;
+            }
+
+            return true;
         }
 
         $this->user->setSettings('appearance', $settings, true);

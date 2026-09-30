@@ -95,9 +95,75 @@
         <div class="gps-card">
 
             @if (Appearance::assetFileExists('logo'))
-                {{-- company logo from Setup (full card width, scales with the screen) --}}
+                @php
+                    // Remove the white background of the uploaded logo ON THE SERVER (once, cached as a PNG
+                    // next to the logo), so it works in every browser and also when the image comes from a
+                    // different host (the browser blocks the in-page clean-up then).
+                    $__logoUrl = Appearance::getAssetFileUrl('logo');
+                    try {
+                        $__src = Appearance::getAssetFilePath('logo');
+                        $__ext = strtolower(pathinfo((string) $__src, PATHINFO_EXTENSION));
+                        if ($__src && is_file($__src) && $__ext !== 'svg' && function_exists('imagecreatefromstring')) {
+                            $__name = 'login-logo-clean-' . substr(md5($__src . '|' . filemtime($__src) . '|v2'), 0, 12) . '.png';
+                            $__dst  = dirname($__src) . DIRECTORY_SEPARATOR . $__name;
+                            if (!is_file($__dst)) {
+                                $__info = @getimagesize($__src);
+                                if ($__info && $__info[0] * $__info[1] <= 30000000) {
+                                    $__im = @imagecreatefromstring(file_get_contents($__src));
+                                    if ($__im) {
+                                        $__w = imagesx($__im); $__h = imagesy($__im);
+                                        if ($__w > 1400) {                               // enough for the card, keeps it light
+                                            $__nh = (int) round($__h * 1400 / $__w);
+                                            $__s = imagecreatetruecolor(1400, $__nh);
+                                            imagealphablending($__s, false); imagesavealpha($__s, true);
+                                            imagefill($__s, 0, 0, imagecolorallocatealpha($__s, 0, 0, 0, 127));
+                                            imagecopyresampled($__s, $__im, 0, 0, 0, 0, 1400, $__nh, $__w, $__h);
+                                            imagedestroy($__im); $__im = $__s; $__w = 1400; $__h = $__nh;
+                                        } elseif (!imageistruecolor($__im)) {
+                                            imagepalettetotruecolor($__im);
+                                        }
+                                        imagealphablending($__im, false); imagesavealpha($__im, true);
+                                        $__t = $__h; $__l = $__w; $__r = -1; $__b = -1;
+                                        for ($__y = 0; $__y < $__h; $__y++) {
+                                            for ($__x = 0; $__x < $__w; $__x++) {
+                                                $__c = imagecolorat($__im, $__x, $__y);
+                                                $__a = ($__c >> 24) & 0x7F;                 // 0 opaque .. 127 transparent
+                                                $__R = ($__c >> 16) & 0xFF; $__G = ($__c >> 8) & 0xFF; $__B = $__c & 0xFF;
+                                                $__m = min($__R, $__G, $__B);
+                                                if ($__m > 228 && $__a < 127) {           // white / near white -> see-through (soft edge)
+                                                    $__op = (127 - $__a) / 127 * min(1, (255 - $__m) / 27);
+                                                    $__a = 127 - (int) round($__op * 127);
+                                                    imagesetpixel($__im, $__x, $__y, ($__a << 24) | ($__R << 16) | ($__G << 8) | $__B);
+                                                }
+                                                if ($__a < 110) {
+                                                    if ($__x < $__l) $__l = $__x; if ($__x > $__r) $__r = $__x;
+                                                    if ($__y < $__t) $__t = $__y; if ($__y > $__b) $__b = $__y;
+                                                }
+                                            }
+                                        }
+                                        if ($__r >= 0) {
+                                            $__cw = $__r - $__l + 1; $__ch = $__b - $__t + 1;
+                                            $__o = imagecreatetruecolor($__cw, $__ch);
+                                            imagealphablending($__o, false); imagesavealpha($__o, true);
+                                            imagecopy($__o, $__im, 0, 0, $__l, $__t, $__cw, $__ch);
+                                            @imagepng($__o, $__dst, 6);
+                                            imagedestroy($__o);
+                                        }
+                                        imagedestroy($__im);
+                                    }
+                                }
+                            }
+                            if (is_file($__dst)) {
+                                $__logoUrl = asset(ltrim(str_replace('\\', '/', str_replace(public_path(), '', $__dst)), '/')) . '?v=' . filemtime($__dst);
+                            }
+                        }
+                    } catch (\Throwable $e) {
+                        \Log::warning('Login logo clean-up: ' . $e->getMessage());
+                    }
+                @endphp
+                {{-- company logo from Setup (full card width, scales with the screen, no white plate) --}}
                 <a class="gps-logo" href="{{ route('home') }}" aria-label="MotoTrack24 home">
-                    <img id="gpsLogo" src="{{ Appearance::getAssetFileUrl('logo') }}" alt="MotoTrack24 - Smart GPS Vehicle Tracking System">
+                    <img id="gpsLogo" src="{{ $__logoUrl }}" alt="MotoTrack24 - Smart GPS Vehicle Tracking System">
                 </a>
                 <script>
                 /* the uploaded logo has a white background and wide empty margins:

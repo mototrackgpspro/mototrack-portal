@@ -7,10 +7,11 @@ class AdminLogoUploadValidator extends Validator {
      */
     public $rules = [
         'update' => [
-            'login_page_logo' => 'image|mimes:jpeg,jpg,png,gif,svg|max:20000|dimensions:min_width=50',
-            'frontpage_logo' => 'image|mimes:jpeg,jpg,png,gif,svg|dimensions:max_height=500|max:20000',
-            'favicon' => 'image|mimes:ico,png,jpg,jpeg,gif,svg|dimensions:min_width=16,min_height=16|max:20000',
-            'background' => 'image|mimes:jpeg,jpg,png,gif|max:20000|dimensions:min_width=1024',
+            // high-quality logos allowed: any pixel size, up to 20 MB (no height/width limit)
+            'login_page_logo' => 'image|mimes:jpeg,jpg,png,gif,svg,webp|max:20480',
+            'frontpage_logo'  => 'image|mimes:jpeg,jpg,png,gif,svg,webp|max:20480',
+            'favicon'         => 'image|mimes:ico,png,jpg,jpeg,gif,svg,webp|max:20480|dimensions:min_width=16,min_height=16,max_width=2048,max_height=2048',
+            'background'      => 'image|mimes:jpeg,jpg,png,gif,webp|max:20480|dimensions:min_width=1024,max_width=8000,max_height=8000',
 
             'welcome_text' => 'max:255',
             'bottom_text' => 'max:2000',

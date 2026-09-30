@@ -6,6 +6,10 @@
     <div class="panel-body">
         {!! Form::open(array('route' => 'admin.main_server_settings.logo_save', 'method' => 'POST', 'class' => 'form form-horizontal', 'enctype' => 'multipart/form-data', 'id' => 'logos-form')) !!}
 
+        <div class="ms-card">
+        <div class="ms-section"><span class="ms-ico"><i class="fa fa-picture-o"></i></span><div><b>Brand</b><small>Portal logo, favicon and colour theme</small></div></div>
+        <div class="ms-hint"><i class="fa fa-info-circle"></i> High-quality logos are welcome: PNG, JPG, GIF, SVG or WEBP up to 20 MB, any pixel size. A PNG with a transparent background looks best.</div>
+
             <div class="row">
                 <div class="col-xs-6">
                     <div class="form-group">
@@ -22,7 +26,7 @@
                                     <img src="{{ Appearance::getAssetFileUrl('logo') }}" alt="Logo" class="img-responsive" id="img-frontpage-logo">
                                 @endif
                                 <img src="{{ asset('assets/images/no-image.jpg') }}" class="no-image img-responsive">
-                                {!! Form::file('frontpage_logo', ['class' => 'hidden', 'id' => 'frontpage_logo', 'onChange' => 'readImage(this, "#img-frontpage-logo")']) !!}
+                                {!! Form::file('frontpage_logo', ['class' => 'hidden', 'accept' => 'image/*', 'id' => 'frontpage_logo', 'onChange' => 'readImage(this, "#img-frontpage-logo")']) !!}
                             </div>
                         </div>
                     </div>
@@ -43,7 +47,7 @@
                                     <img src="{{ Appearance::getAssetFileUrl('favicon') }}" alt="Logo" class="img-responsive" id="img-favicon">
                                 @endif
                                 <img src="{{ asset('assets/images/no-image.jpg') }}" class="no-image img-responsive">
-                                {!! Form::file('favicon', ['class' => 'hidden', 'id' => 'favicon', 'onChange' => 'readImage(this, "#img-favicon")']) !!}
+                                {!! Form::file('favicon', ['class' => 'hidden', 'accept' => 'image/*', 'id' => 'favicon', 'onChange' => 'readImage(this, "#img-favicon")']) !!}
                             </div>
                         </div>
                     </div>
@@ -59,7 +63,9 @@
                 </div>
             </div>
 
-            <hr>
+        </div>
+        <div class="ms-card">
+        <div class="ms-section"><span class="ms-ico"><i class="fa fa-sign-in"></i></span><div><b>Login Page</b><small>Logo, background image and colours of the sign-in page</small></div></div>
 
             <div class="row">
                 <div class="col-xs-6">
@@ -77,7 +83,7 @@
                                 <img src="{{ Appearance::getAssetFileUrl('logo-main') }}" alt="Logo" class="img-responsive" id="img-login-page-logo">
                                 @endif
                                 <img src="{{ asset('assets/images/no-image.jpg') }}" class="no-image img-responsive">
-                                {!! Form::file('login_page_logo', ['class' => 'hidden', 'id' => 'login_page_logo', 'onChange' => 'readImage(this, "#img-login-page-logo")']) !!}
+                                {!! Form::file('login_page_logo', ['class' => 'hidden', 'accept' => 'image/*', 'id' => 'login_page_logo', 'onChange' => 'readImage(this, "#img-login-page-logo")']) !!}
                             </div>
                         </div>
                     </div>
@@ -98,7 +104,7 @@
                                 <img src="{{ Appearance::getAssetFileUrl('background') }}" alt="Logo" class="img-responsive" id="img-backgroud">
                                 @endif
                                 <img src="{{ asset('assets/images/no-image.jpg') }}" class="no-image img-responsive">
-                                {!! Form::file('background', ['class' => 'hidden', 'id' => 'background', 'onChange' => 'readImage(this, "#img-backgroud")']) !!}
+                                {!! Form::file('background', ['class' => 'hidden', 'accept' => 'image/*', 'id' => 'background', 'onChange' => 'readImage(this, "#img-backgroud")']) !!}
                             </div>
                         </div>
                     </div>
@@ -141,6 +147,9 @@
                 </div>
             </div>
 
+        </div>
+        <div class="ms-card">
+        <div class="ms-section"><span class="ms-ico"><i class="fa fa-font"></i></span><div><b>Texts &amp; App Links</b><small>Welcome text, footer text and mobile app store links</small></div></div>
             <div class="form-group">
                 {!! Form::label('welcome_text', trans('validation.attributes.welcome_text'), ['class' => 'col-xs-12 control-label"']) !!}
                 <div class="col-xs-12">
@@ -168,6 +177,7 @@
                     {!! Form::text('google_play_link', Appearance::getSetting('google_play_link'), ['class' => 'form-control', 'placeholder' => 'http://']) !!}
                 </div>
             </div>
+        </div>
         {!! Form::close() !!}
     </div>
 
