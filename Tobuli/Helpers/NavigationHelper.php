@@ -54,7 +54,7 @@ function getNavigation() {
     }
 
     $items[] = [
-        'title' => '<i class="icon content"></i> ' . '<span class="text">' .  trans('admin.content') . '</span>',
+        'title' => '<i class="icon content"></i> ' . '<span class="text">Resources</span>',
         'route' => '',
     ];
 
@@ -116,7 +116,7 @@ function getNavigation() {
         ];
 
         $items[3] = [
-            'title' => '<i class="icon content"></i> ' . '<span class="text">' .  trans('admin.content') . '</span>',
+            'title' => '<i class="icon content"></i> ' . '<span class="text">Resources</span>',
             'route' => '',
             'childs' => [
                 [
