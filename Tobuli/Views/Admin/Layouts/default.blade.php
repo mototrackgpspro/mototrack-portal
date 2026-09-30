@@ -451,6 +451,90 @@
       }
       .content .table-list > tbody > tr:hover{ background:#fafcff; }
       .content .table-list .checkbox label{ margin:0; }
+
+      /* ============ COMMON TABLE DESIGN (all admin list tables, same look as Users) ============ */
+      .content .panel-default > .panel-body[data-table],
+      .content .panel-default > .panel-body:has(> .table-responsive){ padding:0; }
+      .content .panel-default .table-responsive{ border:0; margin:0; }
+      .content .panel-default .table-list{ border-collapse:separate; border-spacing:0; width:100%; }
+      .content .panel-default .table-list > thead > tr > th{
+        background:var(--mt-red-soft2, #fff5f6);
+        color:#475569; font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.04em;
+        padding:12px 14px; border-top:0; border-bottom:1px solid #f6d5d9 !important; vertical-align:middle;
+      }
+      .content .panel-default .table-list > thead > tr > th a{ color:#475569; }
+      .content .panel-default .table-list > tbody > tr > td{
+        padding:12px 14px; border-top:0; border-bottom:1px solid #eef0f4; vertical-align:middle;
+        color:#1f2937; font-size:13.5px;
+      }
+      .content .panel-default .table-list > tbody > tr:not(.row-table-inner){ transition:background .15s ease; }
+      .content .panel-default .table-list > tbody > tr:not(.row-table-inner):hover > td{ background:#fafbfd; }
+      .content .panel-default .table-list > tbody > tr:hover{ background:transparent; }
+      .content .panel-default .table-list > tbody > tr.row-table-inner > td{ padding:0; border-bottom:0; background:#f8fafc; }
+      .content .panel-default .table-list > tbody > tr.row-table-inner > td.in{ padding:10px 14px; border-bottom:1px solid #eef0f4; }
+      .content .panel-default .table-list td.no-data{ text-align:center; padding:40px 10px !important; color:#6b7280; }
+
+      /* status labels -> soft pills */
+      .content .panel-default .table-list .label{
+        display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px;
+        font-size:11.5px; font-weight:700; line-height:1.2; letter-spacing:0; white-space:nowrap;
+      }
+      .content .panel-default .table-list .label:before{ content:''; width:6px; height:6px; border-radius:50%; background:currentColor; flex-shrink:0; }
+      .content .panel-default .table-list .label-success{ background:#dcfce7; color:#15803d; }
+      .content .panel-default .table-list .label-danger { background:#fee2e2; color:#dc2626; }
+      .content .panel-default .table-list .label-info   { background:#e0e7ff; color:#4338ca; }
+      .content .panel-default .table-list .label-primary{ background:#dbeafe; color:#1d4ed8; }
+      .content .panel-default .table-list .label-warning{ background:#fef3c7; color:#b45309; }
+      .content .panel-default .table-list .label-default{ background:#f1f5f9; color:#475569; }
+
+      /* buttons inside rows (Pay, etc.) and action icons */
+      .content .panel-default .table-list td .btn:not(.icon){ border-radius:8px; font-weight:700; }
+      .content .panel-default .table-list td.actions{ white-space:nowrap; text-align:right; }
+      .content .panel-default .table-list td.actions .btn.icon{
+        width:32px; height:32px; border-radius:9px; border:1px solid #e3e7ee; background-color:#fff;
+        background-position:center; margin-left:4px; transition:all .15s ease;
+      }
+      .content .panel-default .table-list td.actions .btn.icon:hover{ background-color:var(--mt-red-soft, #fdecee); border-color:var(--mt-red, #e11d2e); }
+      .content .panel-default .table-list td.actions .dropdown-menu{ border-radius:10px; padding:6px; border:1px solid #e8ebf0; box-shadow:0 14px 30px -12px rgba(15,23,42,.3); }
+      .content .panel-default .table-list td.actions .dropdown-menu > li > a{ border-radius:7px; padding:8px 12px; font-size:13px; }
+      .content .panel-default .table-list td.actions .dropdown-menu > li > a:hover{ background:var(--mt-red-soft2, #fff5f6); color:var(--mt-red, #e11d2e); }
+
+      /* table scrollbars: taller, in the red theme (all tables & report scroll areas) */
+      .content .table-responsive,
+      .content .panel-body,
+      .content [class$="-scroll"],
+      .content .off-body{
+        scrollbar-width:auto;
+        scrollbar-color:var(--mt-red, #e11d2e) #fde2e4;
+      }
+      .content .table-responsive::-webkit-scrollbar,
+      .content .panel-body::-webkit-scrollbar,
+      .content [class$="-scroll"]::-webkit-scrollbar,
+      .content .off-body::-webkit-scrollbar{ height:14px; width:12px; }
+      .content .table-responsive::-webkit-scrollbar-track,
+      .content .panel-body::-webkit-scrollbar-track,
+      .content [class$="-scroll"]::-webkit-scrollbar-track,
+      .content .off-body::-webkit-scrollbar-track{ background:#fde2e4; border-radius:10px; }
+      .content .table-responsive::-webkit-scrollbar-thumb,
+      .content .panel-body::-webkit-scrollbar-thumb,
+      .content [class$="-scroll"]::-webkit-scrollbar-thumb,
+      .content .off-body::-webkit-scrollbar-thumb{
+        background:linear-gradient(90deg, #f43f5e, var(--mt-red, #e11d2e));
+        border-radius:10px; border:3px solid #fde2e4;
+      }
+      .content .table-responsive::-webkit-scrollbar-thumb:hover,
+      .content .panel-body::-webkit-scrollbar-thumb:hover,
+      .content [class$="-scroll"]::-webkit-scrollbar-thumb:hover,
+      .content .off-body::-webkit-scrollbar-thumb:hover{ background:var(--mt-red-dark, #b8141f); }
+
+      /* pagination bar under the table */
+      .content .panel-default .nav-pagination{ display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:12px 16px; border-top:1px solid #eef0f4; }
+      .content .panel-default .nav-pagination .pull-left{ float:none !important; }
+      .content .panel-default .nav-pagination .pagination > li > a,
+      .content .panel-default .nav-pagination .pagination > li > span{ border-radius:8px; margin-left:4px; border-color:#e3e7ee; color:#1f2937; }
+      .content .panel-default .nav-pagination .pagination > .active > a,
+      .content .panel-default .nav-pagination .pagination > .active > span{ background:var(--mt-red, #e11d2e); border-color:var(--mt-red, #e11d2e); color:#fff; }
+      .content .panel-default .nav-pagination select.form-control{ border-radius:8px; }
       .nav-pagination{
         padding:12px 18px;
         border-top:1px solid var(--border-grey);
