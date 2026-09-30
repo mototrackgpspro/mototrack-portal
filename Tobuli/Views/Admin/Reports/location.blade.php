@@ -259,7 +259,7 @@
             </div>
             <div class="lc-sum s2">
                 <div class="lc-sum-icon"><i class="fa fa-map-marker"></i></div>
-                <div><div class="lc-sum-label">Total Distance</div><div class="lc-sum-value">{{ number_format($summary['distance'], 2) }} km</div></div>
+                <div><div class="lc-sum-label">Total KM</div><div class="lc-sum-value">{{ number_format($summary['distance'], 2) }} km</div></div>
             </div>
             <div class="lc-sum s3">
                 <div class="lc-sum-icon"><i class="fa fa-tachometer"></i></div>

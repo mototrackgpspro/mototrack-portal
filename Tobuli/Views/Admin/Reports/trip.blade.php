@@ -266,7 +266,7 @@
         <div class="tp-sum s1"><div class="tp-sum-icon"><i class="fa fa-list-alt"></i></div>
             <div><div class="tp-sum-label">Total Trips</div><div class="tp-sum-value">{{ $summary['trips'] ?: '—' }}</div></div></div>
         <div class="tp-sum s2"><div class="tp-sum-icon"><i class="fa fa-road"></i></div>
-            <div><div class="tp-sum-label">Total Distance</div><div class="tp-sum-value">{{ $summary['trips'] ? number_format($summary['distance'], 2) : '—' }} km</div></div></div>
+            <div><div class="tp-sum-label">Total KM</div><div class="tp-sum-value">{{ $summary['trips'] ? number_format($summary['distance'], 2) : '—' }} km</div></div></div>
         <div class="tp-sum s3"><div class="tp-sum-icon"><i class="fa fa-clock-o"></i></div>
             <div><div class="tp-sum-label">Total Trip Duration</div><div class="tp-sum-value">{{ $summary['trips'] ? $summary['duration'] : '—' }}</div></div></div>
         <div class="tp-sum s4"><div class="tp-sum-icon"><i class="fa fa-tachometer"></i></div>

@@ -252,7 +252,7 @@
             <div class="hr-sum s2">
                 <div class="hr-sum-icon"><i class="fa fa-road"></i></div>
                 <div>
-                    <div class="hr-sum-label">Total Distance</div>
+                    <div class="hr-sum-label">Total KM</div>
                     <div class="hr-sum-value">{{ number_format($summary['distance'], 2) }} km</div>
                 </div>
             </div>

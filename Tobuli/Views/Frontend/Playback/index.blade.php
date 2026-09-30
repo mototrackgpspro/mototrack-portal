@@ -65,7 +65,8 @@
     #pb .pb-stats{ display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:10px; margin-bottom:14px; }
     #pb .pb-stat{ background:#fff; border:1px solid var(--pb-line); border-radius:12px; padding:12px; display:flex; align-items:center; gap:10px; min-width:0; }
     #pb .pb-stat-ico{ width:42px; height:42px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center; color:#fff; font-size:18px; }
-    #pb .pb-stat small{ display:block; font-size:11.5px; color:var(--pb-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    #pb .pb-stat > div:last-child{ min-width:0; }
+    #pb .pb-stat small{ display:block; font-size:11.5px; line-height:1.25; color:var(--pb-muted); white-space:normal; overflow-wrap:break-word; }
     #pb .pb-stat b{ display:block; font-size:19px; font-weight:800; line-height:1.2; white-space:nowrap; }
     #pb .pb-stat em{ display:block; font-style:normal; font-size:10.5px; color:var(--pb-muted); }
 
@@ -207,9 +208,18 @@
     .pb-car .pb-car-in{ width:34px; height:34px; transition:transform .15s linear; }
     .pb-car svg{ width:34px; height:34px; filter:drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
     .pb-mk{ width:26px; height:26px; border-radius:50%; border:3px solid #fff; box-shadow:0 2px 6px rgba(0,0,0,.4); color:#fff; font-weight:800; font-size:12px; display:flex; align-items:center; justify-content:center; }
-    .pb-pop b{ display:block; font-size:13px; margin-bottom:4px; }
-    .pb-pop div{ font-size:12px; line-height:1.55; }
-    .pb-pop a{ color:#e11d2e; font-weight:700; cursor:pointer; }
+    .pb-popup .leaflet-popup-content-wrapper{ border-radius:12px; padding:0; box-shadow:0 10px 30px -8px rgba(15,23,42,.35); }
+    .pb-popup .leaflet-popup-content{ margin:0; width:260px !important; }
+    .pb-pop{ padding:12px 14px; font-size:12.5px; color:#1f2937; }
+    .pb-pop-h{ display:flex; align-items:center; gap:8px; font-size:13.5px; font-weight:800; margin:0 0 8px; padding-bottom:8px; border-bottom:1px solid #eef0f3; }
+    .pb-pop-h i{ width:22px; height:22px; border-radius:50%; color:#fff; font-size:11px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
+    .pb-pop-addr{ display:flex; gap:6px; line-height:1.45; color:#475569; margin-bottom:8px; }
+    .pb-pop-addr .fa{ color:#e11d2e; margin-top:2px; }
+    .pb-pop-row{ display:flex; justify-content:space-between; gap:10px; padding:3px 0; line-height:1.4; }
+    .pb-pop-row span{ color:#64748b; }
+    .pb-pop-row b{ font-weight:700; color:#0f172a; text-align:right; }
+    .pb-pop a{ display:inline-flex; align-items:center; gap:6px; margin-top:10px; padding:6px 12px; border-radius:8px; background:#fdecee; color:#e11d2e; font-weight:700; cursor:pointer; text-decoration:none; }
+    .pb-pop a:hover{ background:#e11d2e; color:#fff; text-decoration:none; }
 
     @media (max-width:1399px){ #pb .pb-stats{ grid-template-columns:repeat(4, minmax(0, 1fr)); } }
     @media (max-width:1199px){ #pb .pb-grid{ grid-template-columns:1fr; } #pb .pb-tl-card{ position:static; } }
@@ -309,11 +319,11 @@
     {{-- ================= STATS ================= --}}
     <div class="pb-stats">
         <div class="pb-stat"><div class="pb-stat-ico" style="background:var(--pb-red)"><i class="fa fa-road"></i></div>
-            <div><small>Total Mileage</small><b id="stDist">--</b><em>Excludes GPS gaps</em></div></div>
+            <div><small>Total KM</small><b id="stDist">--</b><em>Excludes GPS gaps</em></div></div>
         <div class="pb-stat"><div class="pb-stat-ico" style="background:var(--pb-green)"><i class="fa fa-clock-o"></i></div>
             <div><small>Driving Time</small><b id="stDrive">--</b></div></div>
         <div class="pb-stat"><div class="pb-stat-ico" style="background:var(--pb-amber)"><i class="fa fa-pause"></i></div>
-            <div><small>Stopped Time</small><b id="stStop">--</b><em>Stops under 5 min</em></div></div>
+            <div><small>Stopped Time</small><b id="stStop">--</b><em>All stops incl. parking</em></div></div>
         <div class="pb-stat"><div class="pb-stat-ico" style="background:var(--pb-orange)"><b style="font-size:18px;color:#fff;">P</b></div>
             <div><small>Total Parking Time</small><b id="stPark">--</b><em>Stops of 5 min or more</em></div></div>
         <div class="pb-stat"><div class="pb-stat-ico" style="background:var(--pb-grey)"><i class="fa fa-question"></i></div>
@@ -480,7 +490,7 @@
     var BASE_RATE  = 20;      // route seconds per real second at 1x
 
     var map, baseLayers = {}, routeLine, doneLine, gapLines = [], carMarker, markers = [];
-    var P = [], SEGS = [], EVENTS = [], tzOffset = 0, deviceName = '';
+    var P = [], SEGS = [], EVENTS = [], ADDR = {}, tzOffset = 0, deviceName = '';
     var t = 0, tStart = 0, tEnd = 0, playing = false, lastFrame = null, rafId = null;
     var heading = 0, doneIdx = -1, lastDoneUpdate = 0, chart = null, chartIdx = [], chartCur = -1, lastChartDraw = 0;
 
@@ -560,7 +570,7 @@
         pause();
         [routeLine, doneLine, carMarker].concat(gapLines, markers).forEach(function (l) { if (l) map.removeLayer(l); });
         routeLine = doneLine = carMarker = null; gapLines = []; markers = [];
-        P = []; SEGS = []; EVENTS = []; doneIdx = -1;
+        P = []; SEGS = []; EVENTS = []; ADDR = {}; doneIdx = -1;
         if (chart) { chart.destroy(); chart = null; }
         $('#pbSlider, #pbPlay, #pbBack, #pbFwd, #pbPrint, #pbPdf, #pbCsv, #pbVideoBtn, #pbVidStart').prop('disabled', true);
         $('#pbScaleBar, #pbTicks, #pbLogBody').empty();
@@ -641,8 +651,7 @@
 
         $('#pbSlider, #pbPlay, #pbBack, #pbFwd, #pbPrint, #pbPdf, #pbCsv, #pbVideoBtn, #pbVidStart').prop('disabled', false);
         $('#pbBubble').show();
-        seek(tStart);
-        play();
+        seek(tStart);   // show the history only; playback starts when the user presses Play
     }
 
     // ---------- analysis: segments, stats, events ----------
@@ -682,7 +691,7 @@
 
         $('#stDist').text(km(dist));
         $('#stDrive').text(dur(drive));
-        $('#stStop').text(dur(stop));
+        $('#stStop').text(dur(stop + park));
         $('#stPark').text(dur(park));
         $('#stGap').text(dur(gap));
         $('#stAvg').text(drive > 0 ? (Math.round(dist / (drive / 3600) * 10) / 10) + ' ' + SPEED_UNIT : '--');
@@ -728,22 +737,63 @@
                 .bindTooltip('Route unknown<br>' + hm(s.from) + ' – ' + hm(s.to)).addTo(map));
         });
 
-        markers.push(L.marker([P[0].lat, P[0].lng], { icon: mkIcon('#16a34a', '<i class="fa fa-flag"></i>'), title: 'Start' }).addTo(map));
-        markers.push(L.marker([P[P.length - 1].lat, P[P.length - 1].lng], { icon: mkIcon('#e11d2e', '<i class="fa fa-flag-checkered"></i>'), title: 'End' }).addTo(map));
-
-        EVENTS.forEach(function (e) {
-            if (e.kind !== 'park') return;
-            var p = P[e.i];
-            var m = L.marker([p.lat, p.lng], { icon: mkIcon('#f97316', 'P'), zIndexOffset: 500 }).addTo(map);
+        // history markers: start, parked, idle, stopped, end — each with its details
+        function addPoint(kind, i, from, to) {
+            var cfg = {
+                start: ['#16a34a', '<i class="fa fa-flag"></i>', 'Trip Start'],
+                end:   ['#e11d2e', '<i class="fa fa-flag-checkered"></i>', 'Trip End'],
+                park:  ['#f97316', 'P', 'Parked'],
+                idle:  ['#eab308', '<i class="fa fa-hourglass-half"></i>', 'Idle (engine on)'],
+                stop:  ['#f59e0b', '<i class="fa fa-pause"></i>', 'Stopped']
+            }[kind];
+            var p = P[i];
+            var m = L.marker([p.lat, p.lng], { icon: mkIcon(cfg[0], cfg[1]), title: cfg[2],
+                zIndexOffset: kind === 'start' || kind === 'end' ? 600 : (kind === 'park' ? 500 : 400) }).addTo(map);
             m.bindPopup(function () {
-                return '<div class="pb-pop"><b>Stop Details</b><div>' +
-                    '<i class="fa fa-map-marker"></i> <span class="pb-addr" data-i="' + e.i + '">' + esc(e.address || (p.lat.toFixed(5) + ', ' + p.lng.toFixed(5))) + '</span><br>' +
-                    'Arrival: <b>' + ampm(e.ts) + '</b><br>Departure: <b>' + ampm(e.to) + '</b><br>' +
-                    'Duration: <b>' + dur(e.to - e.ts) + '</b><br>Speed: <b>0 ' + esc(SPEED_UNIT) + '</b><br>' +
-                    '<a class="pb-play-from" data-ts="' + e.ts + '"><i class="fa fa-play"></i> Play from here</a></div></div>';
+                var ev = null;
+                EVENTS.forEach(function (x) { if (x.i === i && x.address) ev = x; });
+                if (!ev && ADDR[i]) ev = { address: ADDR[i] };
+                var rows = [];
+                if (kind === 'start') rows.push(['Start time', dmy(from) + ', ' + ampm(from)]);
+                else if (kind === 'end') rows.push(['End time', dmy(from) + ', ' + ampm(from)]);
+                else {
+                    rows.push(['Arrival', ampm(from)]);
+                    rows.push(['Departure', ampm(to)]);
+                    rows.push(['Duration', dur(to - from)]);
+                }
+                rows.push(['Speed', (kind === 'start' || kind === 'end' ? Math.round(p.speed) : 0) + ' ' + SPEED_UNIT]);
+                if (p.ign === true || p.ign === false) rows.push(['Ignition', p.ign ? 'On' : 'Off']);
+                return '<div class="pb-pop">' +
+                    '<div class="pb-pop-h"><i style="background:' + cfg[0] + '">' + cfg[1] + '</i>' + esc(cfg[2]) + '</div>' +
+                    '<div class="pb-pop-addr"><i class="fa fa-map-marker"></i><span class="pb-addr" data-i="' + i + '">' +
+                        esc(ev ? ev.address : (p.lat.toFixed(5) + ', ' + p.lng.toFixed(5))) + '</span></div>' +
+                    rows.map(function (r) { return '<div class="pb-pop-row"><span>' + r[0] + '</span><b>' + esc(r[1]) + '</b></div>'; }).join('') +
+                    '<a class="pb-play-from" data-ts="' + from + '"><i class="fa fa-play"></i> Play from here</a>' +
+                    '</div>';
+            }, { className: 'pb-popup', maxWidth: 280, minWidth: 260 });
+            // idle / stopped points are not in the address queue: look the address up when opened
+            m.on('popupopen', function () {
+                var known = ADDR[i] !== undefined;
+                EVENTS.forEach(function (x) { if (x.i === i && x.address) known = true; });
+                if (known) return;
+                ADDR[i] = '';
+                $.ajax({ url: ADDRESS_URL, data: { lat: p.lat, lon: p.lng }, dataType: 'text' }).done(function (txt) {
+                    var a = String(txt || '').trim().replace(/^"|"$/g, '');
+                    if (a && a.charAt(0) !== '{' && a.charAt(0) !== '<') { ADDR[i] = a; $('.pb-addr[data-i="' + i + '"]').text(a); }
+                });
             });
             markers.push(m);
+        }
+
+        addPoint('start', 0, P[0].ts, P[0].ts);
+        SEGS.forEach(function (s) {
+            if (s.type === 'park') { addPoint('park', s.i0, s.from, s.to); return; }
+            if (s.type !== 'stop' || s.to - s.from < 60) return;   // ignore very short halts (traffic etc.)
+            var on = 0, off = 0;
+            for (var k = s.i0; k <= s.i1; k++) { if (P[k].ign === true) on++; else if (P[k].ign === false) off++; }
+            addPoint(on > off ? 'idle' : 'stop', s.i0, s.from, s.to);
         });
+        addPoint('end', P.length - 1, tEnd, tEnd);
 
         carMarker = L.marker([P[0].lat, P[0].lng], { icon: carIcon(), zIndexOffset: 1000 }).addTo(map);
         fitRoute();
@@ -1083,7 +1133,7 @@
         var win = window.open('', '_blank', 'width=1000,height=760');
         if (!win) return;
         var from = getRow('from'), to = getRow('to');
-        var stats = [['Total Mileage', '#stDist'], ['Driving Time', '#stDrive'], ['Stopped Time', '#stStop'], ['Total Parking Time', '#stPark'],
+        var stats = [['Total KM', '#stDist'], ['Driving Time', '#stDrive'], ['Stopped Time', '#stStop'], ['Total Parking Time', '#stPark'],
                      ['Unknown Time', '#stGap'], ['Average Speed', '#stAvg'], ['Max Recorded Speed', '#stMax']]
             .map(function (s) { return '<td><small>' + s[0] + '</small><br><b>' + esc($(s[1]).text()) + '</b></td>'; }).join('');
         var tl = EVENTS.map(function (e) {

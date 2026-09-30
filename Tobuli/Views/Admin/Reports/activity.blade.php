@@ -247,7 +247,7 @@
             <div class="ar-sum s3">
                 <div class="ar-sum-icon"><i class="fa fa-road"></i></div>
                 <div>
-                    <div class="ar-sum-label">Total Distance</div>
+                    <div class="ar-sum-label">Total KM</div>
                     <div class="ar-sum-value">{{ number_format($summary['distance'], 2) }} km</div>
                     <div class="ar-sum-note">(Across all vehicles)</div>
                 </div>

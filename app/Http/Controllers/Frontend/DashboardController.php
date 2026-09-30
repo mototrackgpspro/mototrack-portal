@@ -49,7 +49,37 @@ class DashboardController extends Controller
                     if ($lastSeen) {
                         try { $ago = Carbon::parse($lastSeen)->diffForHumans(); } catch (\Exception $e) {}
                     }
+
+                    // last known position = where the device went offline
+                    $offLat = $device->traccar->lastValidLatitude ?? null;
+                    $offLng = $device->traccar->lastValidLongitude ?? null;
+                    $offAddress = '';
+                    if ($offLat && $offLng && ($offLat != 0 || $offLng != 0)) {
+                        try {
+                            $geo = \CustomFacades\GeoLocation::byCoordinates($offLat, $offLng);
+                            if ($geo) {
+                                $arr = method_exists($geo, 'toArray') ? $geo->toArray() : (array) $geo;
+                                $offAddress = !empty($arr['address']) ? $arr['address'] : '';
+                            }
+                        } catch (\Exception $e) {}
+                    } else {
+                        $offLat = $offLng = null;
+                    }
+
+                    // customer phone numbers / emails, used by the modal search
+                    $offPhones = [];
+                    try {
+                        foreach ($device->users as $u) {
+                            if (!empty($u->phone_number)) $offPhones[] = $u->phone_number;
+                            if (!empty($u->email)) $offPhones[] = $u->email;
+                        }
+                    } catch (\Exception $e) {}
+
                     $offlineDevices[] = [
+                        'customer'  => implode(' ', array_unique($offPhones)),
+                        'lat'       => $offLat ? (float) $offLat : null,
+                        'lng'       => $offLng ? (float) $offLng : null,
+                        'address'   => $offAddress,
                         'device'    => $device->name,
                         'plate'     => $device->plate_number ?: '-',
                         'imei'      => $device->imei,

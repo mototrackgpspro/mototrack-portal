@@ -954,7 +954,10 @@ class DistanceReportController extends Controller
         $deviceId = request('device_id');
 
         // ---- range in the user's time zone (default: today). Old ?date=YYYY-MM-DD links still work ----
-        $today   = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d');
+        // When the server clock/database already run in local time (e.g. Asia/Dhaka), the stored
+        // position times are local too, so the user offset must not be added a second time.
+        $tripLocal = date_default_timezone_get() !== 'UTC';
+        $today   = $tripLocal ? date('Y-m-d') : \Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d');
         $oldDate = $this->validYmd(request('date'));
         $defDay  = Carbon::parse($oldDate ?: $today)->startOfDay();
 
@@ -972,8 +975,12 @@ class DistanceReportController extends Controller
             $fromDay = $toDay->copy()->subDays($maxDays - 1);
         }
 
-        $utcFrom = \Formatter::time()->reverse($fromDay->format('Y-m-d') . ' ' . $fromTime . ':00');
-        $utcTo   = \Formatter::time()->reverse($toDay->format('Y-m-d') . ' ' . $toTime . ':59');
+        $utcFrom = $fromDay->format('Y-m-d') . ' ' . $fromTime . ':00';
+        $utcTo   = $toDay->format('Y-m-d') . ' ' . $toTime . ':59';
+        if (!$tripLocal) {
+            $utcFrom = \Formatter::time()->reverse($utcFrom);
+            $utcTo   = \Formatter::time()->reverse($utcTo);
+        }
 
         $allDevices = $this->user->accessibleDevices()->get(['id', 'name', 'plate_number', 'traccar_device_id'])
             ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
@@ -1026,9 +1033,11 @@ class DistanceReportController extends Controller
         foreach ($sliced as &$sRow) {
             $sRow['from'] = $this->resolveAddress($sRow['from_lat'], $sRow['from_lng']);
             $sRow['to']   = $this->resolveAddress($sRow['to_lat'], $sRow['to_lng']);
-            // show times in the user's time zone
-            $sRow['start_time'] = \Formatter::time()->convert($sRow['start_time'], 'Y-m-d H:i:s');
-            $sRow['end_time']   = \Formatter::time()->convert($sRow['end_time'], 'Y-m-d H:i:s');
+            // show times in the user's time zone (already local when the server runs in local time)
+            if (!$tripLocal) {
+                $sRow['start_time'] = \Formatter::time()->convert($sRow['start_time'], 'Y-m-d H:i:s');
+                $sRow['end_time']   = \Formatter::time()->convert($sRow['end_time'], 'Y-m-d H:i:s');
+            }
         }
         unset($sRow);
 
@@ -1049,7 +1058,7 @@ class DistanceReportController extends Controller
         ];
 
         $date = $fromDay->format('Y-m-d');
-        $generatedAt = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = $tripLocal ? date('d M Y H:i') : \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i');
 
         return view('admin::Reports.trip')->with(compact(
             'items', 'devicesList', 'selectedDevice', 'date', 'allDevices', 'search', 'filter', 'today', 'summary', 'generatedAt'

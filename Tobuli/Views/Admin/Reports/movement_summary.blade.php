@@ -248,7 +248,7 @@
             <div class="mr-sum s3">
                 <div class="mr-sum-icon"><i class="fa fa-tachometer"></i></div>
                 <div>
-                    <div class="mr-sum-label">Total Distance</div>
+                    <div class="mr-sum-label">Total KM</div>
                     <div class="mr-sum-value">{{ number_format($summary['distance'], 2) }} km</div>
                     <div class="mr-sum-note">(Across all vehicles)</div>
                 </div>

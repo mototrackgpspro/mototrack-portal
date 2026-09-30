@@ -163,7 +163,7 @@
         .off-modal{ position:fixed; inset:0; z-index:2000; display:none; align-items:center; justify-content:center; padding:16px; }
         .off-modal.is-open{ display:flex; }
         .off-backdrop{ position:absolute; inset:0; background:rgba(15,23,42,.55); }
-        .off-dialog{ position:relative; width:100%; max-width:820px; max-height:85vh; display:flex; flex-direction:column;
+        .off-dialog{ position:relative; width:100%; max-width:1080px; max-height:85vh; display:flex; flex-direction:column;
             background:#fff; border-radius:16px; box-shadow:0 24px 60px -12px rgba(15,23,42,.45); overflow:hidden; }
         .off-head{ display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid #e2e8f0; }
         .off-head h4{ margin:0; font-size:16px; font-weight:700; color:#0f172a; display:flex; align-items:center; gap:10px; }
@@ -171,7 +171,14 @@
         .off-count{ padding:2px 10px; border-radius:999px; font-size:12px; color:#ef4444; background:#fee2e2; }
         .off-close{ border:0; background:#f1f5f9; width:32px; height:32px; border-radius:50%; font-size:20px; line-height:1; color:#475569; cursor:pointer; }
         .off-close:hover{ background:#e2e8f0; }
-        .off-search{ margin:12px 20px 0; padding:9px 12px; border:1px solid #e2e8f0; border-radius:10px; font-size:13px; outline:none; }
+        .off-tools{ display:flex; align-items:center; gap:12px; flex:1; justify-content:flex-end; }
+        .off-search-wrap{ position:relative; width:100%; max-width:380px; }
+        .off-search-wrap i{ position:absolute; left:12px; top:50%; transform:translateY(-50%); color:#94a3b8; font-size:13px; }
+        .off-search{ width:100%; padding:9px 12px 9px 34px; border:1px solid #e2e8f0; border-radius:10px; font-size:13px; outline:none; }
+        .off-head{ gap:16px; flex-wrap:wrap; }
+        .off-head h4{ white-space:nowrap; }
+        .off-close{ flex-shrink:0; }
+        .off-no-match td{ text-align:center; padding:24px; color:#64748b; }
         .off-search:focus{ border-color:#2563eb; }
         .off-body{ overflow:auto; padding:8px 20px 20px; }
         .off-body .dash-table{ width:100%; border-collapse:collapse; font-size:13px; }
@@ -183,6 +190,11 @@
         .off-body .muted{ color:#64748b; white-space:nowrap; }
         .off-body .muted i{ margin-right:5px; opacity:.7; }
         .off-body .off-ago{ color:#ef4444; }
+        .off-body .off-loc{ max-width:260px; font-size:12.5px; line-height:1.35; }
+        .off-body .off-loc a{ color:#2563eb; text-decoration:none; }
+        .off-body .off-loc a:hover{ text-decoration:underline; }
+        .off-body .off-loc i{ color:#ef4444; margin-right:5px; }
+        .off-body .off-loc small{ display:block; color:#64748b; margin-top:2px; }
         .off-body .no-data{ text-align:center; padding:28px; color:#64748b; }
         .off-body .no-data i{ color:#16a34a; margin-right:6px; }
 
@@ -533,11 +545,14 @@
             <div class="off-dialog" role="dialog" aria-labelledby="offlineListTitle">
                 <div class="off-head">
                     <h4 id="offlineListTitle"><i class="fa fa-power-off"></i> Offline Vehicles <span class="off-count">{{ count($offlineDevices) }}</span></h4>
-                    <button type="button" class="off-close" data-offline-close aria-label="Close">&times;</button>
+                    <div class="off-tools">
+                        <div class="off-search-wrap">
+                            <i class="fa fa-search"></i>
+                            <input type="text" class="off-search" placeholder="Search IMEI, customer phone, plate number..." data-offline-search autocomplete="off">
+                        </div>
+                        <button type="button" class="off-close" data-offline-close aria-label="Close">&times;</button>
+                    </div>
                 </div>
-                @if (count($offlineDevices) > 5)
-                    <input type="text" class="off-search" placeholder="Search vehicle, plate or IMEI..." data-offline-search>
-                @endif
                 <div class="off-body">
                     <table class="dash-table">
                         <thead>
@@ -546,19 +561,29 @@
                             <th>Plate</th>
                             <th>IMEI</th>
                             <th>Last Seen</th>
+                            <th>Offline Location</th>
                         </tr>
                         </thead>
                         <tbody>
                         @forelse($offlineDevices as $od)
-                            <tr>
+                            <tr data-search="{{ strtolower($od['device'] . ' ' . $od['plate'] . ' ' . $od['imei'] . ' ' . ($od['customer'] ?? '') . ' ' . ($od['address'] ?? '')) }}">
                                 <td><div class="veh"><span class="veh-ico"><i class="fa fa-car"></i></span>{{ $od['device'] }}</div></td>
                                 <td><span class="plate">{{ $od['plate'] }}</span></td>
                                 <td class="muted">{{ $od['imei'] }}</td>
                                 <td class="muted"><i class="fa fa-clock-o"></i>{{ $od['last_seen'] }}@if ($od['ago'] !== '-') <small class="off-ago">({{ $od['ago'] }})</small>@endif</td>
+                                <td class="off-loc">
+                                    @if (!empty($od['lat']) && !empty($od['lng']))
+                                        <a href="https://www.google.com/maps?q={{ $od['lat'] }},{{ $od['lng'] }}" target="_blank" rel="noopener" title="Open in Google Maps"><i class="fa fa-map-marker"></i>{{ $od['address'] ?: number_format($od['lat'], 5) . ', ' . number_format($od['lng'], 5) }}</a>
+                                        @if (!empty($od['address']))<small>{{ number_format($od['lat'], 5) }}, {{ number_format($od['lng'], 5) }}</small>@endif
+                                    @else
+                                        <span class="muted">-</span>
+                                    @endif
+                                </td>
                             </tr>
                         @empty
-                            <tr><td colspan="4" class="no-data"><i class="fa fa-check-circle"></i>All vehicles are online</td></tr>
+                            <tr><td colspan="5" class="no-data"><i class="fa fa-check-circle"></i>All vehicles are online</td></tr>
                         @endforelse
+                        <tr class="off-no-match" style="display:none"><td colspan="5">No vehicle matches your search</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -581,8 +606,15 @@
             document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
             var q = modal.querySelector('[data-offline-search]');
             if (q) q.addEventListener('input', function () {
-                var t = q.value.toLowerCase();
-                modal.querySelectorAll('tbody tr').forEach(function (tr) { tr.style.display = tr.textContent.toLowerCase().indexOf(t) > -1 ? '' : 'none'; });
+                var t = q.value.toLowerCase().replace(/\s+/g, ' ').trim(), shown = 0;
+                modal.querySelectorAll('tbody tr[data-search]').forEach(function (tr) {
+                    var hay = tr.getAttribute('data-search') + ' ' + tr.textContent.toLowerCase();
+                    var ok = !t || hay.indexOf(t) > -1 || hay.replace(/[\s\-+]/g, '').indexOf(t.replace(/[\s\-+]/g, '')) > -1;
+                    tr.style.display = ok ? '' : 'none';
+                    if (ok) shown++;
+                });
+                var nm = modal.querySelector('.off-no-match');
+                if (nm) nm.style.display = (t && !shown && modal.querySelector('tbody tr[data-search]')) ? '' : 'none';
             });
         })();
     </script>
@@ -657,13 +689,47 @@
                     bounds.push([p.lat, p.lng]);
                 });
 
-                if (bounds.length === 1) {
-                    map.setView(bounds[0], 14);
-                } else if (bounds.length > 1) {
-                    map.fitBounds(bounds, {padding: [40, 40], maxZoom: 15});
+                function fitToMarkers() {
+                    if (bounds.length === 1) {
+                        map.setView(bounds[0], 14);
+                    } else if (bounds.length > 1) {
+                        map.fitBounds(bounds, {padding: [40, 40], maxZoom: 15});
+                    }
                 }
+                fitToMarkers();
 
-                setTimeout(function () { map.invalidateSize(); }, 300);
+                // Mouse-wheel over the map: scroll up zooms in on the power-cut
+                // marker nearest the cursor; scroll down zooms out.
+                var wheelBusy = false;
+                el.addEventListener('wheel', function (e) {
+                    e.preventDefault();
+                    if (wheelBusy) return;
+                    wheelBusy = true;
+                    setTimeout(function () { wheelBusy = false; }, 350);
+
+                    var z = map.getZoom();
+                    if (e.deltaY > 0) {
+                        map.setZoom(Math.max(z - 1, map.getMinZoom()), {animate: true});
+                        return;
+                    }
+
+                    var target = null;
+                    if (bounds.length) {
+                        var mouse = map.mouseEventToContainerPoint(e), best = Infinity;
+                        bounds.forEach(function (b) {
+                            var d = map.latLngToContainerPoint(b).distanceTo(mouse);
+                            if (d < best) { best = d; target = b; }
+                        });
+                    }
+                    var nz = Math.min(z + 1, 18);
+                    if (target) {
+                        map.setView(target, nz, {animate: true});
+                    } else {
+                        map.setZoomAround(map.mouseEventToContainerPoint(e), nz, {animate: true});
+                    }
+                }, {passive: false});
+
+                setTimeout(function () { map.invalidateSize(); fitToMarkers(); }, 300);
             });
         })();
     </script>
