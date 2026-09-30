@@ -330,19 +330,19 @@
         border-color:var(--mt-red-dark) !important;
     }
 
-    /* map cluster markers: outer ring red, inner ring green, centre yellow */
+    /* map cluster markers: outer ring orange, inner ring blue, centre red */
     html body .cluster .cluster-inner:before,
     html body .cluster.cluster-large .cluster-inner:before{
-        border-color:#e11d2e #e11d2e transparent #e11d2e !important;
+        border-color:#f97316 #f97316 transparent #f97316 !important;
     }
     html body .cluster .cluster-inner:after,
     html body .cluster.cluster-large .cluster-inner:after{
-        border-color:#16a34a #16a34a transparent #16a34a !important;
+        border-color:#2563eb #2563eb transparent #2563eb !important;
     }
     html body .cluster .cluster-inner b,
     html body .cluster.cluster-large .cluster-inner b{
-        background:#facc15 !important;
-        color:#1f2937 !important;
+        background:#e11d2e !important;
+        color:#fff !important;
         font-weight:800;
         box-shadow:0 0 0 2px #fff, 0 2px 6px rgba(0,0,0,.25);
     }

@@ -94,6 +94,50 @@
     <main class="gps-panel">
         <div class="gps-card">
 
+            @if (Appearance::assetFileExists('logo'))
+                {{-- company logo from Setup (full card width, scales with the screen) --}}
+                <a class="gps-logo" href="{{ route('home') }}" aria-label="MotoTrack24 home">
+                    <img id="gpsLogo" src="{{ Appearance::getAssetFileUrl('logo') }}" alt="MotoTrack24 - Smart GPS Vehicle Tracking System">
+                </a>
+                <script>
+                /* the uploaded logo has a white background and wide empty margins:
+                   make the white see-through and crop the margins so the logo itself fills the card width */
+                (function () {
+                    var img = document.getElementById('gpsLogo');
+                    if (!img) return;
+                    function clean() {
+                        try {
+                            if (img.getAttribute('data-clean')) return;
+                            var w = img.naturalWidth, h = img.naturalHeight;
+                            if (!w || !h) return;
+                            var c = document.createElement('canvas'); c.width = w; c.height = h;
+                            var ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0);
+                            var id = ctx.getImageData(0, 0, w, h), d = id.data;
+                            var top = h, left = w, right = -1, bottom = -1;
+                            for (var y = 0; y < h; y++) {
+                                for (var x = 0; x < w; x++) {
+                                    var i = (y * w + x) * 4;
+                                    var m = Math.min(d[i], d[i + 1], d[i + 2]);
+                                    if (m > 235) d[i + 3] = Math.min(d[i + 3], Math.round((255 - m) * 12));  // white -> transparent (soft edge)
+                                    if (d[i + 3] > 20) {
+                                        if (x < left) left = x; if (x > right) right = x;
+                                        if (y < top) top = y; if (y > bottom) bottom = y;
+                                    }
+                                }
+                            }
+                            if (right < 0) return;
+                            ctx.putImageData(id, 0, 0);
+                            var cw = right - left + 1, ch = bottom - top + 1;
+                            var out = document.createElement('canvas'); out.width = cw; out.height = ch;
+                            out.getContext('2d').drawImage(c, left, top, cw, ch, 0, 0, cw, ch);
+                            img.setAttribute('data-clean', '1');
+                            img.src = out.toDataURL('image/png');
+                        } catch (e) {}
+                    }
+                    if (img.complete) clean(); else img.addEventListener('load', clean);
+                })();
+                </script>
+            @else
             <div class="gps-brand">
                 <a class="gps-brand__mark" href="{{ route('home') }}" aria-label="Home">
                     <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z"/><circle cx="12" cy="10" r="2.4"/></svg>
@@ -103,6 +147,7 @@
                     <p class="gps-brand__sub">Smart GPS Vehicle Tracking System</p>
                 </div>
             </div>
+            @endif
 
             <h2 class="gps-card__title">Sign in to your account</h2>
             <p class="gps-card__lead">Monitor your fleet in real time, anywhere.</p>

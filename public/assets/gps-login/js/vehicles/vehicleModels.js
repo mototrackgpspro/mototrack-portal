@@ -138,7 +138,7 @@ export function buildCar(materials, color = '#e9edf2') {
  * The group origin is the middle of the locomotive (that is where the GPS marker sits);
  * the coaches trail behind it along -X.
  */
-export function buildTrain(materials, color = '#1e6b4f', coaches = 5) {
+export function buildTrain(materials, color = '#1e6b4f', coaches = 10) {
     const p = sharedParts(materials);
     const g = new THREE.Group();
     const W = 3.0, clear = .95;

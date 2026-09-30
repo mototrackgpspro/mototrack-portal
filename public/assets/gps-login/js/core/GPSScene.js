@@ -22,10 +22,10 @@ const LANE_BY_TYPE = {
     car:   { laneZ: -4.1, direction: -1, startX: 20 },
     train: { laneZ: PadmaBridge.METRICS.tracks[1], direction: -1, startX: 260, rail: true },
 };
-const VEHICLE_LENGTH = { bus: 12, truck: 10, car: 4.6, train: 118 };
+const VEHICLE_LENGTH = { bus: 12, truck: 10, car: 4.6, train: 218 };
 /** vehicles are drawn larger than life so they read clearly at this camera distance */
 const VEHICLE_SCALE = 1.8;
-const SCALE_BY_TYPE = { train: 1.3 };
+const SCALE_BY_TYPE = { train: 1.5 };   // max that still fits under the road deck
 
 /**
  * The whole login-page 3D scene: Padma Bridge over the river, the national

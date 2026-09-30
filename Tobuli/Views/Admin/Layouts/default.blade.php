@@ -709,6 +709,7 @@
 </head>
 
 <body class="admin-layout">
+@include('Frontend.Layouts.partials.page_loader')
 
 <!-- ============ TOP NAVIGATION ============ -->
 <div class="top-nav">
