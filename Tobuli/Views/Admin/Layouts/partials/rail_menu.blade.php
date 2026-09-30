@@ -7,7 +7,7 @@
 @endif
 @if (Auth::User()->perm('reports', 'view'))
     <div class="dropdown rail-dropdown" id="railReportDropdown">
-        <a class="rail-item {{ in_array(Route::currentRouteName(), ['reports.index', 'reports.distance_report_monthly', 'reports.distance_report_hourly', 'reports.distance_report_daily', 'reports.distance_report_location', 'reports.distance_report_objects', 'reports.distance_report_speed', 'reports.distance_report_trip', 'reports.distance_report_lastlocation', 'reports.distance_report_activity', 'reports.distance_report_movement_summary', 'reports.payment_report', 'reports.alert_report', 'reports.device_activation_report']) ? 'active' : '' }}" href="javascript:;" title="My report">
+        <a class="rail-item {{ in_array(Route::currentRouteName(), ['reports.index', 'reports.distance_report_monthly', 'reports.distance_report_hourly', 'reports.distance_report_daily', 'reports.distance_report_location', 'reports.distance_report_objects', 'reports.distance_report_speed', 'reports.distance_report_trip', 'reports.distance_report_lastlocation', 'reports.distance_report_activity', 'reports.distance_report_movement_summary', 'reports.payment_report', 'reports.alert_report', 'reports.fuel_alert_report', 'reports.device_activation_report']) ? 'active' : '' }}" href="javascript:;" title="My report">
             <i class="fa fa-bar-chart"></i><span class="rail-label">My report</span><i class="fa fa-angle-right rail-caret"></i>
         </a>
         <ul class="dropdown-menu" role="menu">
@@ -43,6 +43,9 @@
             </li>
             <li class="{{ Route::currentRouteName() == 'reports.alert_report' ? 'active' : '' }}">
                 <a href="{{ route('reports.alert_report') }}"><i class="fa fa-bell"></i>Alert Report</a>
+            </li>
+            <li class="{{ Route::currentRouteName() == 'reports.fuel_alert_report' ? 'active' : '' }}">
+                <a href="{{ route('reports.fuel_alert_report') }}"><i class="fa fa-tint"></i>Fuel Alert Report</a>
             </li>
             <li class="{{ Route::currentRouteName() == 'reports.device_activation_report' ? 'active' : '' }}">
                 <a href="{{ route('reports.device_activation_report') }}"><i class="fa fa-paper-plane"></i>Device Activation</a>
