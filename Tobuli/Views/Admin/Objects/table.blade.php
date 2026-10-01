@@ -80,7 +80,32 @@
                     </td>
                     @if (Auth::user()->can('view', $item, 'expiration_date'))
                         <td>
-                            {{ $item->hasExpireDate() ? Formatter::time()->human($item->expiration_date) : trans('front.unlimited') }}
+                            @if ($item->hasExpireDate())
+                                @php
+                                    $__expTs   = \Carbon\Carbon::parse($item->expiration_date, config('app.timezone'))->getTimestamp();
+                                    $__left    = $__expTs - time();
+                                    $__days    = intdiv(abs($__left), 86400);
+                                    $__hours   = intdiv(abs($__left) % 86400, 3600);
+                                    $__mins    = intdiv(abs($__left) % 3600, 60);
+                                    if ($__left <= 0)            { $__cls = 'expired'; }
+                                    elseif ($__left <= 3*86400)  { $__cls = 'critical'; }
+                                    elseif ($__left <= 7*86400)  { $__cls = 'soon'; }
+                                    elseif ($__left <= 30*86400) { $__cls = 'month'; }
+                                    else                         { $__cls = 'safe'; }
+                                    if ($__left <= 0) {
+                                        $__txt = $__days ? "Expired {$__days}d ago" : 'Expired today';
+                                    } elseif ($__days >= 1) {
+                                        $__txt = $__days . 'd ' . $__hours . 'h left';
+                                    } else {
+                                        $__txt = $__hours . 'h ' . $__mins . 'm left';
+                                    }
+                                @endphp
+                                <div class="exp-date">{{ Formatter::time()->human($item->expiration_date) }}</div>
+                                <span class="exp-cd exp-{{ $__cls }}" data-exp-ts="{{ $__expTs }}">{{ $__txt }}</span>
+                            @else
+                                <div class="exp-date">{{ trans('front.unlimited') }}</div>
+                                <span class="exp-cd exp-unlimited">No expiry</span>
+                            @endif
                         </td>
                     @endif
 
@@ -225,3 +250,45 @@
 </div>
 
 @include('admin::Layouts.partials.pagination', ['limitChoice' => 1])
+
+<style>
+    .exp-date{ white-space:nowrap; }
+    .exp-cd{ display:inline-flex; align-items:center; gap:5px; margin-top:4px; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:700; white-space:nowrap; color:var(--c); background:var(--bg); }
+    .exp-cd::before{ content:""; width:7px; height:7px; border-radius:50%; background:var(--c); }
+    .exp-cd.exp-expired  { --c:#b91c1c; --bg:#fee2e2; }
+    .exp-cd.exp-critical { --c:#dc2626; --bg:#fee2e2; }
+    .exp-cd.exp-critical::before{ animation:expPulse 1.2s ease-in-out infinite; }
+    .exp-cd.exp-soon     { --c:#c2410c; --bg:#ffedd5; }
+    .exp-cd.exp-month    { --c:#a16207; --bg:#fef9c3; }
+    .exp-cd.exp-safe     { --c:#15803d; --bg:#dcfce7; }
+    .exp-cd.exp-unlimited{ --c:#4f46e5; --bg:#e0e7ff; }
+    @keyframes expPulse{ 0%,100%{ opacity:1; } 50%{ opacity:.25; } }
+</style>
+<script>
+    (function () {
+        function fmt(left) {
+            var a = Math.abs(left), d = Math.floor(a / 86400), h = Math.floor(a % 86400 / 3600), m = Math.floor(a % 3600 / 60);
+            if (left <= 0) return d ? 'Expired ' + d + 'd ago' : 'Expired today';
+            return d >= 1 ? d + 'd ' + h + 'h left' : h + 'h ' + m + 'm left';
+        }
+        function cls(left) {
+            if (left <= 0) return 'exp-expired';
+            if (left <= 3 * 86400) return 'exp-critical';
+            if (left <= 7 * 86400) return 'exp-soon';
+            if (left <= 30 * 86400) return 'exp-month';
+            return 'exp-safe';
+        }
+        function tick() {
+            var now = Math.floor(Date.now() / 1000);
+            document.querySelectorAll('.exp-cd[data-exp-ts]').forEach(function (el) {
+                var left = parseInt(el.getAttribute('data-exp-ts'), 10) - now;
+                el.textContent = fmt(left);
+                el.className = 'exp-cd ' + cls(left);
+            });
+        }
+        tick();
+        if (!window.__expCountdownTimer) {
+            window.__expCountdownTimer = setInterval(tick, 60000);
+        }
+    })();
+</script>
