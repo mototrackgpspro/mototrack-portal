@@ -60,6 +60,11 @@ Route::group([], function () {
     Route::any('gpsdata_insert', ['as' => 'gpsdata_insert', 'uses' => 'Frontend\GpsDataController@insert']);
     #####
 
+    # Public pay-by-link (SMS short link per device)
+    Route::get('p-return', ['as' => 'payment_link.return', 'uses' => 'Frontend\PaymentLinkController@return']);
+    Route::get('p/{code}', ['as' => 'payment_link.show', 'uses' => 'Frontend\PaymentLinkController@show'])->middleware('throttle:30,1');
+    Route::post('p/{code}', ['as' => 'payment_link.pay', 'uses' => 'Frontend\PaymentLinkController@pay'])->middleware('throttle:10,1');
+
     Route::get('demo', ['as' => 'demo', 'uses' => 'Frontend\LoginController@demo']);
 
     Route::get('time', [

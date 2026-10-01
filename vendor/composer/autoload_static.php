@@ -236,6 +236,7 @@ class ComposerStaticInit91e4de6bb9a76e5100d18c58646688dc
             'Composer\\CaBundle\\' => 18,
             'Complex\\' => 8,
             'Collective\\Html\\' => 16,
+            'Cmsv6\\' => 6,
             'Carbon\\Doctrine\\' => 16,
             'Carbon\\' => 7,
         ),
@@ -752,6 +753,10 @@ class ComposerStaticInit91e4de6bb9a76e5100d18c58646688dc
         'Collective\\Html\\' =>
         array (
             0 => __DIR__ . '/..' . '/laravelcollective/html/src',
+        ),
+        'Cmsv6\\' =>
+        array (
+            0 => __DIR__ . '/../..' . '/cmsv6/src',
         ),
         'Carbon\\Doctrine\\' =>
         array (

@@ -108,6 +108,27 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
     }
 
     /**
+     * Subscription referenced by a DGePay browser redirect (?data=...), or null if missing / invalid.
+     */
+    public function subscriptionFromCallback(Request $request)
+    {
+        $encrypted = $request->input('data');
+        $decrypted = $encrypted ? $this->decryptPayload($encrypted) : false;
+        $data = $decrypted ? json_decode($decrypted, true) : null;
+        $txn = $data['unique_txn_id'] ?? null;
+
+        \Log::info('DgepayGateway: payment link return', ['unique_txn_id' => $txn, 'status' => $data['status'] ?? null]);
+
+        if (!$txn) {
+            return null;
+        }
+
+        $subscription = Subscription::where('gateway_id', $txn)->with('order')->first();
+
+        return ($subscription && $subscription->order) ? $subscription : null;
+    }
+
+    /**
      * DGePay status: 1 Pending, 2 Approved, 3 Success, 4 Failed, 5 Rejected, 6 Refunded.
      * Older/other responses may send text ("success", "TRANSACTION SUCCESS", ...).
      */
@@ -213,7 +234,7 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
         }
     }
 
-    public function checkout(Order $order)
+    public function checkout(Order $order, $redirectUrl = null)
     {
         $unique_txn_id = "MOTO-" . $order->id . "-" . uniqid();
 
@@ -228,7 +249,7 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
                 "phone_number" => "",
             ],
             "payment_method"  => null,
-            "redirect_url"    => route('payments.pay_callback', ['gateway' => 'dgepay']),
+            "redirect_url"    => $redirectUrl ?: route('payments.pay_callback', ['gateway' => 'dgepay']),
             "ipn_redirect_url" => route('payments.webhook', ['gateway' => 'dgepay']),
             "unique_txn_id"   => $unique_txn_id,
             "meta_data"       => [

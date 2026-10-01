@@ -721,7 +721,6 @@
                                 ? '<span class="pc-ok">' + esc(p.restored_at) + '</span>'
                                 : '<span class="pc-pill pc-pill-cut">Still cut</span>')
                         +   (p.duration ? row(p.restored ? 'Cut for' : 'Cut since', esc(p.duration) + (p.restored ? '' : ' ago')) : '')
-                        +   row('Speed', esc(p.speed) + ' km/h')
                         +   row('Address', p.address ? esc(p.address) : '<span class="pc-muted">Not available</span>')
                         +   row('Location', ll)
                         + '</div>'

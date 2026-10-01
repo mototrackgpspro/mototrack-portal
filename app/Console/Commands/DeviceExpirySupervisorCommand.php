@@ -239,7 +239,7 @@ class DeviceExpirySupervisorCommand extends Command
 
         return "Your vehicle {$vehicle} expired on " . $expiryDay->format('d M Y')
             . ($device->active ? '' : ' and tracking is stopped')
-            . ". Renew now bKash: " . self::SMS_BKASH;
+            . ". " . $this->renewText($device);
     }
 
     /**
@@ -290,7 +290,29 @@ class DeviceExpirySupervisorCommand extends Command
             $left = "today";
         }
 
-        return "Your vehicle {$vehicle} expires on {$date} ({$left}). Renew now bKash: " . self::SMS_BKASH;
+        return "Your vehicle {$vehicle} expires on {$date} ({$left}). " . $this->renewText($device);
+    }
+
+    /**
+     * "Pay Tk 500: https://mototrack24.com/p/1d-3fa9c2e1" (per-device DGePay link).
+     * Falls back to the bKash number when the device has no plan / no customer.
+     */
+    private function renewText(Device $device): string
+    {
+        try {
+            $links = app(\Tobuli\Services\PaymentLinkService::class);
+            $plan  = $links->planFor($device);
+
+            if ($plan && $links->payer($device)) {
+                $amount = rtrim(rtrim(number_format((float) $plan->price, 2, '.', ''), '0'), '.');
+
+                return "Pay Tk {$amount}: " . $links->url($device);
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('ExpirySupervisor: payment link failed', ['device_id' => $device->id, 'error' => $e->getMessage()]);
+        }
+
+        return "Renew now bKash: " . self::SMS_BKASH;
     }
 
     private function gatewayLabel(User $user): string

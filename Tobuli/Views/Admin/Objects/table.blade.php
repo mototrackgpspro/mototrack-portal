@@ -153,14 +153,21 @@
                         </td>
                     @endif
 
-                    @if (Auth::user()->perm('devices', 'edit') && !in_array($item->id, $paidDeviceIds ?? []))
-                        <td>
-                            <a href="{{ route('payments.devices', ['device_id' => [$item->id]]) }}"
-                               class="btn btn-xs btn-success">
-                                <i class="fa fa-credit-card"></i> Pay
-                            </a>
+                    @if (Auth::user()->perm('devices', 'edit'))
+                        <td style="white-space:nowrap;">
+                            @if (!in_array($item->id, $paidDeviceIds ?? []))
+                                <a href="{{ route('payments.devices', ['device_id' => [$item->id]]) }}"
+                                   class="btn btn-xs btn-success">
+                                    <i class="fa fa-credit-card"></i> Pay
+                                </a>
+                            @endif
+                            <button type="button" class="btn btn-xs btn-default pay-link-copy"
+                                    data-link="{{ app(\Tobuli\Services\PaymentLinkService::class)->url($item) }}"
+                                    title="Copy payment link">
+                                <i class="fa fa-link"></i> <span>Link</span>
+                            </button>
                         </td>
-                    @else 
+                    @else
                         <td></td>
                     @endif
 
@@ -265,6 +272,43 @@
     @keyframes expPulse{ 0%,100%{ opacity:1; } 50%{ opacity:.25; } }
 </style>
 <script>
+    (function () {
+        // copy per-device payment link (event delegation: works after the table reloads)
+        if (!window.__payLinkCopyBound) {
+            window.__payLinkCopyBound = true;
+            document.addEventListener('click', function (e) {
+                var btn = e.target.closest('.pay-link-copy');
+                if (!btn) return;
+                e.preventDefault();
+                var link = btn.getAttribute('data-link'), label = btn.querySelector('span');
+                function done(ok) {
+                    btn.classList.remove('btn-default');
+                    btn.classList.add(ok ? 'btn-success' : 'btn-danger');
+                    label.textContent = ok ? 'Copied!' : 'Copy failed';
+                    setTimeout(function () {
+                        btn.classList.remove('btn-success', 'btn-danger');
+                        btn.classList.add('btn-default');
+                        label.textContent = 'Link';
+                    }, 1800);
+                }
+                function fallback() {
+                    var ta = document.createElement('textarea');
+                    ta.value = link; ta.style.position = 'fixed'; ta.style.opacity = '0';
+                    document.body.appendChild(ta); ta.select();
+                    var ok = false; try { ok = document.execCommand('copy'); } catch (err) {}
+                    document.body.removeChild(ta);
+                    if (!ok) window.prompt('Copy the payment link:', link);
+                    done(ok);
+                }
+                if (navigator.clipboard && window.isSecureContext) {
+                    navigator.clipboard.writeText(link).then(function () { done(true); }, fallback);
+                } else {
+                    fallback();
+                }
+            });
+        }
+    })();
+
     (function () {
         function fmt(left) {
             var a = Math.abs(left), d = Math.floor(a / 86400), h = Math.floor(a % 86400 / 3600), m = Math.floor(a % 3600 / 60);
