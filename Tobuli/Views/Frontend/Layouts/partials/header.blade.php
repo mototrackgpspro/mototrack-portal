@@ -474,30 +474,6 @@
                         </a>
                     </li>
                     @endif
-                    @if ( Auth::User()->perm('camera', 'view') )
-                        <li>
-                            <a href="javascript:" data-url="{{ route('device_media.create') }}" data-modal="camera_photos"  role="button">
-                                <span class="icon camera"></span>
-                                <span class="text">{!!trans('front.camera')!!}</span>
-                            </a>
-                        </li>
-                    @endif
-                    @if ( Auth::User()->perm('tasks', 'view') )
-                    <li>
-                        <a href="javascript:" data-url="{{ route('tasks.index') }}" data-modal="tasks"  role="button">
-                            <span class="icon task"></span>
-                            <span class="text">{!!trans('front.tasks')!!}</span>
-                        </a>
-                    </li>
-                    @endif
-                    @if ( Auth::User()->perm('maintenance', 'view') )
-                    <li>
-                        <a href="{!!route('maintenance.index')!!}" target="_blank" role="button">
-                            <span class="icon services"></span>
-                            <span class="text">{!!trans('front.maintenance')!!}</span>
-                        </a>
-                    </li>
-                    @endif
                     @if( Auth::User()->perm('device_expenses', 'view') && expensesTypesExist())
                     <li>
                         <a href="javascript:" data-url="{{ route('device_expenses.modal') }}" data-modal="devices_expenses">
@@ -506,12 +482,6 @@
                         </a>
                     </li>
                     @endif
-                    <li>
-                        <a href="{{ route('dashboard') }}">
-                            <span class="icon dashboard"></span>
-                            <span class="text">{!!trans('front.dashboard')!!}</span>
-                        </a>
-                    </li>
                     @endif
                     @if ( isAdmin() && Auth::User()->perm('sharing', 'view') )
                     <li>
