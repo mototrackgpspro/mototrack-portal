@@ -346,10 +346,10 @@ class DashboardController extends Controller
                 $query->whereIn('events.device_id', $devicesById->keys()->all());
             }
 
-            // Latest "power restored" event per vehicle. A cut is cleared only by a LATER restore
-            // event - not by the vehicle being online, because trackers keep reporting on their
-            // backup battery after the main power is cut.
-            $restoredAfter = $this->powerRestoreEventIds($devicesById);
+            // Latest "power restored" event per vehicle. A cut counts as restored only by a LATER
+            // restore event - not by the vehicle being online, because trackers keep reporting on
+            // their backup battery after the main power is cut.
+            $restoredAfter = $this->powerRestoreEvents($devicesById);
 
             $rows = [];
 
@@ -364,13 +364,29 @@ class DashboardController extends Controller
                     continue;
                 }
 
-                // power came back after this cut -> no longer counted
-                if (isset($restoredAfter[$event->device_id]) && $restoredAfter[$event->device_id] > $event->id) {
-                    $rows[$event->device_id] = null; // mark handled so an older cut is not picked up
-                    continue;
+                // power came back after this cut -> show when it was restored
+                $restore = $restoredAfter[$event->device_id] ?? null;
+                $restored = $restore && $restore['id'] > $event->id;
+
+                $cutAt = (string) ($event->time ?: $event->created_at);
+
+                // address: stored on the event, otherwise look it up from the coordinates
+                $address = (string) ($event->address ?: '');
+                if ($address === '') {
+                    try {
+                        $geo = \CustomFacades\GeoLocation::byCoordinates($event->latitude, $event->longitude);
+                        if ($geo) {
+                            $arr = method_exists($geo, 'toArray') ? $geo->toArray() : (array) $geo;
+                            $address = !empty($arr['address']) ? $arr['address'] : '';
+                        }
+                    } catch (\Exception $e) {}
                 }
 
-                $status = $this->liveStatus($device);
+                $duration = '';
+                try {
+                    $end = $restored ? Carbon::parse($restore['time']) : Carbon::now();
+                    $duration = Carbon::parse($cutAt)->diffForHumans($end, true);
+                } catch (\Exception $e) {}
 
                 $rows[$event->device_id] = [
                     'device_id' => $device->id,
@@ -381,9 +397,11 @@ class DashboardController extends Controller
                     'lng'       => (float) $event->longitude,
                     'message'   => strip_tags((string) $event->message),
                     'speed'     => round((float) $event->speed, 1),
-                    'address'   => $event->address ?: '',
-                    'time'      => (string) ($event->time ?: $event->created_at),
-                    'status'    => $status,
+                    'address'     => $address,
+                    'time'        => $cutAt,
+                    'restored'    => $restored,
+                    'restored_at' => $restored ? $restore['time'] : null,
+                    'duration'    => $duration,
                 ];
             }
 
@@ -396,11 +414,11 @@ class DashboardController extends Controller
     }
 
     /**
-     * [device_id => id of the latest "power restored / connected" event] in the same time window.
+     * [device_id => ['id' => .., 'time' => ..]] of the latest "power restored / connected" event in the same time window.
      * Matches the built-in "plugged" event (if this GPSWox version has it) and custom events such as
      * "Power Connected", "External Power Connected", "Power Restored", "Power Reconnected".
      */
-    private function powerRestoreEventIds($devicesById): array
+    private function powerRestoreEvents($devicesById): array
     {
         $query = Event::query()
             ->where('events.created_at', '>=', Carbon::now()->subHours(self::POWER_CUT_HOURS))
@@ -424,12 +442,27 @@ class DashboardController extends Controller
         }
 
         try {
-            return $query->toBase()
+            $ids = $query->toBase()
                 ->groupBy('events.device_id')
                 ->selectRaw('events.device_id, MAX(events.id) as last_id')
                 ->pluck('last_id', 'device_id')
-                ->map(function ($id) { return (int) $id; })
                 ->all();
+
+            if (!$ids) {
+                return [];
+            }
+
+            $events = Event::whereIn('id', array_values($ids))->get(['id', 'device_id', 'time', 'created_at']);
+
+            $result = [];
+            foreach ($events as $e) {
+                $result[$e->device_id] = [
+                    'id'   => (int) $e->id,
+                    'time' => (string) ($e->time ?: $e->created_at),
+                ];
+            }
+
+            return $result;
         } catch (\Exception $e) {
             \Log::error('Dashboard power restore lookup failed: ' . $e->getMessage());
 

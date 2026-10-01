@@ -153,11 +153,36 @@
             display:flex; align-items:center; justify-content:center;
         }
         #dashboard_overview .pc-pin i{ transform:rotate(45deg); color:#fff; font-size:13px; }
-        .pc-pop{ font-size:12.5px; line-height:1.5; min-width:210px; }
-        .pc-pop b.pc-title{ display:block; font-size:14px; margin-bottom:4px; color:#0f172a; }
-        .pc-pop .pc-alarm{ display:inline-block; margin:2px 0 6px; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; color:#c2410c; background:#ffedd5; }
-        .pc-pop .pc-row{ color:#475569; }
-        .pc-pop .pc-row span{ color:#0f172a; font-weight:600; }
+        /* ---------- power cut popup card ---------- */
+        .pc-popup .leaflet-popup-content-wrapper{ padding:0; border-radius:14px; overflow:hidden; box-shadow:0 14px 34px rgba(15,23,42,.22); }
+        .pc-popup .leaflet-popup-content{ margin:0; width:280px !important; }
+        .pc-popup .leaflet-popup-tip{ box-shadow:none; }
+        .pc-popup a.leaflet-popup-close-button{ top:10px; right:10px; width:22px; height:22px; line-height:20px; border-radius:50%; color:#fff; background:rgba(255,255,255,.22); font-size:16px; text-align:center; }
+        .pc-popup a.leaflet-popup-close-button:hover{ background:rgba(255,255,255,.4); color:#fff; }
+        .pc-pop{ font-family:inherit; font-size:12.5px; line-height:1.45; color:#0f172a; }
+        .pc-pop .pc-head{ display:flex; align-items:center; gap:10px; padding:12px 40px 12px 14px; background:linear-gradient(135deg,#f97316,#dc2626); color:#fff; }
+        .pc-pop .pc-ico{ flex:0 0 32px; width:32px; height:32px; border-radius:10px; background:rgba(255,255,255,.2); display:flex; align-items:center; justify-content:center; font-size:15px; }
+        .pc-pop .pc-title{ display:block; font-size:14px; font-weight:700; line-height:1.25; color:#fff; word-break:break-word; }
+        .pc-pop .pc-alarm{ display:block; margin-top:2px; font-size:11px; font-weight:600; color:rgba(255,255,255,.9); }
+        .pc-pop .pc-body{ padding:10px 14px 4px; }
+        .pc-pop .pc-row{ display:flex; justify-content:space-between; align-items:center; gap:12px; padding:6px 0; border-bottom:1px dashed #e2e8f0; }
+        .pc-pop .pc-row:last-child{ border-bottom:0; }
+        .pc-pop .pc-k{ color:#64748b; white-space:nowrap; }
+        .pc-pop .pc-v{ color:#0f172a; font-weight:600; text-align:right; word-break:break-word; }
+        .pc-pop .pc-v{ max-width:170px; }
+        .pc-pop .pc-head.pc-head-on{ background:linear-gradient(135deg,#22c55e,#15803d); }
+        .pc-pop .pc-red{ color:#dc2626; width:14px; } .pc-pop .pc-green{ color:#16a34a; width:14px; }
+        .pc-pop .pc-ok{ color:#15803d; }
+        .pc-pop .pc-muted{ color:#94a3b8; font-weight:500; }
+        .pc-pop .pc-pill{ display:inline-block; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:700; }
+        .pc-pop .pc-pill-cut{ color:#b91c1c; background:#fee2e2; }
+        #dashboard_overview .pc-pin.pc-pin-on{ background:linear-gradient(135deg,#4ade80,#16a34a); box-shadow:0 4px 10px rgba(22,163,74,.5); }
+        .pc-pop .pc-foot{ display:flex; gap:8px; padding:10px 14px 12px; background:#f8fafc; border-top:1px solid #eef2f7; }
+        .pc-pop .pc-btn{ flex:1; display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:7px 8px; border-radius:8px; font-size:12px; font-weight:600; text-decoration:none !important; color:#dc2626 !important; background:#fff; border:1px solid #fecaca; }
+        .pc-pop .pc-btn:hover{ background:#fef2f2; }
+        .pc-pop .status-badge{ display:inline-flex; align-items:center; gap:5px; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:700; text-transform:uppercase; color:var(--b); background:color-mix(in srgb, var(--b) 12%, #fff); }
+        .pc-pop .status-badge::before{ content:""; width:7px; height:7px; border-radius:50%; background:var(--b); }
+        .pc-pop .badge-online{ --b:#16a34a; } .pc-pop .badge-ack{ --b:#d97706; } .pc-pop .badge-engine{ --b:#2563eb; } .pc-pop .badge-offline{ --b:#64748b; }
 
         /* ---------- offline vehicles list ---------- */
         .off-modal{ position:fixed; inset:0; z-index:2000; display:none; align-items:center; justify-content:center; padding:16px; }
@@ -662,6 +687,14 @@
                     popupAnchor: [0, -28]
                 });
 
+                var iconOn = L.divIcon({
+                    className: '',
+                    html: '<div class="pc-pin pc-pin-on"><i class="fa fa-plug"></i></div>',
+                    iconSize: [30, 30],
+                    iconAnchor: [15, 30],
+                    popupAnchor: [0, -28]
+                });
+
                 var bounds = [];
 
                 function statusBadge(st) {
@@ -673,19 +706,31 @@
                 }
 
                 points.forEach(function (p) {
+                    var ll = p.lat.toFixed(5) + ', ' + p.lng.toFixed(5);
+                    function row(k, v) { return '<div class="pc-row"><span class="pc-k">' + k + '</span><span class="pc-v">' + v + '</span></div>'; }
                     var html = '<div class="pc-pop">'
-                        + '<b class="pc-title">' + esc(p.device) + '</b>'
-                        + '<span class="pc-alarm">' + esc(p.message || 'Power cut') + '</span>'
-                        + '<div class="pc-row">Plate: <span>' + esc(p.plate) + '</span></div>'
-                        + '<div class="pc-row">IMEI: <span>' + esc(p.imei) + '</span></div>'
-                        + '<div class="pc-row">Time: <span>' + esc(p.time) + '</span></div>'
-                        + '<div class="pc-row">Speed: <span>' + esc(p.speed) + ' km/h</span></div>'
-                        + '<div class="pc-row">Status now: ' + statusBadge(p.status) + '</div>'
-                        + (p.address ? '<div class="pc-row">Address: <span>' + esc(p.address) + '</span></div>' : '')
-                        + '<div class="pc-row">Location: <span>' + p.lat.toFixed(5) + ', ' + p.lng.toFixed(5) + '</span></div>'
+                        + '<div class="pc-head' + (p.restored ? ' pc-head-on' : '') + '"><span class="pc-ico"><i class="fa ' + (p.restored ? 'fa-plug' : 'fa-bolt') + '"></i></span><div>'
+                        +   '<b class="pc-title">' + esc(p.device) + '</b>'
+                        +   '<span class="pc-alarm">' + esc(p.message || 'Power cut') + (p.restored ? ' &middot; Power restored' : '') + '</span>'
+                        + '</div></div>'
+                        + '<div class="pc-body">'
+                        +   (p.plate && p.plate !== p.device ? row('Plate', esc(p.plate)) : '')
+                        +   row('IMEI', esc(p.imei))
+                        +   row('<i class="fa fa-power-off pc-red"></i> Power cut', esc(p.time))
+                        +   row('<i class="fa fa-plug pc-green"></i> Power on', p.restored
+                                ? '<span class="pc-ok">' + esc(p.restored_at) + '</span>'
+                                : '<span class="pc-pill pc-pill-cut">Still cut</span>')
+                        +   (p.duration ? row(p.restored ? 'Cut for' : 'Cut since', esc(p.duration) + (p.restored ? '' : ' ago')) : '')
+                        +   row('Speed', esc(p.speed) + ' km/h')
+                        +   row('Address', p.address ? esc(p.address) : '<span class="pc-muted">Not available</span>')
+                        +   row('Location', ll)
+                        + '</div>'
+                        + '<div class="pc-foot">'
+                        +   '<a class="pc-btn" target="_blank" rel="noopener" href="https://www.google.com/maps?q=' + p.lat + ',' + p.lng + '"><i class="fa fa-map-marker"></i> Google Maps</a>'
+                        + '</div>'
                         + '</div>';
 
-                    L.marker([p.lat, p.lng], {icon: icon, title: p.device}).addTo(map).bindPopup(html);
+                    L.marker([p.lat, p.lng], {icon: p.restored ? iconOn : icon, title: p.device}).addTo(map).bindPopup(html, {className: 'pc-popup', maxWidth: 300, minWidth: 280});
                     bounds.push([p.lat, p.lng]);
                 });
 
