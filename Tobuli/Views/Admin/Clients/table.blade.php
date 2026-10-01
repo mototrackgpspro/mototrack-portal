@@ -9,7 +9,7 @@
                 'set_inactive' => trans('admin.inactivate_selected'),
             ]) !!}
             {!! tableHeaderSort($items->sorting, 'active', NULL) !!}
-            {!! tableHeaderSort($items->sorting, 'email') !!}
+            {!! tableHeaderSort($items->sorting, 'phone_number', trans('validation.attributes.name') . ' / ' . trans('validation.attributes.phone_number')) !!}
             @if (Auth::User()->isAdmin())
                 {!! tableHeaderSort($items->sorting, 'group_id') !!}
                 {!! tableHeaderSort($items->sorting, 'manager_id', trans('validation.attributes.manager_id')) !!}
@@ -52,9 +52,13 @@
                     </td>
                     <td>
                         <div class="u-user">
-                            <span class="u-avatar {{ $item->group_id == 1 ? 'admin' : '' }}">{{ mb_substr($item->email, 0, 1) }}</span>
-                            <span class="u-email">{{ $item->email }}
-                                @if (!empty($item->phone_number))<span class="u-sub"><i class="fa fa-phone"></i> {{ $item->phone_number }}</span>@endif
+                            @php
+                                $__name  = $item->getFullName();
+                                $__title = $__name !== '' ? $__name : ($item->phone_number ?: $item->email);
+                            @endphp
+                            <span class="u-avatar {{ $item->group_id == 1 ? 'admin' : '' }}">{{ mb_strtoupper(mb_substr((string) $__title, 0, 1)) }}</span>
+                            <span class="u-email">{{ $__title }}
+                                @if ($__name !== '' && !empty($item->phone_number))<span class="u-sub"><i class="fa fa-phone"></i> {{ $item->phone_number }}</span>@endif
                             </span>
                         </div>
                     </td>
@@ -63,7 +67,7 @@
                             <span class="u-group g{{ $item->group_id }}">{!! trans('admin.group_'.$item->group_id) !!}</span>
                         </td>
                         <td>
-                            {!! $item->manager->email ?? '' !!}
+                            {{ $item->manager ? $item->manager->getDisplayName() : '' }}
                         </td>
                     @endif
                     <td>
@@ -103,9 +107,10 @@
                         @php
                             $canEdit = auth()->user()->can('edit', $item);
                             $canLogin = auth()->user()->can('login_as', $item);
+                            $canRemove = auth()->user()->id != $item->id && auth()->user()->can('remove', $item);
                         @endphp
 
-                        @if($canEdit || $canLogin)
+                        @if($canEdit || $canLogin || $canRemove)
                             <div class="btn-group dropdown droparrow" data-position="fixed">
                                 <i class="btn icon edit" data-toggle="dropdown" aria-haspopup="true" aria-expanded="true"></i>
                                 <ul class="dropdown-menu">
@@ -121,6 +126,14 @@
                                         <li>
                                             <a href="javascript:" data-modal="{!! $section !!}_login_as" data-url="{!! route("admin.{$section}.login_as", $item->id) !!}">
                                                 {!! trans('front.login_as') !!}
+                                            </a>
+                                        </li>
+                                    @endif
+
+                                    @if($canRemove)
+                                        <li>
+                                            <a href="javascript:" data-modal="{!! $section !!}_delete" data-url="{!! route("admin.{$section}.do_destroy", ['id' => [$item->id]]) !!}">
+                                                {!! trans('global.delete') !!}
                                             </a>
                                         </li>
                                     @endif

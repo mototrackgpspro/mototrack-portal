@@ -83,7 +83,7 @@
     <section class="gps-scene" id="gpsScene" aria-label="Live vehicle tracking over the Padma Bridge">
         <div class="gps-scene__fallback" style="background-image:url('{{ $__loginHero }}')"></div>
         <div class="gps-scene__mount" id="gpsSceneMount"></div>
-        <div class="gps-scene__loader">Loading live map…</div>
+        <div class="gps-scene__loader">Loading…</div>
         <div class="gps-scene__caption">
             <span class="gps-scene__live-dot"></span>
             <span><b>Live tracking</b> · Padma Bridge, Bangladesh</span>
@@ -162,8 +162,8 @@
                     }
                 @endphp
                 {{-- company logo from Setup (full card width, scales with the screen, no white plate) --}}
-                <a class="gps-logo" href="{{ route('home') }}" aria-label="MotoTrack24 home">
-                    <img id="gpsLogo" src="{{ $__logoUrl }}" alt="MotoTrack24 - Smart GPS Vehicle Tracking System">
+                <a class="gps-logo" href="{{ route('home') }}" aria-label="MOTOTRACK home">
+                    <img id="gpsLogo" src="{{ $__logoUrl }}" alt="MOTOTRACK - Smart GPS Vehicle Tracking System">
                 </a>
                 <script>
                 /* the uploaded logo has a white background and wide empty margins:
@@ -216,7 +216,6 @@
             @endif
 
             <h2 class="gps-card__title">Sign in to your account</h2>
-            <p class="gps-card__lead">Monitor your fleet in real time, anywhere.</p>
 
             @if (Session::has('success'))
                 <div class="gps-alert gps-alert--success" role="status">{!! Session::get('success') !!}</div>
@@ -314,7 +313,7 @@
                         Need help? <a href="tel:01818668800">01818668800</a>
                     @endif
                 </span>
-                <span>&copy; {{ date('Y') }} MotoTrack24</span>
+                <span>&copy; {{ date('Y') }} MOTOTRACK</span>
             </div>
         </div>
     </main>

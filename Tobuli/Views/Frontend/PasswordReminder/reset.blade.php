@@ -27,15 +27,13 @@
                 </div>
             @endif
 
-            {!! Form::open(array('route' => ['password.update', $token], 'class' => 'form')) !!}
+            {!! Form::open(array('route' => ['password.update', 'otp'], 'class' => 'form')) !!}
 
-                {!! Form::hidden('token', $token) !!}
-                {!! Form::hidden('email') !!}
-                {!! Form::hidden('password') !!}
+            <p class="text-center">Enter the code sent to <strong>{{ $phone }}</strong></p>
 
             <div class="form-group">
-                {!! Form::email('email', null, ['class' => 'form-control input-lg', 'placeholder' => trans('validation.attributes.email')]) !!}
-                {!! error_for('email', $errors) !!}
+                {!! Form::text('code', null, ['class' => 'form-control input-lg', 'placeholder' => 'OTP code', 'inputmode' => 'numeric', 'autocomplete' => 'one-time-code', 'maxlength' => 6, 'required' => 'required']) !!}
+                {!! error_for('code', $errors) !!}
             </div>
 
             <div class="form-group">
@@ -49,6 +47,10 @@
             <button type="submit" class="btn btn-lg btn-primary btn-block">{{ trans('front.reset') }}</button>
 
             <hr>
+
+            <div class="form-group">
+                <a href="{!! route('password_reminder.create') !!}" class="btn btn-block btn-lg btn-default">Resend code</a>
+            </div>
 
             <div class="form-group">
                 <a href="{!! route('authentication.create') !!}" class="btn btn-block btn-lg btn-default">{!! trans('front.sign_in') !!}</a>

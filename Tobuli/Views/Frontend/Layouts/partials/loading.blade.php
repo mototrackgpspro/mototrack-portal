@@ -3,7 +3,6 @@
         <div class="inner">
             {{-- running car animation (Lottie) --}}
             <div id="mtCarLoader" class="mt-car-loader" aria-label="Loading"></div>
-            <div class="mt-car-loader-text">Loading your vehicles…</div>
         </div>
     </div>
 </div>

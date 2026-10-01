@@ -10,7 +10,8 @@ class ClientFormValidator extends Validator {
     public $rules = [
         'create' => [
             'active' => 'boolean',
-            'email' => 'required|email|unique:users,email|unique_table_msg:user_secondary_credentials,email',
+            'email' => 'nullable|email|unique:users,email|unique_table_msg:user_secondary_credentials,email',
+            'phone_number' => 'required|string|max:32',
             'password' => 'required|secure_password|confirmed',
             'available_maps' => 'required|array',
             'group_id' => 'in:1,2,3,4,5,6,7,8',
@@ -22,7 +23,8 @@ class ClientFormValidator extends Validator {
         ],
         'update' => [
             'active' => 'boolean',
-            'email' => 'required|email|unique:users,email,%s|unique_table_msg:user_secondary_credentials,email',
+            'email' => 'nullable|email|unique:users,email,%s|unique_table_msg:user_secondary_credentials,email',
+            'phone_number' => 'required|string|max:32',
             'password' => 'secure_password|confirmed|required_if:send_account_password_changed_email,1',
             'password_generate' => 'required_with:send_account_password_changed_email',
             'available_maps' => 'required|array',

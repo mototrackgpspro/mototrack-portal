@@ -62,7 +62,8 @@
 			"Tobuli\\": "Tobuli/",
 			"ModalHelpers\\" : "ModalHelpers",
 			"CustomFacades\\" : "Facades",
-			"Staff\\": "staff/src/"
+			"Staff\\": "staff/src/",
+			"Cmsv6\\": "cmsv6/src/"
 		}
 	},
 	"autoload-dev": {

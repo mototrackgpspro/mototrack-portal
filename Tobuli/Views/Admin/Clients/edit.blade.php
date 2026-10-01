@@ -51,12 +51,7 @@
                 </div>
             </div>
             <div class="form-group">
-                {!! Form::label('email', trans('validation.attributes.email').':') !!}
-                {!! Form::text('email', $item->email, ['class' => 'form-control']) !!}
-            </div>
-
-            <div class="form-group">
-                {!! Form::label('phone_number', trans('validation.attributes.phone_number').':') !!}
+                {!! Form::label('phone_number', trans('validation.attributes.phone_number').'*:') !!}
                 {!! Form::text('phone_number', $item->phone_number, ['class' => 'form-control']) !!}
             </div>
 

@@ -52,6 +52,7 @@ class User extends AbstractEntity implements
 
     private $searchable = [
         'email',
+        'phone_number',
     ];
     private $filterables = [
         'email',
@@ -742,6 +743,31 @@ class User extends AbstractEntity implements
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
+    }
+
+    /**
+     * Full name from the Client tab (first + last name), '' when not set.
+     */
+    public function getFullName(): string
+    {
+        $client = $this->client;
+
+        return trim(($client->first_name ?? '') . ' ' . ($client->last_name ?? ''));
+    }
+
+    /**
+     * Shown instead of the email: "Name (phone)", or just the name / phone, email only as last fallback.
+     */
+    public function getDisplayName(): string
+    {
+        $name  = $this->getFullName();
+        $phone = trim((string) $this->phone_number);
+
+        if ($name !== '' && $phone !== '') {
+            return "{$name} ({$phone})";
+        }
+
+        return $name !== '' ? $name : ($phone !== '' ? $phone : (string) $this->email);
     }
 
     public function company(): BelongsTo

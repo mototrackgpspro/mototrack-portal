@@ -215,6 +215,7 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         Route::get('app/status', ['as' => 'api.app.status', 'uses' => 'DeviceStatusController@appStatus']);
         Route::get('vehicles', ['as' => 'api.customer.vehicles', 'uses' => 'V1\VehiclesController@index']);
         Route::get('vehicle-details', ['as' => 'api.customer.vehicle_details', 'uses' => 'V1\VehicleDetailsController@index']);
+        Route::get('warranty-check', ['as' => 'api.warranty_check', 'uses' => 'V1\WarrantyController@index']);
         Route::get('vehicle-geofences', ['as' => 'api.vehicle_geofences.index', 'uses' => 'V1\VehicleGeofencesController@index']);
         Route::post('vehicle-geofences', ['as' => 'api.vehicle_geofences.store', 'uses' => 'V1\VehicleGeofencesController@store']);
         Route::delete('vehicle-geofences', ['as' => 'api.vehicle_geofences.destroy', 'uses' => 'V1\VehicleGeofencesController@destroy']);

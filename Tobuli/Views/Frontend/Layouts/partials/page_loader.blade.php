@@ -3,7 +3,6 @@
 <div id="mtPageLoader" aria-hidden="true">
     <div class="mt-pl-box">
         <div id="mtPageLoaderAnim" class="mt-pl-anim"></div>
-        <div class="mt-pl-text">Loading…</div>
     </div>
 </div>
 <style>
