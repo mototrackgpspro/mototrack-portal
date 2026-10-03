@@ -63,7 +63,22 @@ class AlertReportController extends Controller
 
         $ids = $deviceId ? [$deviceId] : $allDevices->pluck('id')->all();
 
-        if ($ids) {
+        $cache = null;
+        $cacheKey = 'alert-report:rows:v1:' . $this->user->id . ':' . sha1(json_encode([
+            $ids, $dbFrom, $dbTo, $type, $search, $local, \Language::iso(), $this->user->timezone,
+            $allDevices->map(function ($device) { return [$device->id, $device->name, $device->plate_number, $device->imei]; })->all(),
+        ]));
+        $cachedRows = null;
+        try {
+            $cache = \Illuminate\Support\Facades\Cache::store('redis');
+            $cachedRows = $cache->get($cacheKey);
+        } catch (\Exception $ex) {
+            $cache = null;
+        }
+        $querySucceeded = false;
+        if ($cachedRows !== null) $rows = $cachedRows;
+
+        if ($ids && $cachedRows === null) {
             try {
                 // one row per real alert: the same alert is stored once per user who receives it
                 $sub = DB::table('events')
@@ -109,9 +124,8 @@ class AlertReportController extends Controller
                         $rawMessage = trim(strip_tags((string) ($attrs['message'] ?? '')));
                         $label = $this->typeLabel($e->type, $rawMessage);
 
-                        $detail = '';
-                        try { $detail = trim(strip_tags((string) $e->message)); } catch (\Exception $ex) {}
-                        if ($detail === '' || $detail === $label) $detail = $rawMessage !== $label ? $rawMessage : '';
+                        // Defer model message formatting (which can query related data) until pagination.
+                        $detail = $rawMessage !== $label ? $rawMessage : '';
 
                         $time = (string) $e->time;
                         if (!$local && $time) $time = \Formatter::time()->convert($time, 'Y-m-d H:i:s');
@@ -132,8 +146,16 @@ class AlertReportController extends Controller
                         ];
                     }
                 }
+                $querySucceeded = true;
             } catch (\Exception $ex) {
                 \Log::error('Alert report failed: ' . $ex->getMessage());
+            }
+        }
+        if ($cache && $querySucceeded) {
+            try {
+                $cache->put($cacheKey, $rows, Carbon::now()->addSeconds(60));
+            } catch (\Exception $ex) {
+                $cache = null;
             }
         }
 
@@ -161,10 +183,31 @@ class AlertReportController extends Controller
         $page   = Paginator::resolveCurrentPage();
         $sliced = array_slice($rows, ($page - 1) * $perPage, $perPage);
 
+        $pageEvents = Event::whereIn('id', array_column($sliced, 'id'))
+            ->get(['id', 'device_id', 'alert_id', 'type', 'message', 'additional'])->keyBy('id');
+
         // addresses only for the rows shown
         foreach ($sliced as &$s) {
+            $event = $pageEvents->get($s['id']);
+            if ($event) {
+                try {
+                    $detail = trim(strip_tags((string) $event->message));
+                    if ($detail !== '' && $detail !== $s['label']) $s['detail'] = $detail;
+                } catch (\Exception $ex) {}
+            }
             if ($s['address'] === '' && $s['lat'] && $s['lng']) {
-                $s['address'] = $this->resolveAddress($s['lat'], $s['lng']);
+                // Never block the report on external geocoding; the view falls back to coordinates.
+                if ($cache) {
+                    try {
+                        $key = 'distance-report:address:v1:' . sha1(json_encode([
+                            \Language::iso(), settings('main_settings.geocoders.primary'),
+                            round($s['lat'], 6), round($s['lng'], 6),
+                        ]));
+                        $s['address'] = $cache->get($key) ?: '';
+                    } catch (\Exception $ex) {
+                        $cache = null;
+                    }
+                }
             }
         }
         unset($s);
@@ -263,16 +306,4 @@ class AlertReportController extends Controller
         return preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $value) ? $value : $default;
     }
 
-    private function resolveAddress($lat, $lng)
-    {
-        try {
-            $geo = \CustomFacades\GeoLocation::byCoordinates($lat, $lng);
-            if ($geo) {
-                $arr = method_exists($geo, 'toArray') ? $geo->toArray() : (array) $geo;
-                return !empty($arr['address']) ? $arr['address'] : '';
-            }
-        } catch (\Exception $e) {}
-
-        return '';
-    }
 }

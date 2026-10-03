@@ -7,13 +7,33 @@ use Tobuli\Entities\Event;
 
 class DashboardController extends Controller
 {
+    private $dashboardRedisUnavailable = false;
+
     public function index()
     {
         if (!$this->user->perm('reports', 'view')) {
             return redirect()->route('objects.index');
         }
 
-        $devices = $this->user->accessibleDevices()->with('traccar')->get();
+        // Recheck device access before serving a user-specific cached snapshot.
+        $deviceIds = $this->user->accessibleDevices()->pluck('devices.id')->all();
+        sort($deviceIds);
+        $key = 'dashboard:data:v1:' . $this->user->id . ':' . sha1(json_encode([
+            $deviceIds, $this->user->isAdmin(), $this->user->isManager(),
+            $this->user->perm('dashboard_region', 'view'), \Language::iso(),
+            settings('main_settings.default_object_online_timeout'),
+            settings('main_settings.geocoders.primary'), Carbon::now()->format('Y-m-d'),
+        ]));
+        $data = $this->dashboardRemember($key, 60, function () {
+            return $this->buildDashboardData();
+        });
+
+        return view('admin::Reports.dashboard', $data);
+    }
+
+    private function buildDashboardData()
+    {
+        $devices = $this->user->accessibleDevices()->with(['traccar', 'users'])->get();
 
         $total = $devices->count();
         $activated = $devices->where('active', true)->count();
@@ -56,7 +76,7 @@ class DashboardController extends Controller
                     $offAddress = '';
                     if ($offLat && $offLng && ($offLat != 0 || $offLng != 0)) {
                         try {
-                            $geo = \CustomFacades\GeoLocation::byCoordinates($offLat, $offLng);
+                            $geo = $this->dashboardAddress($offLat, $offLng);
                             if ($geo) {
                                 $arr = method_exists($geo, 'toArray') ? $geo->toArray() : (array) $geo;
                                 $offAddress = !empty($arr['address']) ? $arr['address'] : '';
@@ -108,7 +128,7 @@ class DashboardController extends Controller
             $nearby = '-';
             if ($lat && $lng && ($lat != 0 || $lng != 0)) {
                 try {
-                    $geo = \CustomFacades\GeoLocation::byCoordinates($lat, $lng);
+                    $geo = $this->dashboardAddress($lat, $lng);
                     if ($geo) {
                         $arr = method_exists($geo, 'toArray') ? $geo->toArray() : (array) $geo;
                         $nearby = isset($arr['address']) && $arr['address'] ? $arr['address'] : '-';
@@ -206,12 +226,53 @@ class DashboardController extends Controller
         $canSeeRegions = $this->user->isAdmin() || $this->user->perm('dashboard_region', 'view');
         $regionStats = $canSeeRegions ? $this->regionStats($devices) : [];
 
-        return view('admin::Reports.dashboard', compact(
+        return compact(
             'total', 'activated', 'inactivated', 'expired', 'expiringSoon',
             'online', 'offline', 'offlineDevices', 'lastLocations', 'recentPositions',
             'chartLabels', 'chartData',
             'isAdminDashboard', 'powerCuts', 'powerCutCount', 'regionStats'
-        ));
+        );
+    }
+
+    private function dashboardRemember($key, $seconds, callable $callback)
+    {
+        $cache = null;
+        if (!$this->dashboardRedisUnavailable) {
+            try {
+                $cache = \Illuminate\Support\Facades\Cache::store('redis');
+                $value = $cache->get($key);
+                if ($value !== null) return $value;
+            } catch (\Exception $e) {
+                $this->dashboardRedisUnavailable = true;
+                $cache = null;
+            }
+        }
+
+        // Keep computation outside the Redis catch: never rerun it on a write failure.
+        $value = $callback();
+        if ($cache && !$this->dashboardRedisUnavailable && $value !== null) {
+            try {
+                $cache->put($key, $value, Carbon::now()->addSeconds($seconds));
+            } catch (\Exception $e) {
+                $this->dashboardRedisUnavailable = true;
+            }
+        }
+        return $value;
+    }
+
+    private function dashboardAddress($lat, $lng)
+    {
+        $key = 'dashboard:address:v1:' . sha1(json_encode([
+            \Language::iso(), settings('main_settings.geocoders.primary'),
+            round($lat, 6), round($lng, 6),
+        ]));
+        $address = $this->dashboardRemember($key, 30 * 24 * 60 * 60, function () use ($lat, $lng) {
+            $geo = \CustomFacades\GeoLocation::byCoordinates($lat, $lng);
+            if (!$geo) return null;
+            $data = method_exists($geo, 'toArray') ? $geo->toArray() : (array) $geo;
+            return !empty($data['address']) ? $data['address'] : null;
+        });
+        return $address === null ? null : (object) ['address' => $address];
     }
 
     /**
@@ -374,7 +435,7 @@ class DashboardController extends Controller
                 $address = (string) ($event->address ?: '');
                 if ($address === '') {
                     try {
-                        $geo = \CustomFacades\GeoLocation::byCoordinates($event->latitude, $event->longitude);
+                        $geo = $this->dashboardAddress($event->latitude, $event->longitude);
                         if ($geo) {
                             $arr = method_exists($geo, 'toArray') ? $geo->toArray() : (array) $geo;
                             $address = !empty($arr['address']) ? $arr['address'] : '';

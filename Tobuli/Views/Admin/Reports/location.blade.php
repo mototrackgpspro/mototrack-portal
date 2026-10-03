@@ -93,7 +93,7 @@
     #lcrep .lc-sum.s5{ background:#f0f9ff; border-color:#bae6fd; }
     #lcrep .lc-sum.s5 .lc-sum-icon, #lcrep .lc-sum.s5 .lc-sum-label{ color:#0284c7; }
     #lcrep .lc-sum-value{ font-size:22px; }
-    #lcrep td.lc-nearby{ white-space:normal; min-width:240px; max-width:380px; line-height:1.4; }
+    #lcrep table.lc-table tbody td.lc-nearby{ white-space:normal; overflow-wrap:anywhere; word-break:break-word; min-width:240px; max-width:380px; line-height:1.4; }
 
     /* table card */
     #lcrep .lc-table-head{ display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
@@ -310,8 +310,7 @@
                         <td>{{ $row['end'] }}</td>
                         <td>{{ !is_null($row['lat']) ? number_format($row['lat'], 6) : '-' }}</td>
                         <td>{{ !is_null($row['lng']) ? number_format($row['lng'], 6) : '-' }}</td>
-                        {{-- address is loaded after the page opens (keeps the report fast) --}}
-                        <td class="lc-nearby" data-lat="{{ $row['lat'] }}" data-lng="{{ $row['lng'] }}"><span style="color:#9ca3af;">Loading…</span></td>
+                        <td class="lc-nearby">{{ $row['address'] }}</td>
                         <td>{{ number_format($row['speed'], 2) }} km/h</td>
                         <td class="lc-action">
                             @if (!is_null($row['lat']) && !is_null($row['lng']) && ($row['lat'] != 0 || $row['lng'] != 0))
@@ -469,27 +468,6 @@
     $(document).on('click', '[data-lc-export]', function () {
         $(this).data('lcExport') === 'csv' ? exportCSV() : exportXLS();
     });
-
-    // ---- Near By addresses: one request at a time, after the table is shown ----
-    (function () {
-        var cells = $('.lc-nearby').toArray(), cache = {};
-        (function next() {
-            var el = cells.shift();
-            if (!el) return;
-            var $c = $(el), lat = $c.data('lat'), lng = $c.data('lng');
-            if (lat === '' || lng === '' || lat === undefined) { $c.text('-'); return next(); }
-            var key = (+lat).toFixed(5) + ',' + (+lng).toFixed(5);
-            if (cache[key] !== undefined) { $c.text(cache[key]); return next(); }
-            $.ajax({ url: '{{ route('address.get') }}', data: { lat: lat, lon: lng }, dataType: 'text' })
-                .done(function (txt) {
-                    var a = String(txt || '').trim().replace(/^"|"$/g, '');
-                    if (!a || a.charAt(0) === '{' || a.charAt(0) === '<') a = '-';
-                    cache[key] = a; $c.text(a);
-                })
-                .fail(function () { $c.text('-'); })
-                .always(next);
-        })();
-    })();
 
     // ---- View on Map (modal) ----
     var lcMap = null, lcMarker = null, lcTarget = null;
