@@ -60,6 +60,11 @@ Route::group([], function () {
     Route::any('gpsdata_insert', ['as' => 'gpsdata_insert', 'uses' => 'Frontend\GpsDataController@insert']);
     #####
 
+    # Public pay-by-link (SMS short link per device)
+    Route::get('p-return', ['as' => 'payment_link.return', 'uses' => 'Frontend\PaymentLinkController@return']);
+    Route::get('p/{code}', ['as' => 'payment_link.show', 'uses' => 'Frontend\PaymentLinkController@show'])->middleware('throttle:30,1');
+    Route::post('p/{code}', ['as' => 'payment_link.pay', 'uses' => 'Frontend\PaymentLinkController@pay'])->middleware('throttle:10,1');
+
     Route::get('demo', ['as' => 'demo', 'uses' => 'Frontend\LoginController@demo']);
 
     Route::get('time', [
@@ -241,6 +246,10 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::get('history/export', ['as' => 'history.export', 'uses' => 'HistoryExportController@generate']);
     Route::get('history/download/{file}/{name}', ['as' => 'history.download', 'uses' => 'HistoryExportController@download']);
 
+    # Playback (separate page: map + animated route replay)
+    Route::get('playback', ['as' => 'playback.index', 'uses' => 'PlaybackController@index']);
+    Route::get('playback/data', ['as' => 'playback.data', 'uses' => 'PlaybackController@data']);
+
     # Events
     Route::get('events', ['as' => 'events.index', 'uses' => 'EventsController@index']);
     Route::get('events/do_destroy', ['as' => 'events.do_destroy', 'uses' => 'EventsController@doDestroy']);
@@ -291,6 +300,9 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::get('reports/distance-report/activity', ['as' => 'reports.distance_report_activity', 'uses' => 'DistanceReportController@activity']);
     Route::get('reports/distance-report/movement-summary', ['as' => 'reports.distance_report_movement_summary', 'uses' => 'DistanceReportController@movementSummary']);
     Route::get('reports/payment-report', ['as' => 'reports.payment_report', 'uses' => 'PaymentReportController@index']);
+    Route::get('reports/alert-report', ['as' => 'reports.alert_report', 'uses' => 'AlertReportController@index']);
+    Route::get('reports/fuel-alert-report', ['as' => 'reports.fuel_alert_report', 'uses' => 'FuelAlertReportController@index']);
+    Route::get('reports/device-activation-report', ['as' => 'reports.device_activation_report', 'uses' => 'DeviceActivationReportController@index']);
     
     Route::resource('reports', 'ReportsController', ['except' => ['edit', 'update', 'destroy']]);
 

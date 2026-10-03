@@ -69,15 +69,15 @@
         z-index:50;
       }
 
-    /* logo on a white panel flush with the left edge; its right edge is a smooth S-curve into the blue bar */
+    /* logo on a white panel flush with the left edge; sits on white M-sketch strokes drawn on the navbar colour (no white panel) */
     .brand-block{
       position:relative;
       width:var(--brand-w);
       margin:0;
       display:flex;
       align-items:center;
-      justify-content:center;
-      padding:0 60px 0 16px;
+      justify-content:flex-start;
+      padding:0 12px;
       flex-shrink:0;
       background:transparent;
       z-index:1;
@@ -86,18 +86,16 @@
       content:"";
       position:absolute;
       top:0; bottom:0;
-      left:0; right:0;
-      background:
-        linear-gradient(#fff,#fff) left top / calc(100% - 55px) 100% no-repeat,
-        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0H4C44 30 2 70 50 100H0Z' fill='%23fff'/%3E%3C/svg%3E") right top / 56px 100% no-repeat;
-      filter:drop-shadow(4px 0 5px rgba(3,20,55,.28));
+      left:0; right:0; /* sketch fills the whole logo area */
+      background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='215 -35 1387 732' preserveAspectRatio='none'%3E%3Cg fill='%23fff' stroke='%23fff' stroke-width='55' stroke-linejoin='round'%3E%3Cpath d='M252 662C272 540 285 420 300 380C312 345 330 315 357 295L480 205C600 138 780 50 900 4C935 -8 962 5 960 45C958 100 945 160 937 199C800 265 600 390 500 455C400 525 320 600 252 662Z'/%3E%3Cpath d='M705 330C800 270 870 230 937 199C1000 172 1100 133 1175 115C1205 110 1225 120 1224 150C1222 200 1210 250 1200 299L1195 305C1100 325 1000 375 930 410C850 462 780 505 705 560C690 565 668 555 662 525C658 480 670 420 690 375C695 355 700 340 705 330Z'/%3E%3Cpath d='M1000 413C1030 385 1060 355 1090 338C1250 285 1400 250 1565 239C1450 275 1300 365 1200 413C1120 460 1060 520 1030 550C1010 568 985 575 975 565C965 550 970 490 985 450C990 435 995 420 1000 413Z'/%3E%3C/g%3E%3C/svg%3E") left center / 100% 100% no-repeat;
       z-index:-1;
     }
 
       /* logo fills the white tab (scaled up or down, never distorted) */
       .brand-block img.logo-mark{
         display:block;
-        height:calc(var(--topnav-h) - 26px);
+        height:calc(var(--topnav-h) * .6); /* logo sits on the sketch, left aligned */
+        margin-left:4%;
         width:auto;
         max-width:100%;
         max-height:none;
@@ -453,6 +451,90 @@
       }
       .content .table-list > tbody > tr:hover{ background:#fafcff; }
       .content .table-list .checkbox label{ margin:0; }
+
+      /* ============ COMMON TABLE DESIGN (all admin list tables, same look as Users) ============ */
+      .content .panel-default > .panel-body[data-table],
+      .content .panel-default > .panel-body:has(> .table-responsive){ padding:0; }
+      .content .panel-default .table-responsive{ border:0; margin:0; }
+      .content .panel-default .table-list{ border-collapse:separate; border-spacing:0; width:100%; }
+      .content .panel-default .table-list > thead > tr > th{
+        background:var(--mt-red-soft2, #fff5f6);
+        color:#475569; font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.04em;
+        padding:12px 14px; border-top:0; border-bottom:1px solid #f6d5d9 !important; vertical-align:middle;
+      }
+      .content .panel-default .table-list > thead > tr > th a{ color:#475569; }
+      .content .panel-default .table-list > tbody > tr > td{
+        padding:12px 14px; border-top:0; border-bottom:1px solid #eef0f4; vertical-align:middle;
+        color:#1f2937; font-size:13.5px;
+      }
+      .content .panel-default .table-list > tbody > tr:not(.row-table-inner){ transition:background .15s ease; }
+      .content .panel-default .table-list > tbody > tr:not(.row-table-inner):hover > td{ background:#fafbfd; }
+      .content .panel-default .table-list > tbody > tr:hover{ background:transparent; }
+      .content .panel-default .table-list > tbody > tr.row-table-inner > td{ padding:0; border-bottom:0; background:#f8fafc; }
+      .content .panel-default .table-list > tbody > tr.row-table-inner > td.in{ padding:10px 14px; border-bottom:1px solid #eef0f4; }
+      .content .panel-default .table-list td.no-data{ text-align:center; padding:40px 10px !important; color:#6b7280; }
+
+      /* status labels -> soft pills */
+      .content .panel-default .table-list .label{
+        display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px;
+        font-size:11.5px; font-weight:700; line-height:1.2; letter-spacing:0; white-space:nowrap;
+      }
+      .content .panel-default .table-list .label:before{ content:''; width:6px; height:6px; border-radius:50%; background:currentColor; flex-shrink:0; }
+      .content .panel-default .table-list .label-success{ background:#dcfce7; color:#15803d; }
+      .content .panel-default .table-list .label-danger { background:#fee2e2; color:#dc2626; }
+      .content .panel-default .table-list .label-info   { background:#e0e7ff; color:#4338ca; }
+      .content .panel-default .table-list .label-primary{ background:#dbeafe; color:#1d4ed8; }
+      .content .panel-default .table-list .label-warning{ background:#fef3c7; color:#b45309; }
+      .content .panel-default .table-list .label-default{ background:#f1f5f9; color:#475569; }
+
+      /* buttons inside rows (Pay, etc.) and action icons */
+      .content .panel-default .table-list td .btn:not(.icon){ border-radius:8px; font-weight:700; }
+      .content .panel-default .table-list td.actions{ white-space:nowrap; text-align:right; }
+      .content .panel-default .table-list td.actions .btn.icon{
+        width:32px; height:32px; border-radius:9px; border:1px solid #e3e7ee; background-color:#fff;
+        background-position:center; margin-left:4px; transition:all .15s ease;
+      }
+      .content .panel-default .table-list td.actions .btn.icon:hover{ background-color:var(--mt-red-soft, #fdecee); border-color:var(--mt-red, #e11d2e); }
+      .content .panel-default .table-list td.actions .dropdown-menu{ border-radius:10px; padding:6px; border:1px solid #e8ebf0; box-shadow:0 14px 30px -12px rgba(15,23,42,.3); }
+      .content .panel-default .table-list td.actions .dropdown-menu > li > a{ border-radius:7px; padding:8px 12px; font-size:13px; }
+      .content .panel-default .table-list td.actions .dropdown-menu > li > a:hover{ background:var(--mt-red-soft2, #fff5f6); color:var(--mt-red, #e11d2e); }
+
+      /* table scrollbars: taller, in the red theme (all tables & report scroll areas) */
+      .content .table-responsive,
+      .content .panel-body,
+      .content [class$="-scroll"],
+      .content .off-body{
+        scrollbar-width:auto;
+        scrollbar-color:var(--mt-red, #e11d2e) #fde2e4;
+      }
+      .content .table-responsive::-webkit-scrollbar,
+      .content .panel-body::-webkit-scrollbar,
+      .content [class$="-scroll"]::-webkit-scrollbar,
+      .content .off-body::-webkit-scrollbar{ height:14px; width:12px; }
+      .content .table-responsive::-webkit-scrollbar-track,
+      .content .panel-body::-webkit-scrollbar-track,
+      .content [class$="-scroll"]::-webkit-scrollbar-track,
+      .content .off-body::-webkit-scrollbar-track{ background:#fde2e4; border-radius:10px; }
+      .content .table-responsive::-webkit-scrollbar-thumb,
+      .content .panel-body::-webkit-scrollbar-thumb,
+      .content [class$="-scroll"]::-webkit-scrollbar-thumb,
+      .content .off-body::-webkit-scrollbar-thumb{
+        background:linear-gradient(90deg, #f43f5e, var(--mt-red, #e11d2e));
+        border-radius:10px; border:3px solid #fde2e4;
+      }
+      .content .table-responsive::-webkit-scrollbar-thumb:hover,
+      .content .panel-body::-webkit-scrollbar-thumb:hover,
+      .content [class$="-scroll"]::-webkit-scrollbar-thumb:hover,
+      .content .off-body::-webkit-scrollbar-thumb:hover{ background:var(--mt-red-dark, #b8141f); }
+
+      /* pagination bar under the table */
+      .content .panel-default .nav-pagination{ display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:12px 16px; border-top:1px solid #eef0f4; }
+      .content .panel-default .nav-pagination .pull-left{ float:none !important; }
+      .content .panel-default .nav-pagination .pagination > li > a,
+      .content .panel-default .nav-pagination .pagination > li > span{ border-radius:8px; margin-left:4px; border-color:#e3e7ee; color:#1f2937; }
+      .content .panel-default .nav-pagination .pagination > .active > a,
+      .content .panel-default .nav-pagination .pagination > .active > span{ background:var(--mt-red, #e11d2e); border-color:var(--mt-red, #e11d2e); color:#fff; }
+      .content .panel-default .nav-pagination select.form-control{ border-radius:8px; }
       .nav-pagination{
         padding:12px 18px;
         border-top:1px solid var(--border-grey);
@@ -491,20 +573,20 @@
       /* placed LAST so these overrides actually win on small screens */
       @media (max-width: 1500px){
         :root{ --brand-w:220px; }
-        .brand-block{ padding:0 58px 0 14px; }
+        .brand-block{ padding:0 12px; }
         .main-nav > li > a{ padding:0 14px; }
         .main-nav > li:last-child > a{ max-width:200px; padding-right:36px; }
       }
       @media (max-width: 1199px){
         :root{ --topnav-h:58px; --brand-w:190px; --ui-font:13px; --ui-icon:16px; }
-        .brand-block{ margin:0 8px 0 0; padding:0 54px 0 12px; }
+        .brand-block{ margin:0 8px 0 0; padding:0 12px; }
         .main-nav > li > a{ padding:0 10px; gap:6px; }
         .main-nav > li:last-child > a{ max-width:160px; padding-right:32px; }
         .main-nav > li:last-child::after{ right:14px; }
       }
       @media (max-width: 991px){
         :root{ --brand-w:160px; --ui-font:12.5px; --ui-icon:15px; }
-        .brand-block{ padding:0 50px 0 10px; }
+        .brand-block{ padding:0 12px; }
         .main-nav > li > a{ padding:0 8px; }
         .main-nav > li:last-child > a{ max-width:130px; }
       }
@@ -523,9 +605,9 @@
           margin:0 !important;
           justify-content:flex-start !important;
         }
-        .brand-block::before{ transform:none !important; border-radius:0 !important; bottom:0 !important; left:0 !important; right:0 !important; box-shadow:none !important; background:#fff !important; filter:none !important; }
+        .brand-block::before{ transform:none !important; border-radius:0 !important; bottom:0 !important; left:0 !important; right:auto !important; width:230px !important; box-shadow:none !important; filter:none !important; }
         .brand-block::after{ display:none !important; }
-        .brand-block img.logo-mark{ height:40px !important; max-width:170px !important; }
+        .brand-block img.logo-mark{ height:calc(var(--topnav-h) * .6) !important; max-width:190px !important; margin-left:10px !important; }
         .main-nav{
           display:none !important;
           position:absolute !important;
@@ -627,6 +709,7 @@
 </head>
 
 <body class="admin-layout">
+@include('Frontend.Layouts.partials.page_loader')
 
 <!-- ============ TOP NAVIGATION ============ -->
 <div class="top-nav">
@@ -679,14 +762,20 @@
     </button>
 
     <ul class="main-nav">
+        @if (app()->providerIsLoaded(\Staff\StaffServiceProvider::class) && \Staff\Roles::isStaff(Auth::user()))
+            @include('staff::partials.nav')
+        @else
         @include('Frontend.Layouts.partials.notification_bell')
         {!! getNavigation() !!}
+        @endif
     </ul>
 </div>
 
 <script>
     try { if (localStorage.getItem('mt_rail_narrow') === '1') document.body.classList.add('rail-narrow'); } catch (e) {}
 </script>
+
+@include('Frontend.Layouts.partials.theme_red')
 
 <!-- ============ APP BODY ============ -->
 <div class="app-body">
@@ -696,7 +785,12 @@
         <button type="button" class="rail-toggle" id="railToggle" title="Collapse / expand menu">
             <i class="fa fa-bars"></i><span class="rail-label">Menu</span><i class="fa fa-angle-double-left rail-caret"></i>
         </button>
+        @if (app()->providerIsLoaded(\Staff\StaffServiceProvider::class) && \Staff\Roles::isStaff(Auth::user()))
+            @include('staff::partials.rail')
+        @else
         @include('admin::Layouts.partials.rail_menu')
+        @endif
+        @include('Frontend.Layouts.partials.rail_watermark')
     </div>
 
     <div class="content">
@@ -722,7 +816,6 @@
     <div class="container-fluid">
         <p>
             <span>{{ date('Y') }} &copy; {{ Appearance::getSetting('server_name') }}
-            | {{ CustomFacades\Server::ip() }}
             | v{{ config('tobuli.version') }}
             @if (Auth::User()->isAdmin())
                 @if ( $limit = CustomFacades\Server::getDeviceLimit())
@@ -820,7 +913,10 @@
 
             try {
                 if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-                    new Notification(title, { body: body, icon: '/assets/images/marker-icon-2x.png' });
+                    var opts = { body: body, icon: (app.urls && app.urls.asset ? app.urls.asset : '/') + 'images/push-icon.png' };
+                    if (ev.id) opts.tag = 'mt-event-' + ev.id;   // same tag as the push -> one notification, not two
+                    var n = new Notification(title, opts);
+                    n.onclick = function () { window.focus(); };
                 }
             } catch (e) {}
 

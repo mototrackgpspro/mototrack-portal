@@ -7,6 +7,9 @@
     <div class="panel-body">
         {!! Form::open(array('route' => 'admin.main_server_settings.save', 'method' => 'POST', 'class' => 'form form-horizontal', 'id' => 'main-settings-form')) !!}
 
+        <div class="ms-card">
+        <div class="ms-section"><span class="ms-ico"><i class="fa fa-server"></i></span><div><b>General</b><small>Server name and description shown to users</small></div></div>
+
         <div class="form-group">
             {!! Form::label('server_name', trans('validation.attributes.server_name'), ['class' => 'col-xs-12 control-label"']) !!}
             <div class="col-xs-12">
@@ -21,6 +24,9 @@
             </div>
         </div>
 
+        </div>
+        <div class="ms-card">
+        <div class="ms-section"><span class="ms-ico"><i class="fa fa-map"></i></span><div><b>Maps &amp; API Keys</b><small>Map layers users can choose and the provider keys they need</small></div></div>
         <div class="form-group">
             <div class="col-xs-12">
                 {!! Form::label(null, trans('validation.attributes.default_maps').':') !!}
@@ -100,7 +106,9 @@
             </div>
         </div>
 
-        <hr>
+        </div>
+        <div class="ms-card">
+        <div class="ms-section"><span class="ms-ico"><i class="fa fa-globe"></i></span><div><b>Regional &amp; Units</b><small>Default language, date/time format and measurement units for new users</small></div></div>
 
         <div class="form-group">
             {!! Form::label('default_language', trans('validation.attributes.default_language'), ['class' => 'col-xs-12 col-sm-4 control-label"']) !!}
@@ -164,6 +172,9 @@
             </div>
         </div>
 
+        </div>
+        <div class="ms-card">
+        <div class="ms-section"><span class="ms-ico"><i class="fa fa-crosshairs"></i></span><div><b>Default Map View</b><small>Map layer, zoom level and centre point when the map opens</small></div></div>
         <div class="form-group">
             {!! Form::label('default_map', trans('validation.attributes.default_map'), ['class' => 'col-xs-12 col-sm-4 control-label"']) !!}
             <div class="col-xs-12 col-sm-8">
@@ -192,6 +203,9 @@
             </div>
         </div>
 
+        </div>
+        <div class="ms-card">
+        <div class="ms-section"><span class="ms-ico"><i class="fa fa-map-marker"></i></span><div><b>Address &amp; Street View</b><small>Geocoding providers, address cache and street view</small></div></div>
         @include('Admin.MainServerSettings.partials.geocoder', [
                     'geocoder_apis' => $geocoder_apis,
                     'geo_index'     => 'primary'
@@ -238,6 +252,9 @@
             </div>
         </div>
 
+        </div>
+        <div class="ms-card">
+        <div class="ms-section"><span class="ms-ico"><i class="fa fa-bell"></i></span><div><b>Expiry &amp; Storage</b><small>Expiry reminders, extra time after expiry and media retention</small></div></div>
         <div class="form-group">
             {!! Form::label('expire_notification[days_before]', trans('admin.expire_notification_before_days') . ' / ' . trans('admin.repeat_in'), ['class' => 'col-xs-12 col-sm-4 control-label"']) !!}
             <div class="col-xs-8 col-sm-4">
@@ -290,6 +307,9 @@
             </div>
         </div>
 
+        </div>
+        <div class="ms-card">
+        <div class="ms-section"><span class="ms-ico"><i class="fa fa-shield"></i></span><div><b>Security &amp; Integrations</b><small>Captcha on login/registration and Firebase push notifications</small></div></div>
         <div class="form-group">
             {!! Form::label('captcha_provider', trans('validation.attributes.captcha_provider'), ['class' => 'col-xs-12 col-sm-4 control-label']) !!}
             <div class="col-xs-12 col-sm-8">
@@ -340,6 +360,7 @@
                     </span>
                 </div>
             </div>
+        </div>
         </div>
         {!! Form::close() !!}
         {!! Form::close() !!}

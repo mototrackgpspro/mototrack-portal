@@ -5,7 +5,8 @@
     @yield('styles')
 </head>
 
-<body style="overflow: hidden;" @if(!empty($user_panel_users))class="userpanel-open adminrail-open"@endif>
+{{-- the left menu rail is shown for every user; the Accounts (users) panel only when there are users to list --}}
+<body style="overflow: hidden;" class="adminrail-open{{ !empty($user_panel_users) ? ' userpanel-open' : '' }}">
 
 <style>
     /* front sidebar full height — like the admin panel sidebar */
@@ -23,10 +24,12 @@
 @include('Frontend.Layouts.partials.loading')
 @include('Frontend.Layouts.partials.header')
 
+@include('Frontend.Layouts.partials.admin_icon_rail')
 @if(!empty($user_panel_users))
-    @include('Frontend.Layouts.partials.admin_icon_rail')
     @include('Frontend.Layouts.partials.user_list_panel')
 @endif
+@include('Frontend.Layouts.partials.theme_red')
+@include('Frontend.Layouts.partials.map_footer')
 
 <div id="sidebar">
 
@@ -38,7 +41,8 @@
                 <a href="#objects_tab" type="button" data-toggle="tab">Devices</a>
             </li>
             @if(Auth::user()->perm('events', 'view'))
-                <li role="presentation">
+                {{-- Events tab removed from the tab list (kept hidden so events scripts keep working) --}}
+                <li role="presentation" class="hidden">
                     <a href="#events_tab" type="button" data-toggle="tab">{!!trans('front.events')!!}</a>
                 </li>
             @endif

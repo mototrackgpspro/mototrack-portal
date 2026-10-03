@@ -66,7 +66,7 @@ return array(
             'rule-name' => 'custom-message',
         ),
         'frontpage_logo'  => array(
-            'dimensions' => 'Frontpage logo max height is 60px.',
+            'dimensions' => 'Frontpage logo size is not valid.',
         ),
         'favicon'  => array(
             'dimensions' => 'Favicon must be 16px by 16px.',

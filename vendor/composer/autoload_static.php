@@ -116,6 +116,7 @@ class ComposerStaticInit91e4de6bb9a76e5100d18c58646688dc
             'Symfony\\Component\\Cache\\' => 24,
             'Svg\\' => 4,
             'Stripe\\' => 7,
+            'Staff\\' => 6,
             'Spatie\\Activitylog\\' => 19,
             'SendGrid\\Stats\\' => 15,
             'SendGrid\\Mail\\' => 14,
@@ -235,6 +236,7 @@ class ComposerStaticInit91e4de6bb9a76e5100d18c58646688dc
             'Composer\\CaBundle\\' => 18,
             'Complex\\' => 8,
             'Collective\\Html\\' => 16,
+            'Cmsv6\\' => 6,
             'Carbon\\Doctrine\\' => 16,
             'Carbon\\' => 7,
         ),
@@ -424,6 +426,10 @@ class ComposerStaticInit91e4de6bb9a76e5100d18c58646688dc
         'Stripe\\' =>
         array (
             0 => __DIR__ . '/..' . '/stripe/stripe-php/lib',
+        ),
+        'Staff\\' =>
+        array (
+            0 => __DIR__ . '/../..' . '/staff/src',
         ),
         'Spatie\\Activitylog\\' =>
         array (
@@ -748,6 +754,13 @@ class ComposerStaticInit91e4de6bb9a76e5100d18c58646688dc
         array (
             0 => __DIR__ . '/..' . '/laravelcollective/html/src',
         ),
+<<<<<<< HEAD
+=======
+        'Cmsv6\\' =>
+        array (
+            0 => __DIR__ . '/../..' . '/cmsv6/src',
+        ),
+>>>>>>> e737ef33e7acf0196b71ed2563e3a30d0205310f
         'Carbon\\Doctrine\\' =>
         array (
             0 => __DIR__ . '/..' . '/carbonphp/carbon-doctrine-types/src/Carbon/Doctrine',

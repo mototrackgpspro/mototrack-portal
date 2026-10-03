@@ -215,6 +215,10 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         Route::get('app/status', ['as' => 'api.app.status', 'uses' => 'DeviceStatusController@appStatus']);
         Route::get('vehicles', ['as' => 'api.customer.vehicles', 'uses' => 'V1\VehiclesController@index']);
         Route::get('vehicle-details', ['as' => 'api.customer.vehicle_details', 'uses' => 'V1\VehicleDetailsController@index']);
+        Route::get('warranty-check', ['as' => 'api.warranty_check', 'uses' => 'V1\WarrantyController@index']);
+        Route::get('vehicle-geofences', ['as' => 'api.vehicle_geofences.index', 'uses' => 'V1\VehicleGeofencesController@index']);
+        Route::post('vehicle-geofences', ['as' => 'api.vehicle_geofences.store', 'uses' => 'V1\VehicleGeofencesController@store']);
+        Route::delete('vehicle-geofences', ['as' => 'api.vehicle_geofences.destroy', 'uses' => 'V1\VehicleGeofencesController@destroy']);
         Route::get('reports/distance-report/monthly', ['as' => 'api.reports.distance_report_monthly', 'uses' => 'V1\DistanceReportController@monthly']);
         Route::get('reports/distance-report/hourly', ['as' => 'api.reports.distance_report_hourly', 'uses' => 'V1\DistanceReportController@hourly']);
         Route::get('reports/distance-report/location', ['as' => 'api.reports.distance_report_location', 'uses' => 'V1\DistanceReportController@location']);

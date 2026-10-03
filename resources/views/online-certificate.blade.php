@@ -25,9 +25,11 @@
         }
 
         .logo {
-            max-width: 130px;
-            max-height: 38px;
-            margin-bottom: 6px;
+            display: block;
+            margin: 0 auto 8px;
+            width: 280px;
+            max-width: 60%;
+            height: auto;
         }
 
         .company {

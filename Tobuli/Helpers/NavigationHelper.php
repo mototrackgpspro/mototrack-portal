@@ -54,7 +54,7 @@ function getNavigation() {
     }
 
     $items[] = [
-        'title' => '<i class="icon content"></i> ' . '<span class="text">' .  trans('admin.content') . '</span>',
+        'title' => '<i class="icon content"></i> ' . '<span class="text">Resources</span>',
         'route' => '',
     ];
 
@@ -116,7 +116,7 @@ function getNavigation() {
         ];
 
         $items[3] = [
-            'title' => '<i class="icon content"></i> ' . '<span class="text">' .  trans('admin.content') . '</span>',
+            'title' => '<i class="icon content"></i> ' . '<span class="text">Resources</span>',
             'route' => '',
             'childs' => [
                 [
@@ -380,17 +380,27 @@ function getNavigation() {
             ];
     }
 
-    $childs[] = [
-        'title' =>  '<span class="text">' . trans('admin.report_log') . '</span>',
-        'route' => 'admin.report_logs.index',
-        'childs' => ''
-    ];
+    // Logs menu: admin only
+    if (Auth::user()->isAdmin()) {
+        $childs[] = [
+            'title' =>  '<span class="text">' . trans('admin.report_log') . '</span>',
+            'route' => 'admin.report_logs.index',
+            'childs' => ''
+        ];
 
-    $items[] = [
-        'title' => '<i class="icon logs"></i>' . '<span class="text">' . trans('admin.logs') . '</span>',
-        'route' => '',
-        'childs' => $childs
-    ];
+        $items[] = [
+            'title' => '<i class="icon logs"></i>' . '<span class="text">' . trans('admin.logs') . '</span>',
+            'route' => '',
+            'childs' => $childs
+        ];
+    }
+
+    // Content menu: admin only
+    if (!Auth::user()->isAdmin()) {
+        $items = array_filter($items, function ($item) {
+            return strpos((string) ($item['title'] ?? ''), 'icon content') === false;
+        });
+    }
 
     $childs = [];
 

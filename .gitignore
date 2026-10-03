@@ -23,3 +23,43 @@ Thumbs.db
 /storage/logs/*.log
 ARCHITECTURE.md
 REBUILD_PLAN.md
+
+# ---------------------------------------------------------------
+# Local / private files (not part of the application)
+# ---------------------------------------------------------------
+
+# AI / tool output and scratch folders
+/Claude outputs/
+/.freebuff/
+
+# one-off debug & test scripts in the project root
+/alert_push_test.php
+/check_keys.php
+/device_check.php
+
+# logs written in the project root
+/*.log
+
+# server config & credentials
+/mototrack
+/firebase.json
+*firebase-adminsdk*.json
+*service-account*.json
+*.pem
+*.key
+*.p12
+
+# DGePay sample code, Postman collection and PDF docs
+/dgepay/
+
+# database dumps / archives
+*.sql
+*.sql.gz
+*.zip
+*.rar
+*.tar.gz
+
+# OS / editor junk
+.DS_Store
+**/.DS_Store
+desktop.ini

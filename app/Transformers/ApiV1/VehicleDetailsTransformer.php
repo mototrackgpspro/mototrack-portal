@@ -33,6 +33,7 @@ class VehicleDetailsTransformer extends BaseTransformer {
             // status & engine
             'status'              => $device->getStatus(),
             'engine_status'       => $device->getEngineStatus(),
+            'engine_blocked'      => CustomerVehicleTransformer::engineBlocked($device),
             'engine_hours'        => $device->engine_hours,
             'detect_engine'       => $device->detect_engine,
 

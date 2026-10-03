@@ -55,16 +55,26 @@ class DeviceConfigService
         return $this->smsManager;
     }
 
-    public function configureDevice($phoneNumber, $data, $commands)
+    /**
+     * @param array $context optional: device, config, user, source - stored in the activation history
+     */
+    public function configureDevice($phoneNumber, $data, $commands, array $context = [])
     {
         if (! $this->smsManager) {
             throw new ResourseNotFoundException(trans('front.sms_gateway'));
         }
 
+        $prepared = $this->prepareCommands($commands, $this->mergeDefaultData($data));
+
+        $logId = DeviceActivationLog::start((string) $phoneNumber, $prepared, $context + [
+            'apn_name' => $data['apn_name'] ?? null,
+        ]);
+
         dispatch(new SendConfigurationCommands(
             $this->smsManager,
             $phoneNumber,
-            $this->prepareCommands($commands, $this->mergeDefaultData($data))
+            $prepared,
+            $logId
         ));
 
         return true;

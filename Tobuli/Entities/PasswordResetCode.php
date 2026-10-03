@@ -10,6 +10,7 @@ class PasswordResetCode extends AbstractEntity
 
     protected $fillable = [
         'email',
+        'phone_number',
         'code',
         'created_at',
     ];

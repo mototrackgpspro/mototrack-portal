@@ -61,7 +61,9 @@
 			"Database\\Seeders\\": "database/seeders/",
 			"Tobuli\\": "Tobuli/",
 			"ModalHelpers\\" : "ModalHelpers",
-			"CustomFacades\\" : "Facades"
+			"CustomFacades\\" : "Facades",
+			"Staff\\": "staff/src/",
+			"Cmsv6\\": "cmsv6/src/"
 		}
 	},
 	"autoload-dev": {

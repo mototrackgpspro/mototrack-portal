@@ -120,6 +120,7 @@
     #adminRail .fa-users:before{ content:"\f0c0"; }
     #adminRail .fa-tachometer:before{ content:"\f0e4"; }
     #adminRail .fa-sign-out:before{ content:"\f08b"; }
+    #adminRail .fa-play-circle:before{ content:"\f144"; }
 
     /* hide sidebar & rail menu on mobile devices */
     @media (max-width:767px){
@@ -139,6 +140,7 @@
         <i class="fa fa-bars"></i><span class="rail-label">Menu</span><i class="fa fa-angle-double-left rail-caret"></i>
     </button>
     @include('Frontend.Layouts.partials.rail_menu')
+    @include('Frontend.Layouts.partials.rail_watermark')
 </div>
 
 <script>
@@ -147,8 +149,9 @@
     app.toggleUsersPanel = function() {
         var panel = document.getElementById('usersPanel');
         var btn = document.getElementById('railTogglePanel');
+        if (!panel) return;   // normal users have no Accounts panel
         panel.classList.toggle('collapsed');
-        btn.classList.toggle('active', !panel.classList.contains('collapsed'));
+        if (btn) btn.classList.toggle('active', !panel.classList.contains('collapsed'));
         app.updateCssState();
     };
 
@@ -178,14 +181,14 @@
     app.updateCssState = function() {
         var panel = document.getElementById('usersPanel');
         var sb = document.getElementById('sidebar');
-        if (!panel || !sb) return;
+        if (!sb) return;
         var btnPanel = document.getElementById('railTogglePanel');
         var btnSidebar = document.getElementById('railToggleSidebar');
-        if (btnPanel) btnPanel.classList.toggle('active', !panel.classList.contains('collapsed'));
+        if (btnPanel && panel) btnPanel.classList.toggle('active', !panel.classList.contains('collapsed'));
         if (btnSidebar) btnSidebar.classList.toggle('active', !sb.classList.contains('collapsed'));
         // sync body classes for CSS selectors targeting collapsed states
         document.body.classList.toggle('sidebar-collapsed', sb.classList.contains('collapsed'));
-        document.body.classList.toggle('userspanel-collapsed', panel.classList.contains('collapsed'));
+        document.body.classList.toggle('userspanel-collapsed', !panel || panel.classList.contains('collapsed'));
     };
 
     if (document.readyState === 'loading') {

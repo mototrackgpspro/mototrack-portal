@@ -547,7 +547,9 @@ class DeviceModalHelper extends ModalHelper
         if ($this
             ->configService
             ->setSmsManager($smsSenderService)
-            ->configureDevice($device->sim_number, $apnData, $config->commands)
+            ->configureDevice($device->sim_number, $apnData, $config->commands, [
+                'device' => $device, 'config' => $config, 'user' => $this->user, 'source' => 'Add device',
+            ])
         ) {
             return ['status' => 2];
         }

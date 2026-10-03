@@ -1011,6 +1011,15 @@ class PositionsWriter
 
             if ($engineChanged)
                 event(new DeviceEngineChanged($this->device));
+
+            // live position push for the mobile app (socket `position` event)
+            if ($positionChanged || $engineChanged) {
+                try {
+                    event(new \App\Events\DevicePositionBroadcast($this->device));
+                } catch (\Throwable $e) {
+                    $this->line('Live position broadcast failed: ' . $e->getMessage());
+                }
+            }
         }
 
         $this->device->save();

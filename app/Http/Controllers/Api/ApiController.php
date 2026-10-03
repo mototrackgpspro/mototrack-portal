@@ -79,6 +79,7 @@ class ApiController extends Controller
 
                 return [
                     'status'        => 1,
+                    'userId'        => Auth::user()->id,
                     'user_api_hash' => Auth::User()->api_hash,
                     'permissions'   => Auth::User()->getPermissions()
                 ];

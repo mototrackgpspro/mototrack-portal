@@ -30,11 +30,11 @@
             {!! Form::open(array('route' => 'password_reminder.store', 'class' => 'form', 'id' => 'password-reminder-form')) !!}
             {!! error_for('id', $errors) !!}
             <div class="form-group">
-                {!! Form::email('email', null, ['class' => 'form-control input-lg', 'placeholder' => trans('validation.attributes.email')]) !!}
-                {!! error_for('email', $errors) !!}
+                {!! Form::text('phone_number', null, ['class' => 'form-control input-lg', 'placeholder' => trans('validation.attributes.phone_number'), 'inputmode' => 'tel', 'autocomplete' => 'tel', 'required' => 'required']) !!}
+                {!! error_for('phone_number', $errors) !!}
             </div>
 
-            <button type="submit" class="btn btn-lg btn-primary btn-block">{{ trans('front.remind_me') }}</button>
+            <button type="submit" class="btn btn-lg btn-primary btn-block">Send OTP</button>
 
             <hr>
 

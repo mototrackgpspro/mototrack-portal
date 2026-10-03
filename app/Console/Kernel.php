@@ -65,6 +65,7 @@ class Kernel extends ConsoleKernel {
         'App\Console\Commands\DeleteInvalidFuelEventsCommand',
         'App\Console\Commands\DeviceExpirySupervisorCommand',
         'App\Console\Commands\DevicesAutoSetupCommand',
+        'App\Console\Commands\DgepayReconcileCommand',
     ];
 
     /**
@@ -120,9 +121,17 @@ class Kernel extends ConsoleKernel {
             ->everyMinute()
             ->withoutOverlapping();
 
+        // hourly: SMS on the last 3 days, deactivation at 12 PM, "expired" SMS right after
         $schedule
             ->command('devices:expiry_supervisor')
-            ->daily();
+            ->hourly()
+            ->withoutOverlapping();
+
+        // DGePay safety net: activate paid orders whose callback/IPN was missed
+        $schedule
+            ->command('dgepay:reconcile')
+            ->everyFiveMinutes()
+            ->withoutOverlapping();
     }
 
     /**

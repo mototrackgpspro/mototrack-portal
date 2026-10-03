@@ -120,7 +120,8 @@ class ClientsController extends BaseController
         $items = User::userAccessible($this->user)
             ->withCount('subusers')
             ->withCount('devices')
-            ->with('manager:id,email')
+            ->with('client:id,first_name,last_name')
+            ->with('manager:id,email,phone_number,client_id', 'manager.client:id,first_name,last_name')
             ->with('billing_plan:id,title')
             ->search($input['search_phrase'] ?? '')
             ->filter($input['filter'] ?? [])
@@ -144,7 +145,8 @@ class ClientsController extends BaseController
         $this->checkException('users', 'create');
 
         $managers = UserRepo::getOtherManagers(0)
-            ->pluck('email', 'id')
+            ->load('client')
+            ->mapWithKeys(fn ($u) => [$u->id => $u->getDisplayName()])
             ->prepend('-- ' . trans('admin.select') . ' --', '0')
             ->all();
 
@@ -222,6 +224,14 @@ class ClientsController extends BaseController
 
         if (!empty($input['password_generate'])) {
             $input['password'] = $input['password_confirmation'] = Password::generate();
+        }
+
+        // Email is optional (removed from the form), phone number is required
+        if (array_key_exists('email', $input) && trim((string) $input['email']) === '') {
+            $input['email'] = null;
+        }
+        if (isset($input['phone_number'])) {
+            $input['phone_number'] = trim((string) $input['phone_number']);
         }
 
         $this->clientFormValidator->validate('create', $input);
@@ -327,7 +337,8 @@ class ClientsController extends BaseController
         $this->checkException('users', 'edit', $item);
 
         $managers = UserRepo::getOtherManagers($item->id)
-            ->pluck('email','id')
+            ->load('client')
+            ->mapWithKeys(fn ($u) => [$u->id => $u->getDisplayName()])
             ->prepend('-- ' . trans('admin.select') . ' --', '0')
             ->all();
         $maps = getAvailableMaps();
@@ -407,6 +418,14 @@ class ClientsController extends BaseController
 
         if (!empty($input['password_generate'])) {
             $input['password'] = $input['password_confirmation'] = Password::generate();
+        }
+
+        // Email is optional (removed from the form) - keep the stored one unless it's sent explicitly
+        if (array_key_exists('email', $input) && trim((string) $input['email']) === '') {
+            $input['email'] = null;
+        }
+        if (isset($input['phone_number'])) {
+            $input['phone_number'] = trim((string) $input['phone_number']);
         }
 
         $this->clientFormValidator->validate('update', $input, $id);
@@ -528,7 +547,7 @@ class ClientsController extends BaseController
         }
 
         if (!empty($input['password']) && !empty($input['send_account_password_changed_email'])) {
-            $this->notifyUser($input, 'account_password_changed');
+            $this->notifyUser(array_merge($input, ['email' => $input['email'] ?? $item->email]), 'account_password_changed');
         }
 
         return Response::json(['status' => 1]);
@@ -812,6 +831,11 @@ class ClientsController extends BaseController
 
     private function notifyUser(array $data, string $templateName)
     {
+        // Email is optional now - nothing to send to users without one
+        if (empty($data['email'])) {
+            return;
+        }
+
         $template = EmailTemplate::getTemplate($templateName, $this->user);
 
         try {

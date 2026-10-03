@@ -1,0 +1,101 @@
+<?php
+
+namespace App\Http\Controllers\Frontend;
+
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
+use Tobuli\Entities\Order;
+use Tobuli\Helpers\Payments\Gateways\DgepayGateway;
+use Tobuli\Services\PaymentLinkService;
+
+/**
+ * Public pay-by-link pages (no login needed):
+ *   GET  /p/{code}        summary: vehicle, plan, amount, "Pay now" button
+ *   POST /p/{code}        creates the order and opens DGePay
+ *   GET  /p-return        DGePay returns here; shows the result
+ *
+ * Opening the link does not create an order (SMS apps preview links); only the button does.
+ */
+class PaymentLinkController extends Controller
+{
+    private $links;
+
+    public function __construct(PaymentLinkService $links)
+    {
+        $this->links = $links;
+    }
+
+    public function show($code)
+    {
+        $data = $this->resolve($code);
+
+        if (!$data) {
+            return response()->view('front::PaymentLink.result', ['ok' => false, 'message' => 'This payment link is not valid.'], 404);
+        }
+
+        return view('front::PaymentLink.show', $data + ['code' => $code]);
+    }
+
+    public function pay($code)
+    {
+        $data = $this->resolve($code);
+
+        if (!$data) {
+            return response()->view('front::PaymentLink.result', ['ok' => false, 'message' => 'This payment link is not valid.'], 404);
+        }
+
+        $order = Order::create([
+            'user_id'     => $data['payer']->id,
+            'plan_id'     => $data['plan']->id,
+            'plan_type'   => 'device_plan',
+            'price'       => $data['plan']->price,
+            'entity_id'   => $data['device']->id,
+            'entity_type' => 'device',
+        ]);
+
+        try {
+            return (new DgepayGateway())->checkout($order, route('payment_link.return'));
+        } catch (\Exception $e) {
+            \Log::error('PaymentLink checkout error: ' . $e->getMessage(), ['device_id' => $data['device']->id]);
+
+            return view('front::PaymentLink.result', ['ok' => false, 'message' => 'The payment could not be started. Please try again in a few minutes.']);
+        }
+    }
+
+    public function return(Request $request)
+    {
+        $gateway = new DgepayGateway();
+        $subscription = $gateway->subscriptionFromCallback($request);
+
+        if (!$subscription) {
+            return view('front::PaymentLink.result', ['ok' => false, 'message' => 'Payment was cancelled or could not be verified.']);
+        }
+
+        $paid   = $gateway->reconcile($subscription);
+        $device = optional($subscription->fresh()->order)->entity;
+
+        return view('front::PaymentLink.result', [
+            'ok'      => $paid,
+            'message' => $paid ? 'Payment successful. Your vehicle has been renewed.' : 'Payment was not completed.',
+            'device'  => $device,
+        ]);
+    }
+
+    private function resolve($code): ?array
+    {
+        $device = $this->links->resolve((string) $code);
+        $plan   = $device ? $this->links->planFor($device) : null;
+        $payer  = $device ? $this->links->payer($device) : null;
+
+        if (!$device || !$plan || !$payer) {
+            return null;
+        }
+
+        return [
+            'device'   => $device,
+            'plan'     => $plan,
+            'payer'    => $payer,
+            'currency' => 'Tk', // same as the SMS
+        ];
+    }
+}

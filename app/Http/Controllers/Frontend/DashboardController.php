@@ -23,6 +23,7 @@ class DashboardController extends Controller
         $expiringSoon = 0;
         $online = 0;
         $offline = 0;
+        $offlineDevices = [];
 
         foreach ($devices as $device) {
             if ($device->active) {
@@ -35,14 +36,63 @@ class DashboardController extends Controller
                     }
                 }
 
-                $status = $device->getStatus();
+                $status = $this->liveStatus($device);
                 if ($status === Device::STATUS_ONLINE || $status === Device::STATUS_ENGINE || $status === Device::STATUS_ACK) {
                     $online++;
                 } elseif ($status === Device::STATUS_OFFLINE || $status === Device::STATUS_BLOCKED) {
                     $offline++;
+
+                    // list shown when the Offline card is clicked
+                    $lastSeen = $device->traccar ? $device->traccar->server_time : null;
+                    if (!$lastSeen || substr($lastSeen, 0, 4) === '0000') $lastSeen = null;
+                    $ago = '-';
+                    if ($lastSeen) {
+                        try { $ago = Carbon::parse($lastSeen)->diffForHumans(); } catch (\Exception $e) {}
+                    }
+
+                    // last known position = where the device went offline
+                    $offLat = $device->traccar->lastValidLatitude ?? null;
+                    $offLng = $device->traccar->lastValidLongitude ?? null;
+                    $offAddress = '';
+                    if ($offLat && $offLng && ($offLat != 0 || $offLng != 0)) {
+                        try {
+                            $geo = \CustomFacades\GeoLocation::byCoordinates($offLat, $offLng);
+                            if ($geo) {
+                                $arr = method_exists($geo, 'toArray') ? $geo->toArray() : (array) $geo;
+                                $offAddress = !empty($arr['address']) ? $arr['address'] : '';
+                            }
+                        } catch (\Exception $e) {}
+                    } else {
+                        $offLat = $offLng = null;
+                    }
+
+                    // customer phone numbers / emails, used by the modal search
+                    $offPhones = [];
+                    try {
+                        foreach ($device->users as $u) {
+                            if (!empty($u->phone_number)) $offPhones[] = $u->phone_number;
+                            if (!empty($u->email)) $offPhones[] = $u->email;
+                        }
+                    } catch (\Exception $e) {}
+
+                    $offlineDevices[] = [
+                        'customer'  => implode(' ', array_unique($offPhones)),
+                        'lat'       => $offLat ? (float) $offLat : null,
+                        'lng'       => $offLng ? (float) $offLng : null,
+                        'address'   => $offAddress,
+                        'device'    => $device->name,
+                        'plate'     => $device->plate_number ?: '-',
+                        'imei'      => $device->imei,
+                        'last_seen' => $lastSeen ?: 'Never',
+                        'ago'       => $ago,
+                        'ts'        => $lastSeen ? strtotime($lastSeen) : 0,
+                    ];
                 }
             }
         }
+
+        // longest offline first
+        usort($offlineDevices, function ($a, $b) { return $a['ts'] - $b['ts']; });
 
         $recentPositions = [];
         $lastLocations = [];
@@ -158,7 +208,7 @@ class DashboardController extends Controller
 
         return view('admin::Reports.dashboard', compact(
             'total', 'activated', 'inactivated', 'expired', 'expiringSoon',
-            'online', 'offline', 'lastLocations', 'recentPositions',
+            'online', 'offline', 'offlineDevices', 'lastLocations', 'recentPositions',
             'chartLabels', 'chartData',
             'isAdminDashboard', 'powerCuts', 'powerCutCount', 'regionStats'
         ));
@@ -246,6 +296,32 @@ class DashboardController extends Controller
         }
     }
 
+    /**
+     * Current device status, treating a device that reported to the server within the
+     * online timeout as online (same rule as the "Last locations" table).
+     */
+    private function liveStatus($device)
+    {
+        $status = $device->getStatus();
+
+        if ($status === Device::STATUS_OFFLINE && $device->traccar) {
+            $serverTime = $device->traccar->server_time;
+
+            if ($serverTime && substr($serverTime, 0, 4) !== '0000') {
+                $timeoutMinutes = (int) settings('main_settings.default_object_online_timeout');
+                if ($timeoutMinutes < 1) $timeoutMinutes = 5;
+
+                try {
+                    if (Carbon::parse($serverTime)->diffInMinutes(Carbon::now()) <= $timeoutMinutes) {
+                        $status = Device::STATUS_ONLINE;
+                    }
+                } catch (\Exception $e) {}
+            }
+        }
+
+        return $status;
+    }
+
     private function powerCuts($devices)
     {
         try {
@@ -270,10 +346,15 @@ class DashboardController extends Controller
                 $query->whereIn('events.device_id', $devicesById->keys()->all());
             }
 
+            // Latest "power restored" event per vehicle. A cut counts as restored only by a LATER
+            // restore event - not by the vehicle being online, because trackers keep reporting on
+            // their backup battery after the main power is cut.
+            $restoredAfter = $this->powerRestoreEvents($devicesById);
+
             $rows = [];
 
             foreach ($query->limit(2000)->get(['id', 'device_id', 'message', 'latitude', 'longitude', 'speed', 'address', 'time', 'created_at']) as $event) {
-                if (isset($rows[$event->device_id])) {
+                if (array_key_exists($event->device_id, $rows)) {
                     continue; // keep only the latest power cut per vehicle
                 }
 
@@ -282,6 +363,30 @@ class DashboardController extends Controller
                 if (!$device || !$event->latitude || !$event->longitude) {
                     continue;
                 }
+
+                // power came back after this cut -> show when it was restored
+                $restore = $restoredAfter[$event->device_id] ?? null;
+                $restored = $restore && $restore['id'] > $event->id;
+
+                $cutAt = (string) ($event->time ?: $event->created_at);
+
+                // address: stored on the event, otherwise look it up from the coordinates
+                $address = (string) ($event->address ?: '');
+                if ($address === '') {
+                    try {
+                        $geo = \CustomFacades\GeoLocation::byCoordinates($event->latitude, $event->longitude);
+                        if ($geo) {
+                            $arr = method_exists($geo, 'toArray') ? $geo->toArray() : (array) $geo;
+                            $address = !empty($arr['address']) ? $arr['address'] : '';
+                        }
+                    } catch (\Exception $e) {}
+                }
+
+                $duration = '';
+                try {
+                    $end = $restored ? Carbon::parse($restore['time']) : Carbon::now();
+                    $duration = Carbon::parse($cutAt)->diffForHumans($end, true);
+                } catch (\Exception $e) {}
 
                 $rows[$event->device_id] = [
                     'device_id' => $device->id,
@@ -292,17 +397,76 @@ class DashboardController extends Controller
                     'lng'       => (float) $event->longitude,
                     'message'   => strip_tags((string) $event->message),
                     'speed'     => round((float) $event->speed, 1),
-                    'address'   => $event->address ?: '',
-                    'time'      => (string) ($event->time ?: $event->created_at),
-                    'status'    => $device->getStatus(),
+                    'address'     => $address,
+                    'time'        => $cutAt,
+                    'restored'    => $restored,
+                    'restored_at' => $restored ? $restore['time'] : null,
+                    'duration'    => $duration,
                 ];
             }
 
-            return array_values($rows);
+            return array_values(array_filter($rows));
         } catch (\Exception $e) {
             \Log::error('Dashboard power cuts failed: ' . $e->getMessage());
 
             return [];
+        }
+    }
+
+    /**
+     * [device_id => ['id' => .., 'time' => ..]] of the latest "power restored / connected" event in the same time window.
+     * Matches the built-in "plugged" event (if this GPSWox version has it) and custom events such as
+     * "Power Connected", "External Power Connected", "Power Restored", "Power Reconnected".
+     */
+    private function powerRestoreEvents($devicesById): array
+    {
+        $query = Event::query()
+            ->where('events.created_at', '>=', Carbon::now()->subHours(self::POWER_CUT_HOURS))
+            ->where(function ($q) {
+                if (defined(Event::class . '::TYPE_PLUGGED_IN')) {
+                    $q->where('events.type', constant(Event::class . '::TYPE_PLUGGED_IN'));
+                }
+                $q->orWhere(function ($q) {
+                    $q->where('events.type', Event::TYPE_CUSTOM)
+                        ->where(function ($q) {
+                            $q->where('events.message', 'like', '%power connected%')
+                                ->orWhere('events.message', 'like', '%power restored%')
+                                ->orWhere('events.message', 'like', '%power reconnected%')
+                                ->orWhere('events.message', 'like', '%power on%');
+                        });
+                });
+            });
+
+        if (!$this->user->isAdmin()) {
+            $query->whereIn('events.device_id', $devicesById->keys()->all());
+        }
+
+        try {
+            $ids = $query->toBase()
+                ->groupBy('events.device_id')
+                ->selectRaw('events.device_id, MAX(events.id) as last_id')
+                ->pluck('last_id', 'device_id')
+                ->all();
+
+            if (!$ids) {
+                return [];
+            }
+
+            $events = Event::whereIn('id', array_values($ids))->get(['id', 'device_id', 'time', 'created_at']);
+
+            $result = [];
+            foreach ($events as $e) {
+                $result[$e->device_id] = [
+                    'id'   => (int) $e->id,
+                    'time' => (string) ($e->time ?: $e->created_at),
+                ];
+            }
+
+            return $result;
+        } catch (\Exception $e) {
+            \Log::error('Dashboard power restore lookup failed: ' . $e->getMessage());
+
+            return []; // still show the cuts
         }
     }
 }

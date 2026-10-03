@@ -5,7 +5,7 @@
         return;
     }
 
-    var FAVICON = app.urls.asset + 'images/favicon.png';
+    var FAVICON = app.urls.asset + 'images/push-icon.png';
 
     // Replaces app.js Notifications (loaded before this file): the web app's own alert popups now use
     // the MotoTrack favicon (was the map marker icon) and a tag. A push for the same alert uses the same

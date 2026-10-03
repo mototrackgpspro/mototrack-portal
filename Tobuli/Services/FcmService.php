@@ -215,7 +215,7 @@ class FcmService
         // copy of the same alert (open web app popup, old leftover token) replaces the first instead of stacking.
         // Alerts pass `notification_tag` (mt-event-{id}), the web app uses the same tag for its own popup.
         $message['webpush']['notification'] = [
-            'icon' => rtrim(config('app.url'), '/') . '/images/favicon.png',
+            'icon' => rtrim(config('app.url'), '/') . '/images/push-icon.png',
             'tag'  => $payloadData['notification_tag'] ?? ('mt-' . uniqid('', true)),
         ];
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Transformers\ApiV1\CustomerVehicleTransformer;
 use Tobuli\Entities\Device;
+use Tobuli\Services\DeviceGeofenceMapService;
 use Tobuli\Services\FractalSerializers\WithoutDataArraySerializer;
 use FractalTransformer;
 
@@ -40,7 +41,7 @@ class VehiclesController extends Controller
 
         $devices = $this->user
             ->devices()
-            ->with(['traccar', 'driver', 'deviceType'])
+            ->with(['traccar', 'driver', 'deviceType', 'sensors'])
             ->orderBy('devices.name', 'asc')
             ->get();
 
@@ -85,8 +86,13 @@ class VehiclesController extends Controller
             ->collection($devices, CustomerVehicleTransformer::class)
             ->toArray();
 
-        $items = array_map(function ($item, $device) use ($labels) {
+        // geofences linked to each device (via alerts or geofences.device_id), for drawing on the map
+        $geofences = (new DeviceGeofenceMapService($this->user))
+            ->forDevices($devices->pluck('id')->all());
+
+        $items = array_map(function ($item, $device) use ($labels, $geofences) {
             $item['status'] = $labels[$device->id];
+            $item['geofences'] = $geofences[$device->id] ?? [];
 
             return $item;
         }, $items, $devices->values()->all());

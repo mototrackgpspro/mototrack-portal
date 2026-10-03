@@ -2,9 +2,12 @@
     <a class="rail-item {{ Route::currentRouteName() === 'dashboard' ? 'active' : '' }}" href="{{ route('dashboard') }}" title="Dashboard"><i class="fa fa-tachometer"></i><span class="rail-label">Dashboard</span></a>
 @endif
 <a class="rail-item {{ Route::currentRouteName() === 'objects.index' ? 'active' : '' }}" href="{{ route('objects.index') }}" title="Overview"><i class="fa fa-th-large"></i><span class="rail-label">Overview</span></a>
+@if (Auth::User()->perm('history', 'view'))
+    <a class="rail-item {{ request()->routeIs('playback.*') ? 'active' : '' }}" href="{{ route('playback.index') }}" title="Playback"><i class="fa fa-play-circle"></i><span class="rail-label">Playback</span></a>
+@endif
 @if (Auth::User()->perm('reports', 'view'))
     <div class="dropdown rail-dropdown" id="railReportDropdown">
-        <a class="rail-item {{ in_array(Route::currentRouteName(), ['reports.index', 'reports.distance_report_monthly', 'reports.distance_report_hourly', 'reports.distance_report_daily', 'reports.distance_report_location', 'reports.distance_report_objects', 'reports.distance_report_speed', 'reports.distance_report_trip', 'reports.distance_report_lastlocation', 'reports.distance_report_activity', 'reports.distance_report_movement_summary', 'reports.payment_report']) ? 'active' : '' }}" href="javascript:;" title="My report">
+        <a class="rail-item {{ in_array(Route::currentRouteName(), ['reports.index', 'reports.distance_report_monthly', 'reports.distance_report_hourly', 'reports.distance_report_daily', 'reports.distance_report_location', 'reports.distance_report_objects', 'reports.distance_report_speed', 'reports.distance_report_trip', 'reports.distance_report_lastlocation', 'reports.distance_report_activity', 'reports.distance_report_movement_summary', 'reports.payment_report', 'reports.alert_report', 'reports.fuel_alert_report', 'reports.device_activation_report']) ? 'active' : '' }}" href="javascript:;" title="My report">
             <i class="fa fa-bar-chart"></i><span class="rail-label">My report</span><i class="fa fa-angle-right rail-caret"></i>
         </a>
         <ul class="dropdown-menu" role="menu">
@@ -37,6 +40,15 @@
             </li>
             <li class="{{ Route::currentRouteName() == 'reports.distance_report_movement_summary' ? 'active' : '' }}">
                 <a href="{{ route('reports.distance_report_movement_summary') }}"><i class="fa fa-exchange"></i>Movement Summary</a>
+            </li>
+            <li class="{{ Route::currentRouteName() == 'reports.alert_report' ? 'active' : '' }}">
+                <a href="{{ route('reports.alert_report') }}"><i class="fa fa-bell"></i>Alert Report</a>
+            </li>
+            <li class="{{ Route::currentRouteName() == 'reports.fuel_alert_report' ? 'active' : '' }}">
+                <a href="{{ route('reports.fuel_alert_report') }}"><i class="fa fa-tint"></i>Fuel Alert Report</a>
+            </li>
+            <li class="{{ Route::currentRouteName() == 'reports.device_activation_report' ? 'active' : '' }}">
+                <a href="{{ route('reports.device_activation_report') }}"><i class="fa fa-paper-plane"></i>Device Activation</a>
             </li>
             <li class="{{ Route::currentRouteName() == 'reports.payment_report' ? 'active' : '' }}">
                 <a href="{{ route('reports.payment_report') }}"><i class="fa fa-credit-card"></i>Payment Report</a>

@@ -108,6 +108,7 @@
     #usersPanel .user-node.active .user-count{ color:#2f7bd1; }
     #usersPanel .user-children{ margin-left:12px; border-left:1px solid #e3e7ee; padding-left:4px; display:none; }
     #usersPanel .user-children.open{ display:block; }
+    #usersPanel .user-node.device-owner > .user-item{ background:#fff4e5; color:#9a3412; font-weight:700; border-left-color:#f97316; }
     #usersPanel .users-panel-search{ padding:6px 10px; border-bottom:1px solid #e3e7ee; }
     #usersPanel .users-panel-search input{ border:1px solid #d9d9d9; border-radius:3px; padding:5px 8px; font-size:12px; width:100%; outline:none; }
     #usersPanel .users-panel-search input:focus{ border-color:#2f7bd1; }
@@ -129,7 +130,67 @@
     </div>
 </div>
 
+@php
+    // device id -> account ids, so a click on a device can open that account in the tree
+    $__leafIds = [];
+    $__walk = function ($nodes) use (&$__walk, &$__leafIds) {
+        foreach ($nodes as $n) {
+            if (!empty($n['children'])) $__walk($n['children']);
+            elseif (isset($n['id']) && is_numeric($n['id'])) $__leafIds[] = (int) $n['id'];
+        }
+    };
+    $__walk($user_panel_users ?? []);
+    $__deviceOwners = [];
+    if ($__leafIds) {
+        try {
+            foreach (\DB::table('user_device_pivot')->whereIn('user_id', $__leafIds)->get(['user_id', 'device_id']) as $__r) {
+                $__deviceOwners[$__r->device_id][] = (int) $__r->user_id;
+            }
+        } catch (\Throwable $e) {}
+    }
+@endphp
 <script>
+    window.mtDeviceOwners = {!! json_encode((object) $__deviceOwners) !!};
+
+    // click on a device in the list -> open its region / sub region in the account list and highlight the account
+    window.mtRevealDeviceOwner = function (deviceId) {
+        var owners = (window.mtDeviceOwners || {})[deviceId];
+        var tree = document.querySelector('#usersPanel .user-tree-data');
+        if (!owners || !owners.length || !tree) return;
+
+        var node = null;
+        for (var i = 0; i < owners.length && !node; i++) {
+            node = tree.querySelector('.user-node[data-user-id="' + owners[i] + '"]');
+        }
+        if (!node) return;
+
+        // close every branch, then open only the path to this account
+        tree.querySelectorAll('.user-children.open').forEach(function (c) { c.classList.remove('open'); });
+        tree.querySelectorAll('.user-item.open').forEach(function (c) { c.classList.remove('open'); });
+        tree.querySelectorAll('.user-node.device-owner').forEach(function (c) { c.classList.remove('device-owner'); });
+
+        var p = node.parentElement;
+        while (p && p !== tree) {
+            if (p.classList.contains('user-children')) {
+                p.classList.add('open');
+                var head = p.previousElementSibling;
+                if (head && head.classList.contains('user-item')) head.classList.add('open');
+            }
+            p = p.parentElement;
+        }
+        node.classList.add('device-owner');
+
+        var list = document.querySelector('#usersPanel .users-panel-list');
+        if (list && node.scrollIntoView) node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    };
+
+    document.addEventListener('click', function (e) {
+        var name = e.target.closest ? e.target.closest('[data-device-id] .name') : null;
+        if (!name) return;
+        var li = name.closest('[data-device-id]');
+        if (li) window.mtRevealDeviceOwner(li.getAttribute('data-device-id'));
+    });
+
     // collapse / expand the account list (like the devices sidebar), remembered per browser
     window.mtToggleUsersPanel = function (collapse) {
         var panel = document.getElementById('usersPanel');
