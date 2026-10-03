@@ -106,18 +106,51 @@
                     </thead>
 
                     <tbody>
-                    @php $si = $items->firstItem(); @endphp
+                    @php
+                        $si = $items->firstItem();
+                        $addressCache = null;
+                        $addressCacheContext = sha1(json_encode([
+                            \Language::iso(),
+                            settings('main_settings.geocoders.primary'),
+                        ]));
+                        try {
+                            $addressCache = \Illuminate\Support\Facades\Cache::store('redis');
+                        } catch (\Exception $e) {
+                            // Keep the report available when Redis is unavailable.
+                        }
+                    @endphp
                     @forelse ($items as $item)
                         @php
                             $nearBy = '-';
+                            $cachedAddress = null;
+                            $addressCacheKey = 'distance-report:location:address:v1:' . $addressCacheContext . ':'
+                                . round($item->latitude, 6) . ':' . round($item->longitude, 6);
+                            if ($addressCache) {
+                                try {
+                                    $cachedAddress = $addressCache->get($addressCacheKey);
+                                } catch (\Exception $e) {
+                                    $addressCache = null;
+                                }
+                            }
                             try {
-                                $geo = \CustomFacades\GeoLocation::byCoordinates($item->latitude, $item->longitude);
-                                if ($geo) {
-                                    $arr    = method_exists($geo, 'toArray') ? $geo->toArray() : (array) $geo;
-                                    $nearBy = (isset($arr['address']) && $arr['address']) ? $arr['address'] : '-';
+                                if ($cachedAddress !== null) {
+                                    $nearBy = $cachedAddress;
+                                } else {
+                                    $geo = \CustomFacades\GeoLocation::byCoordinates($item->latitude, $item->longitude);
+                                    if ($geo) {
+                                        $arr    = method_exists($geo, 'toArray') ? $geo->toArray() : (array) $geo;
+                                        $nearBy = (isset($arr['address']) && $arr['address']) ? $arr['address'] : '-';
+                                    }
                                 }
                             } catch (\Exception $e) {
                                 $nearBy = '-';
+                            }
+                            if ($addressCache && $cachedAddress === null && $nearBy !== '-') {
+                                try {
+                                    $addressCache->put($addressCacheKey, $nearBy, \Carbon\Carbon::now()->addDays(30));
+                                } catch (\Exception $e) {
+                                    $addressCache = null;
+                                }
                             }
                         @endphp
                         <tr>
