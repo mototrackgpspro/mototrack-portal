@@ -754,13 +754,10 @@ class ComposerStaticInit91e4de6bb9a76e5100d18c58646688dc
         array (
             0 => __DIR__ . '/..' . '/laravelcollective/html/src',
         ),
-<<<<<<< HEAD
-=======
         'Cmsv6\\' =>
         array (
             0 => __DIR__ . '/../..' . '/cmsv6/src',
         ),
->>>>>>> e737ef33e7acf0196b71ed2563e3a30d0205310f
         'Carbon\\Doctrine\\' =>
         array (
             0 => __DIR__ . '/..' . '/carbonphp/carbon-doctrine-types/src/Carbon/Doctrine',

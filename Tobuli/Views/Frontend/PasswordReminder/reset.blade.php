@@ -49,13 +49,10 @@
             <hr>
 
             <div class="form-group">
-<<<<<<< HEAD
-=======
                 <a href="{!! route('password_reminder.create') !!}" class="btn btn-block btn-lg btn-default">Resend code</a>
             </div>
 
             <div class="form-group">
->>>>>>> e737ef33e7acf0196b71ed2563e3a30d0205310f
                 <a href="{!! route('authentication.create') !!}" class="btn btn-block btn-lg btn-default">{!! trans('front.sign_in') !!}</a>
             </div>
             @if (settings('main_settings.allow_users_registration'))
