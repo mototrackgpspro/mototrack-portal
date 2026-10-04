@@ -1,66 +1,61 @@
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Live Video - MotoTrack</title>
+@extends('Admin.Layouts.default')
+
+@section('styles')
     <style>
-        :root { --red: {{ $color }}; --red-dark: #9a1b1b; --bg: #f4f5f7; --card: #fff; --text: #222; --muted: #777; --line: #e3e3e3; }
-        * { box-sizing: border-box; }
-        body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); }
-        header { background: var(--red); color: #fff; padding: 12px 20px; display: flex; align-items: center; gap: 16px; }
-        header h1 { font-size: 18px; margin: 0; font-weight: 600; flex: 1; }
-        header a { color: #fff; text-decoration: none; font-size: 14px; border: 1px solid rgba(255,255,255,.6); padding: 6px 12px; border-radius: 4px; }
-        .wrap { display: flex; height: calc(100vh - 52px); }
-        aside { width: 280px; background: var(--card); border-right: 1px solid var(--line); display: flex; flex-direction: column; }
-        aside input { margin: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; }
-        .list { overflow-y: auto; flex: 1; }
-        .dev { padding: 10px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
-        .dev:hover { background: #fafafa; }
-        .dev.active { background: #fdecec; border-left: 4px solid var(--red); padding-left: 10px; }
-        .dev .n { font-weight: 600; font-size: 14px; }
-        .dev .s { font-size: 12px; color: var(--muted); margin-top: 2px; }
-        main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-        .bar { background: var(--card); border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-        .bar .title { font-weight: 600; margin-right: auto; }
-        .tabs button, .bar select, .bar input, .btn { padding: 7px 12px; border: 1px solid var(--line); background: #fff; border-radius: 4px; cursor: pointer; font-size: 13px; }
-        .tabs button.on, .btn.primary { background: var(--red); color: #fff; border-color: var(--red); }
-        .stage { flex: 1; padding: 12px; overflow: auto; }
-        .empty { color: var(--muted); text-align: center; margin-top: 80px; }
-        .player-frame { width: 100%; height: 100%; min-height: 480px; border: 0; background: #000; border-radius: 6px; }
-        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 10px; }
-        .cell { background: #000; border-radius: 6px; overflow: hidden; position: relative; }
-        .cell video { width: 100%; aspect-ratio: 16/9; display: block; background: #000; }
-        .cell .lbl { position: absolute; top: 6px; left: 8px; color: #fff; font-size: 12px; background: rgba(0,0,0,.5); padding: 2px 6px; border-radius: 3px; }
-        table { width: 100%; border-collapse: collapse; background: var(--card); font-size: 13px; }
-        th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; }
-        th { background: #fafafa; }
-        .err { background: #fdecec; color: var(--red-dark); padding: 10px 14px; border-radius: 4px; margin: 12px; }
+        .cmsv6-video { --red: {{ $color }}; --red-dark: #9a1b1b; --card: #fff; --text: #222; --muted: #777; --line: #e3e3e3; }
+        .cmsv6-video, .cmsv6-video * { box-sizing: border-box; }
+        .cmsv6-video .wrap { display: flex; height: calc(100vh - 150px); min-height: 520px; background: var(--card); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+        .cmsv6-video aside { width: 320px; background: var(--card); border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+        .cmsv6-video aside input { margin: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; }
+        .cmsv6-video .list { overflow-y: auto; flex: 1; }
+        .cmsv6-video .dev { padding: 10px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
+        .cmsv6-video .dev:hover { background: #fafafa; }
+        .cmsv6-video .dev.active { background: #fdecec; border-left: 4px solid var(--red); padding-left: 10px; }
+        .cmsv6-video .dev .n { font-weight: 600; font-size: 14px; }
+        .cmsv6-video .dev .s { font-size: 12px; color: var(--muted); margin-top: 2px; word-break: break-word; }
+        .cmsv6-video .dev .u { font-size: 12px; color: var(--text); margin-top: 3px; word-break: break-word; }
+        .cmsv6-video main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+        .cmsv6-video .bar { background: var(--card); border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+        .cmsv6-video .bar .title { font-weight: 600; margin-right: auto; }
+        .cmsv6-video .tabs button, .cmsv6-video .bar select, .cmsv6-video .bar input, .cmsv6-video .btn { padding: 7px 12px; border: 1px solid var(--line); background: #fff; border-radius: 4px; cursor: pointer; font-size: 13px; height: auto; width: auto; }
+        .cmsv6-video .tabs button.on, .cmsv6-video .btn.primary { background: var(--red); color: #fff; border-color: var(--red); }
+        .cmsv6-video .stage { flex: 1; padding: 12px; overflow: auto; background: #f4f5f7; }
+        .cmsv6-video .empty { color: var(--muted); text-align: center; margin-top: 80px; }
+        .cmsv6-video .player-frame { width: 100%; height: 100%; min-height: 480px; border: 0; background: #000; border-radius: 6px; }
+        .cmsv6-video .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 10px; }
+        .cmsv6-video .cell { background: #000; border-radius: 6px; overflow: hidden; position: relative; }
+        .cmsv6-video .cell video { width: 100%; aspect-ratio: 16/9; display: block; background: #000; }
+        .cmsv6-video .cell .lbl { position: absolute; top: 6px; left: 8px; color: #fff; font-size: 12px; background: rgba(0,0,0,.5); padding: 2px 6px; border-radius: 3px; }
+        .cmsv6-video table { width: 100%; border-collapse: collapse; background: var(--card); font-size: 13px; }
+        .cmsv6-video th, .cmsv6-video td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+        .cmsv6-video th { background: #fafafa; }
+        .cmsv6-video .err { background: #fdecec; color: var(--red-dark); padding: 10px 14px; border-radius: 4px; margin: 12px; }
         @media (max-width: 760px) {
-            .wrap { flex-direction: column; height: auto; }
-            aside { width: 100%; max-height: 40vh; }
-            .grid { grid-template-columns: 1fr; }
+            .cmsv6-video .wrap { flex-direction: column; height: auto; }
+            .cmsv6-video aside { width: 100%; max-height: 40vh; }
+            .cmsv6-video .grid { grid-template-columns: 1fr; }
         }
     </style>
-</head>
-<body>
-<header>
-    <h1>Live Video</h1>
-    <a href="{{ url('/') }}">&larr; Back to map</a>
-</header>
+@stop
 
+@section('content')
+<div class="cmsv6-video">
 <div class="wrap">
     <aside>
-        <input id="q" type="search" placeholder="Search vehicle...">
+        <input id="q" type="search" placeholder="Search phone, model, IMEI, SIM, user...">
         <div class="list" id="list">
             @if($error)
                 <div class="err">{{ $error }}</div>
             @endif
             @forelse($devices as $d)
-                <div class="dev" data-id="{{ $d['id'] }}" data-search="{{ strtolower($d['name'].' '.$d['plate'].' '.$d['imei']) }}">
+                <div class="dev" data-id="{{ $d['id'] }}" data-search="{{ strtolower($d['name'].' '.$d['plate'].' '.$d['imei'].' '.$d['model'].' '.$d['sim'].' '.collect($d['users'])->map(function ($u) { return $u['name'].' '.$u['phone']; })->implode(' ')) }}">
                     <div class="n">{{ $d['name'] }}</div>
-                    <div class="s">{{ $d['plate'] ?: $d['imei'] }} &middot; {{ $d['channels'] }} camera(s)</div>
+                    @if($d['model'] || $d['plate_number'])
+                        <div class="s">{{ $d['model'] }}@if($d['model'] && $d['plate_number']) &middot; @endif{{ $d['plate_number'] }}</div>
+                    @endif
+                    @foreach(collect($d['users'])->pluck('phone')->filter()->unique() as $phone)
+                        <div class="u">{{ $phone }}</div>
+                    @endforeach
                 </div>
             @empty
                 @unless($error)
@@ -93,7 +88,10 @@
         <div class="stage" id="stage"><div class="empty">Choose a vehicle on the left to start video.</div></div>
     </main>
 </div>
+</div>
+@stop
 
+@section('javascript')
 <script src="https://cdnjs.cloudflare.com/ajax/libs/flv.js/1.6.2/flv.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
 <script>
@@ -206,8 +204,13 @@
     });
 
     $('q').addEventListener('input', function () {
-        var q = this.value.toLowerCase();
-        document.querySelectorAll('.dev').forEach(function (el) { el.style.display = el.dataset.search.indexOf(q) >= 0 ? '' : 'none'; });
+        var q = this.value.toLowerCase().trim();
+        var qd = q.replace(/\D/g, ''); // digits only, so phone/SIM match with spaces, dashes or +88
+        document.querySelectorAll('.dev').forEach(function (el) {
+            var hay = el.dataset.search, digits = hay.replace(/\D/g, '');
+            var hit = hay.indexOf(q) >= 0 || (qd.length >= 3 && qd === q.replace(/[\s\-+()]/g, '') && digits.indexOf(qd) >= 0);
+            el.style.display = hit ? '' : 'none';
+        });
     });
 
     $('tabLive').addEventListener('click', function () {
@@ -226,5 +229,4 @@
     if (pre && devices[pre]) select(pre);
 })();
 </script>
-</body>
-</html>
+@stop

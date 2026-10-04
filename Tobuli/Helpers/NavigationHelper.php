@@ -395,6 +395,21 @@ function getNavigation() {
         ];
     }
 
+    // Videos (CMSV6): placed right after Devices. Spliced in here, not inserted earlier, because the
+    // Resources menu above is addressed by the fixed index $items[3].
+    if (config('cmsv6.enabled') && \Illuminate\Support\Facades\Route::has('cmsv6.videos')) {
+        foreach ($items as $position => $item) {
+            if (Arr::get($item, 'route') === 'admin.objects.index') {
+                array_splice($items, $position + 1, 0, [[
+                    'title' => '<i class="fa fa-video-camera" style="font-size:var(--ui-icon);line-height:1"></i> ' . '<span class="text">Videos</span>',
+                    'route' => 'cmsv6.videos',
+                    'childs' => []
+                ]]);
+                break;
+            }
+        }
+    }
+
     // Content menu: admin only
     if (!Auth::user()->isAdmin()) {
         $items = array_filter($items, function ($item) {

@@ -102,10 +102,11 @@ class DeviceDirectory
 
         return $this->scopeForUser($user)
             ->whereIn('imei', $imeis ?: ['__none__'])
+            ->with('users')
             ->orderBy('name')
             ->get()
-            ->map(function (Device $device) {
-                return $this->present($device);
+            ->map(function (Device $device) use ($user) {
+                return $this->present($device, $user);
             })
             ->values();
     }
@@ -125,7 +126,7 @@ class DeviceDirectory
             return null;
         }
 
-        return $this->present($device);
+        return $this->present($device, $user);
     }
 
     protected function scopeForUser(User $user)
@@ -144,7 +145,7 @@ class DeviceDirectory
         return $query->whereIn('id', $ids);
     }
 
-    protected function present(Device $device): array
+    protected function present(Device $device, ?User $viewer = null): array
     {
         $devIdno = $this->devIdnoFor($device->imei);
         $cms = $this->cmsDevices()[$devIdno] ?? ['plate' => '', 'channels' => 1, 'channel_names' => []];
@@ -157,6 +158,31 @@ class DeviceDirectory
             'plate'         => $cms['plate'],
             'channels'      => $cms['channels'],
             'channel_names' => $cms['channel_names'],
+            'plate_number'  => (string) $device->plate_number,
+            'model'         => (string) $device->device_model,
+            'sim'           => (string) $device->sim_number,
+            'users'         => $this->usersFor($device, $viewer),
         ];
+    }
+
+    /**
+     * Owners shown next to a device: only users the viewer may see
+     * (same rule as the admin Devices list). MotoTrack uses the email as the user name.
+     */
+    protected function usersFor(Device $device, ?User $viewer): array
+    {
+        if (!$viewer) {
+            return [];
+        }
+
+        return $device->users
+            ->filter(function (User $u) use ($viewer) {
+                return $viewer->can('show', $u);
+            })
+            ->map(function (User $u) {
+                return ['name' => (string) $u->email, 'phone' => (string) $u->phone_number];
+            })
+            ->values()
+            ->all();
     }
 }
