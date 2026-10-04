@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Crypt;
 use SimpleSoftwareIO\QrCode\BaconQrCodeGenerator;
+use Tobuli\Helpers\PaymentLogo;
 use Tobuli\Entities\Device;
 
 class CertificateController extends Controller
@@ -44,7 +45,12 @@ class CertificateController extends Controller
         if (!$device)
             abort(404);
 
-        return view('certificate', $this->certificateData($device));
+        $data = $this->certificateData($device);
+
+        // the logo without the empty margin many uploaded files have, so it can be shown larger
+        $data['company_logo'] = $this->trimmedLogo($data['company_logo']) ?: $data['company_logo'];
+
+        return view('certificate', $data);
     }
 
     public function download($id)
@@ -115,7 +121,22 @@ class CertificateController extends Controller
             return null;
         }
 
-        return 'data:' . mime_content_type($file) . ';base64,' . base64_encode(file_get_contents($file));
+        return PaymentLogo::trimFile($file)
+            ?: 'data:' . mime_content_type($file) . ';base64,' . base64_encode(file_get_contents($file));
+    }
+
+    /** Trimmed data: URI of a logo that is a local file under public/, or null (use the original URL). */
+    private function trimmedLogo($logo): ?string
+    {
+        $path = parse_url((string) $logo, PHP_URL_PATH);
+        $root = realpath(public_path());
+        $file = $path ? realpath(public_path(ltrim($path, '/'))) : false;
+
+        if (!$file || !$root || strpos($file, $root . DIRECTORY_SEPARATOR) !== 0 || !is_file($file)) {
+            return null;
+        }
+
+        return PaymentLogo::trimFile($file);
     }
 
     private function certificateData(Device $device): array

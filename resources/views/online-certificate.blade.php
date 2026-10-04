@@ -60,22 +60,23 @@
         }
 
         .head-row .side {
-            width: 26%;
+            width: 33%;
         }
 
         .logo {
             display: block;
             margin: 0;
-            width: 125px;
+            width: 180px;
             max-width: 100%;
             height: auto;
         }
 
         .company {
             font-family: 'DejaVu Serif', Georgia, serif;
-            font-size: 1.55em;
+            font-size: 1.35em;
             font-weight: bold;
             color: #0d2a4a;
+            white-space: nowrap;
         }
 
         .addr {

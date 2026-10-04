@@ -117,12 +117,12 @@
         }
 
         .lh-row .side {
-            flex: 0 0 26%;
+            flex: 0 0 30%;
             text-align: left;
         }
 
         .lh-row .side img {
-            width: 110px;
+            width: 150px;
             max-width: 100%;
             height: auto;
         }
