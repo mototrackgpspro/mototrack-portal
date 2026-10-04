@@ -539,6 +539,42 @@ GET /api/get_alerts_attributes
 |-------|------|----------|-------------|
 | `user_api_hash` | string | Yes | API hash |
 
+### Device Overspeed Limit
+
+A customer's own speed limit for one vehicle. It is stored as an "overspeed" alert owned by the customer and attached to that vehicle only, so an overspeed event (and the chosen notifications) is created whenever the vehicle goes faster than the limit. Alerts the customer made by hand are never changed by these calls. The limit is sent and returned in the customer's own speed unit (`unit` in the response, km/h or mph).
+
+```
+GET    /api/devices/{device_id}/overspeed
+POST   /api/devices/{device_id}/overspeed      (PUT also works)
+DELETE /api/devices/{device_id}/overspeed
+```
+
+`{device_id}` is MotoTrack's internal device id (the `id` from `get_devices`), not the IMEI.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `user_api_hash` | string | Yes | API hash |
+| `limit` | number | Yes when creating | Speed limit in the user's unit (must be 1 to 400 km/h). Optional when updating |
+| `active` | bool | No | `1` / `0`, turns the limit on or off. Default `1` |
+| `notifications` | object | No | Same shape as the alert form, e.g. `{"push":{"active":1},"email":{"active":1,"input":"me@example.com"}}`. Default on create: push |
+
+Response (all three calls):
+```json
+{
+  "status": 1,
+  "device": { "id": 17, "name": "N62 Dashcam" },
+  "unit": "km/h",
+  "overspeed": {
+    "alert_id": 42, "limit": 80, "limit_kmh": 80, "active": true,
+    "notifications": { "push": { "active": 1 } }
+  },
+  "other_overspeed_alerts": []
+}
+```
+- `overspeed` is `null` when no limit is set yet.
+- `other_overspeed_alerts` lists the customer's other overspeed alerts on the same vehicle (made in the web panel). They fire too, so the app can show them or warn about duplicate notifications.
+- Errors: `404` device not found, `422` validation (`errors` object), `401` bad `user_api_hash`.
+
 ---
 
 ## 8. Geofences

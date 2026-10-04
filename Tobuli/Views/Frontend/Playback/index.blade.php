@@ -202,6 +202,8 @@
     #pb .pb-vid-actions{ display:flex; gap:8px; margin-top:12px; }
     #pb .pb-vid-actions .pb-go, #pb .pb-vid-actions .pb-reset{ height:38px; font-size:13px; }
     #pb.pb-recording .pb-map-card{ outline:3px solid var(--pb-red); }
+    /* the "Incomplete GPS data" strip sits inside the map card, so keep it out of the recorded video */
+    #pb.pb-recording .pb-banner{ display:none !important; }
 
     /* map markers */
     .pb-car{ width:34px; height:34px; }
@@ -1075,6 +1077,30 @@
         if (!save) setTimeout(function () { $('#pbVidProgress').hide(); }, 1500);
     }
 
+    // Crop the captured tab to one element. Resolves true only when the crop is really applied,
+    // so the recording can never silently fall back to the whole screen.
+    function cropToElement(track, el) {
+        var regionCrop = function () {
+            if (window.CropTarget && CropTarget.fromElement && track.cropTo) {
+                return CropTarget.fromElement(el)
+                    .then(function (ct) { return track.cropTo(ct); })
+                    .then(function () { return true; }, function () { return false; });
+            }
+            return Promise.resolve(false);
+        };
+
+        // Region Capture (Chrome / Edge 104+) first; Element Capture (Chrome / Edge 132+) as the fallback
+        return regionCrop().then(function (ok) {
+            if (ok) return true;
+            if (window.RestrictionTarget && RestrictionTarget.fromElement && track.restrictTo) {
+                return RestrictionTarget.fromElement(el)
+                    .then(function (rt) { return track.restrictTo(rt); })
+                    .then(function () { return true; }, function () { return false; });
+            }
+            return false;
+        });
+    }
+
     function startVideo() {
         if (!P.length || rec) return;
         if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia || typeof MediaRecorder === 'undefined') {
@@ -1085,16 +1111,32 @@
         var bitrate = +$('#pbVidQuality').val(), speed = $('#pbVidSpeed').val();
         var height = bitrate >= 8000000 ? 1080 : 720;
 
+        // only the map card (.pb-card.pb-map-card) is recorded, so it has to be on screen
+        var card = document.getElementById('pbMapCard');
+        if (card.scrollIntoView) card.scrollIntoView({ block: 'nearest' });
+
         navigator.mediaDevices.getDisplayMedia({
-            video: { frameRate: 30, height: { ideal: height } }, audio: false,
-            preferCurrentTab: true, selfBrowserSurface: 'include'
+            video: { frameRate: 30, height: { ideal: height }, displaySurface: 'browser' }, audio: false,
+            preferCurrentTab: true, selfBrowserSurface: 'include', monitorTypeSurfaces: 'exclude', surfaceSwitching: 'exclude'
         }).then(function (stream) {
             var track = stream.getVideoTracks()[0];
-            var crop = (window.CropTarget && CropTarget.fromElement && track.cropTo)
-                ? CropTarget.fromElement(document.getElementById('pbMapCard')).then(function (ct) { return track.cropTo(ct); }).catch(function () {})
-                : Promise.resolve();
+            var stopStream = function () { stream.getTracks().forEach(function (tr) { tr.stop(); }); };
+            var surface = track.getSettings ? track.getSettings().displaySurface : null;
 
-            crop.then(function () {
+            // an element can only be cropped out of a browser tab, never out of a window or the entire screen
+            if (surface && surface !== 'browser') {
+                stopStream();
+                notice('Please choose "This tab" (not a window or the entire screen) so that only the map is recorded.');
+                return;
+            }
+
+            cropToElement(track, card).then(function (cropped) {
+                if (!cropped) {
+                    stopStream();
+                    notice('Only the map can be recorded from this tab. Please choose "This tab" in the sharing dialog and use the latest Chrome or Edge.');
+                    return;
+                }
+
                 var mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].filter(function (m) { return MediaRecorder.isTypeSupported(m); })[0] || '';
                 var recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: bitrate } : { videoBitsPerSecond: bitrate });
                 var chunks = [];

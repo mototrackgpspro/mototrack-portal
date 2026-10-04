@@ -208,7 +208,14 @@
     <div class="dl-card dl-chips">
         <div class="dl-chip c1"><i class="fa fa-car"></i><div><small>Vehicle:</small><b>{{ $selectedDevice ? $selectedDevice->name : '-' }}</b></div></div>
         <div class="dl-chip c2"><i class="fa fa-calendar"></i><div><small>Report period:</small><b>{{ $periodDays }} {{ $periodDays == 1 ? 'day' : 'days' }}</b></div></div>
-        <div class="dl-chip c3"><i class="fa fa-road"></i><div><small>Total distance:</small><b>{{ number_format($totalKm, 2) }} km</b></div></div>
+        <div class="dl-chip c3"><i class="fa fa-road"></i><div><small>Total KM (selected period):</small><b>{{ number_format($totalKm, 2) }} km</b></div></div>
+        @if ($distanceTotals)
+            <div class="dl-chip c1"><i class="fa fa-sun-o"></i><div><small>Today's KM:</small><b>{{ number_format($distanceTotals['today_km'], 2) }} km</b></div></div>
+            <div class="dl-chip c2"><i class="fa fa-tachometer"></i><div>
+                <small>Total KM since GPS installed{{ $distanceTotals['total_since'] ? ' (' . \Carbon\Carbon::parse($distanceTotals['total_since'])->format('d M Y') . ')' : '' }}:</small>
+                <b>{{ number_format($distanceTotals['total_km'], 2) }} km</b>
+            </div></div>
+        @endif
     </div>
 
     <div class="dl-card dl-table-card" id="daily_report_table">
@@ -223,7 +230,7 @@
                 <tr>
                     <th>SL</th>
                     <th>Date</th>
-                    <th>Distance (km)</th>
+                    <th>KM</th>
                     <th>Start Time</th>
                     <th>End Time</th>
                     <th>Duration</th>

@@ -77,6 +77,8 @@
 
     /* summary cards */
     #sprep .sp-sums{ display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:16px; margin-top:18px; }
+    #sprep .sp-sums.three{ grid-template-columns:repeat(3, minmax(0, 1fr)); margin-bottom:18px; }
+    @media (max-width: 760px){ #sprep .sp-sums.three{ grid-template-columns:1fr; } }
     #sprep .sp-sum{ display:flex; align-items:center; gap:18px; padding:16px 20px; border-radius:12px; border:1px solid; }
     #sprep .sp-sum-icon{ font-size:38px; width:54px; text-align:center; flex-shrink:0; }
     #sprep .sp-sum-label{ font-size:13.5px; font-weight:600; }
@@ -248,6 +250,34 @@
         </div>
 
     </form>
+
+    @php $spScope = ($selectedDevice ? $selectedDevice->name : 'All vehicles') . ' · ' . $date . ($toDate !== $date ? ' to ' . $toDate : ''); @endphp
+    <div class="sp-sums three">
+        <div class="sp-sum s1">
+            <i class="fa fa-arrow-up sp-sum-icon"></i>
+            <div>
+                <div class="sp-sum-label">Max Speed</div>
+                <div class="sp-sum-value">{{ $speedStats ? number_format($speedStats['max'], 2) . ' km/h' : '-' }}</div>
+                <div class="sp-sum-note">{{ $spScope }}</div>
+            </div>
+        </div>
+        <div class="sp-sum s2">
+            <i class="fa fa-arrow-down sp-sum-icon"></i>
+            <div>
+                <div class="sp-sum-label">Min Speed</div>
+                <div class="sp-sum-value">{{ $speedStats ? number_format($speedStats['min'], 2) . ' km/h' : '-' }}</div>
+                <div class="sp-sum-note">{{ $spScope }}</div>
+            </div>
+        </div>
+        <div class="sp-sum s3">
+            <i class="fa fa-tachometer sp-sum-icon"></i>
+            <div>
+                <div class="sp-sum-label">Average Speed</div>
+                <div class="sp-sum-value">{{ $speedStats ? number_format($speedStats['avg'], 2) . ' km/h' : '-' }}</div>
+                <div class="sp-sum-note">{{ $spScope }}</div>
+            </div>
+        </div>
+    </div>
 
     <div class="sp-card sp-chart-card">
         <div class="sp-table-head">

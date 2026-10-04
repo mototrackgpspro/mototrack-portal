@@ -219,6 +219,9 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         Route::get('vehicle-geofences', ['as' => 'api.vehicle_geofences.index', 'uses' => 'V1\VehicleGeofencesController@index']);
         Route::post('vehicle-geofences', ['as' => 'api.vehicle_geofences.store', 'uses' => 'V1\VehicleGeofencesController@store']);
         Route::delete('vehicle-geofences', ['as' => 'api.vehicle_geofences.destroy', 'uses' => 'V1\VehicleGeofencesController@destroy']);
+        Route::get('devices/{device_id}/overspeed', ['as' => 'api.device_overspeed.show', 'uses' => 'V1\DeviceOverspeedController@show']);
+        Route::match(['put', 'post'], 'devices/{device_id}/overspeed', ['as' => 'api.device_overspeed.update', 'uses' => 'V1\DeviceOverspeedController@update']);
+        Route::delete('devices/{device_id}/overspeed', ['as' => 'api.device_overspeed.destroy', 'uses' => 'V1\DeviceOverspeedController@destroy']);
         Route::get('reports/distance-report/monthly', ['as' => 'api.reports.distance_report_monthly', 'uses' => 'V1\DistanceReportController@monthly']);
         Route::get('reports/distance-report/hourly', ['as' => 'api.reports.distance_report_hourly', 'uses' => 'V1\DistanceReportController@hourly']);
         Route::get('reports/distance-report/location', ['as' => 'api.reports.distance_report_location', 'uses' => 'V1\DistanceReportController@location']);

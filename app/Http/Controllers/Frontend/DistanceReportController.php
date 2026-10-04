@@ -900,10 +900,12 @@ class DistanceReportController extends Controller
         $month       = substr($startDate, 0, 7);
         $months      = [];
         $generatedAt = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $distanceTotals = $selectedDevice ? app(\Tobuli\Services\DeviceDistanceTotals::class)->forDevice($selectedDevice) : null;
 
         return view('admin::Reports.daily')->with(compact(
             'items', 'month', 'months', 'devicesList', 'selectedDevice', 'allDevices', 'search',
-            'startDate', 'endDate', 'startTime', 'endTime', 'today', 'periodDays', 'totalKm', 'generatedAt'
+            'startDate', 'endDate', 'startTime', 'endTime', 'today', 'periodDays', 'totalKm', 'generatedAt',
+            'distanceTotals'
         ));
     }
 
@@ -994,7 +996,7 @@ class DistanceReportController extends Controller
                     ->where('time', '>=', $utcFrom)
                     ->where('time', '<=', $utcTo)
                     ->selectRaw($bucketSql . ' AS b,
-                        MAX(speed) AS mx, AVG(speed) AS av, MIN(speed) AS mn,
+                        MAX(speed) AS mx, AVG(speed) AS av, MIN(speed) AS mn, COUNT(*) AS cnt,
                         MIN(time) AS t_start, MAX(time) AS t_end,
                         SUBSTRING_INDEX(GROUP_CONCAT(latitude ORDER BY time DESC), ",", 1) AS lat,
                         SUBSTRING_INDEX(GROUP_CONCAT(longitude ORDER BY time DESC), ",", 1) AS lng')
@@ -1032,6 +1034,7 @@ class DistanceReportController extends Controller
                     'max'      => $mx,
                     'avg'      => $av,
                     'min'      => $mn,
+                    'cnt'      => (int) $g->cnt,
                     // old keys (kept for compatibility)
                     'time'     => substr($localStart, 11, 5),
                 ];
@@ -1041,6 +1044,21 @@ class DistanceReportController extends Controller
         usort($rows, function ($x, $y) {
             return [$x['sort'], $x['vehicle']] <=> [$y['sort'], $y['vehicle']];
         });
+
+        // status cards: min / max / average over every row of the report (not just the current page);
+        // the average is weighted by the number of positions in each bucket
+        $speedStats = null;
+        if ($rows) {
+            $positionCount = array_sum(array_column($rows, 'cnt'));
+            $weighted      = 0;
+            foreach ($rows as $r) $weighted += $r['avg'] * $r['cnt'];
+
+            $speedStats = [
+                'max' => max(array_column($rows, 'max')),
+                'min' => min(array_column($rows, 'min')),
+                'avg' => $positionCount ? round($weighted / $positionCount, 2) : 0,
+            ];
+        }
 
         // chart: one line per vehicle (max speed); a single vehicle shows max / avg / min
         $labels = array_values(array_unique(array_column($rows, 'bucket')));
@@ -1086,7 +1104,8 @@ class DistanceReportController extends Controller
 
         return view('admin::Reports.speed')->with(compact(
             'items', 'devicesList', 'selectedDevice', 'date', 'fromTime', 'toTime', 'chartData',
-            'allDevices', 'deviceId', 'search', 'toDate', 'today', 'timeRanges', 'timeRange', 'bucketLabel', 'generatedAt'
+            'allDevices', 'deviceId', 'search', 'toDate', 'today', 'timeRanges', 'timeRange', 'bucketLabel', 'generatedAt',
+            'speedStats'
         ));
     }
 
