@@ -1130,4 +1130,5 @@ return array(
     'start_time' => 'Start Time',
     'end_time' => 'End Time',
     'dashboard_region' => 'Dashboard: Devices by Region',
+    'device_certificate' => 'Device: Generate Certificate',
 );

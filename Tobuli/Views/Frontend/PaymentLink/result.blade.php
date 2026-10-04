@@ -9,6 +9,7 @@
 </head>
 <body>
 <div class="pl-card">
+    @include('front::PaymentLink._logo')
     <div class="pl-body">
         <div class="pl-icon {{ $ok ? 'pl-ok' : 'pl-fail' }}">{!! $ok ? '&#10003;' : '&#10005;' !!}</div>
         <div class="pl-msg">{{ $message }}</div>

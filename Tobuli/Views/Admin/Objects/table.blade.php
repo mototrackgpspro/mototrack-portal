@@ -205,11 +205,14 @@
                                     </li>
                                 @endif
                                 @if( Auth::User()->perm('devices', 'view') )
-                                    <li>
-                                        <a href="{{ route('admin.objects.certificate', ['id' => $item->id]) }}">
-                                            Generate Certificate
-                                        </a>
-                                    </li>
+                                    {{-- certificate: admin always, every other user only with the "device_certificate" permission --}}
+                                    @if( Auth::User()->isAdmin() || Auth::User()->perm('device_certificate', 'view') )
+                                        <li>
+                                            <a href="{{ route('admin.objects.certificate', ['id' => $item->id]) }}">
+                                                Generate Certificate
+                                            </a>
+                                        </li>
+                                    @endif
                                     <li>
                                         <a href="{{ route('devices.follow_map', [$item->id]) }}" onClick="dialogWindow(event, '{{$item->name}}');" >
                                             {{ trans('front.follow') }}

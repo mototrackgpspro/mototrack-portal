@@ -2,7 +2,9 @@
 return [
     'pdf' => [
         'enabled' => true,
-        'binary'  => base_path('vendor/h4cc/wkhtmltopdf-amd64/bin/wkhtmltopdf-amd64'),
+        // Linux servers use the bundled binary. On another system (e.g. local Windows) set
+        // WKHTMLTOPDF_BINARY in .env to that machine's wkhtmltopdf executable.
+        'binary'  => env('WKHTMLTOPDF_BINARY') ?: base_path('vendor/h4cc/wkhtmltopdf-amd64/bin/wkhtmltopdf-amd64'),
         'timeout' => 3600,
         'options' => array(),
         'env'     => array(),

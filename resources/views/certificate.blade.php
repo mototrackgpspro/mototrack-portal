@@ -1,3 +1,4 @@
+@php $paper = trim(view('certificate-background')->render()); @endphp
 <!DOCTYPE html>
 <html lang="en">
 
@@ -67,25 +68,21 @@
             width: 210mm;
             min-height: 297mm;
             margin: 0 auto;
-            background: var(--paper);
+            background-color: var(--paper);
+            background-image: url("{!! $paper !!}");
+            background-repeat: no-repeat;
+            background-size: 100% 100%;
             box-shadow: 0 8px 30px rgba(8, 27, 48, .18);
-            border: 1px solid var(--line);
             position: relative;
             padding: 0;
-        }
-
-        .cert-border {
-            position: absolute;
-            inset: 8mm;
-            border: 1.5px solid var(--gold);
-            outline: 1px solid rgba(13, 42, 74, .15);
-            outline-offset: 4px;
-            pointer-events: none;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
         }
 
         .cert-inner {
             position: relative;
-            padding: 16mm 20mm 14mm 20mm;
+            z-index: 1;
+            padding: 18mm 24mm 17mm 24mm;
             display: flex;
             flex-direction: column;
             min-height: 297mm;
@@ -111,6 +108,27 @@
             font-size: 10.5px;
             color: var(--muted);
             margin-top: 2px;
+        }
+
+        .lh-row {
+            display: flex;
+            align-items: center;
+            margin-top: 8px;
+        }
+
+        .lh-row .side {
+            flex: 0 0 26%;
+            text-align: left;
+        }
+
+        .lh-row .side img {
+            width: 110px;
+            max-width: 100%;
+            height: auto;
+        }
+
+        .lh-row .info {
+            flex: 1;
         }
 
         .badges-row {
@@ -161,8 +179,8 @@
         }
 
         .info-card {
-            background: #f7f9fc;
-            border: 1px solid #d9e3ee;
+            background: rgba(255, 255, 255, .72);
+            border: 1px solid var(--line);
             border-radius: 6px;
             padding: 14px 16px;
             margin-bottom: 14px;
@@ -209,6 +227,38 @@
         .status-active {
             color: #1a7d3a;
         }
+
+        /* installation / issue / expiry */
+        .tiles {
+            display: flex;
+            gap: 10px;
+            margin: 20px 0 6px 0;
+            text-align: center;
+        }
+
+        .tiles > div {
+            flex: 1;
+            padding: 10px 6px;
+            background: rgba(255, 255, 255, .65);
+            border: 1px solid var(--line);
+            border-radius: 4px;
+        }
+
+        .tiles .cap {
+            font-size: 9.5px;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: .9px;
+        }
+
+        .tiles .val {
+            font-family: 'Merriweather', serif;
+            font-weight: 700;
+            font-size: 13.5px;
+            color: var(--navy);
+            margin-top: 4px;
+        }
+
 
         .status-connected {
             color: #1a7d3a;
@@ -294,7 +344,7 @@
                 height: 297mm;
                 min-height: 297mm;
                 max-height: 297mm;
-                padding: 14mm 18mm 12mm 18mm;
+                padding: 18mm 22mm 15mm 22mm;
                 overflow: hidden;
             }
         }
@@ -313,15 +363,20 @@
     </div>
 
     <div class="certificate-paper">
-        <div class="cert-border"></div>
         <div class="cert-inner">
 
             <div>
                 <div class="letterhead">
-                    <img src="{{ $company_logo }}" alt="Logo" height="30"
-                        style="vertical-align:middle;margin-right:8px;">
-                    <span class="company">{{ $company_name }}</span>
-                    <div class="addr">{{ $company_address }}</div>
+                    <div class="lh-row">
+                        <div class="side">
+                            @if ($company_logo)
+                                <img src="{{ $company_logo }}" alt="Logo">
+                            @endif
+                        </div>
+                        <div class="info"><div class="company">{{ $header_title }}</div></div>
+                        <div class="side"></div>
+                    </div>
+                    <div class="addr" style="margin-top:8px;">{{ $company_address }}</div>
                     <div class="addr">Tel: {{ $company_phone }} &nbsp;|&nbsp; Email: {{ $company_email }}</div>
                 </div>
 
@@ -366,22 +421,20 @@
                         <div class="info-row"><span class="label">Brand / Model</span><span
                                 class="value">{{ $brand_model }}</span></div>
                         <div class="info-row"><span class="label">SOS Button</span><span
-                                class="value status-active">{{ $sos_button }}</span></div>
+                                class="value">{{ $sos_button }}</span></div>
                     </div>
                     <div class="info-card">
-                        <div class="card-title"><i class="fa-solid fa-satellite-dish"></i>Validity Information</div>
+                        <div class="card-title"><i class="fa-solid fa-satellite-dish"></i>Certificate Information</div>
                         <div class="info-row"><span class="label">Certificate No.</span><span
                                 class="value">{{ $certificate_no }}</span></div>
-                        <div class="info-row"><span class="label">Date of Issue</span><span
-                                class="value">{{ $issued_at }}</span></div>
-                        <div class="info-row"><span class="label">Valid Until</span><span
-                                class="value">{{ $valid_until }}</span></div>
+                        <div class="info-row"><span class="label">Issued By</span><span
+                                class="value">{{ $company_name }}</span></div>
                         <div class="info-row"><span class="label">Subscription Status</span><span
                                 class="value {{ $subscription_class }}">{{ $subscription }}</span></div>
                         <div class="info-row"><span class="label">GPS Connection</span><span
                                 class="value {{ $gps_class }}">{{ $gps_connection }}</span></div>
-                        <div class="info-row"><span class="label">Device Installation Date</span><span
-                                class="value">{{ $installed_at }}</span></div>
+                        <div class="info-row"><span class="label">Device Status</span><span
+                                class="value {{ $device_status_class }}">{{ $device_status }}</span></div>
                     </div>
                 </div>
 
@@ -389,6 +442,12 @@
                     The ownership of the above GPS device is hereby transferred to the above-mentioned customer.
                     Device unlocking and platform migration support will be provided upon valid ownership verification.
                 </p>
+            </div>
+
+            <div class="tiles">
+                <div><div class="cap">Installation</div><div class="val">{{ $installed_at }}</div></div>
+                <div><div class="cap">Date of Issue</div><div class="val">{{ $issued_at }}</div></div>
+                <div><div class="cap">Valid Till</div><div class="val">{{ $valid_until }}</div></div>
             </div>
 
             <div class="footer-note">

@@ -288,6 +288,11 @@ return [
             'edit'  => 0,
             'remove'  => 0,
         ],
+        'device_certificate' => [
+            'view'  => 1,
+            'edit'  => 0,
+            'remove'  => 0,
+        ],
     ],
 
     'restricted' => [

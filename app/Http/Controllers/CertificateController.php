@@ -49,7 +49,9 @@ class CertificateController extends Controller
 
     public function download($id)
     {
-        abort_unless($this->user && $this->user->perm('devices', 'view'), 403);
+        // admin always, every other user only with the "device_certificate" permission
+        abort_unless($this->user && $this->user->perm('devices', 'view')
+            && ($this->user->isAdmin() || $this->user->perm('device_certificate', 'view')), 403);
 
         $device = $this->user->accessibleDevices()
             ->with(['users.client', 'icon', 'deviceType', 'traccar'])
@@ -77,10 +79,16 @@ class CertificateController extends Controller
                 view('online-certificate', $data + ['font_size' => $fontSize])->render(),
                 [
                     'page-size' => 'A4', 'orientation' => 'Portrait',
-                    'margin-top' => '14mm', 'margin-bottom' => '14mm',
-                    'margin-left' => '16mm', 'margin-right' => '16mm',
+                    // no page margins: the certificate paper (frame + background) fills the whole sheet
+                    'margin-top' => '0mm', 'margin-bottom' => '0mm',
+                    'margin-left' => '0mm', 'margin-right' => '0mm',
                     'encoding' => 'UTF-8', 'disable-javascript' => true,
                     'disable-local-file-access' => true,
+                    // without this the engine lays the page out ~1024px wide and shrinks it (the sheet covered only ~78% of the page)
+                    'disable-smart-shrinking' => true,
+                    // a resource that fails to load makes wkhtmltopdf exit with code 1 even though the PDF was
+                    // made; keep the PDF instead of failing the whole download
+                    'load-error-handling' => 'ignore', 'load-media-error-handling' => 'ignore',
                 ]
             );
 
@@ -119,9 +127,22 @@ class CertificateController extends Controller
             $parameters = json_decode((string) $parameters, true) ?: [];
         }
 
+        // an empty date is stored as 0000-00-00 and must not be printed as a date
+        $validDate = function ($value) {
+            $value = (string) $value;
+
+            return $value !== '' && substr($value, 0, 4) !== '0000' && strtotime($value) ? \Carbon\Carbon::parse($value) : null;
+        };
+
+        $expiry    = $validDate($device->expiration_date);
+        $installed = $validDate($device->installation_date);
+        $connected = $device->getStatus() !== Device::STATUS_OFFLINE;
+
         $data = [
             // Company / letterhead
             'company_name'    => settings('main_settings.company_name') ?: settings('main_settings.server_name'),
+            // heading printed at the top of the certificate (the logo sits on the left below it)
+            'header_title'    => 'Mototrack VTS Solution',
             'company_address' => settings('main_settings.company_address') ?: 'N/A',
             'company_phone'   => settings('main_settings.phone') ?: 'N/A',
             'company_email'   => settings('main_settings.email') ?: 'N/A',
@@ -142,17 +163,24 @@ class CertificateController extends Controller
             'engine_no'       => $parameters['engine_no'] ?? 'N/A',
             'vehicle_type'    => $device->deviceType->title ?? 'N/A',
             'brand_model'     => $device->device_model ?: $device->name,
-            'sos_button'      => $parameters['sos_button'] ?? 'N/A',
+            // every certified device has the SOS button: always shown as available
+            'sos_button'      => 'Available',
 
             // Validity
-            'certificate_no'  => 'VTS/' . $device->id,
-            'issued_at'       => $device->created_at ? $device->created_at->format('d F Y') : now()->format('d F Y'),
-            'valid_until'     => $device->expiration_date ? \Carbon\Carbon::parse($device->expiration_date)->format('d F Y') : 'N/A',
+            // company name (letters and digits, upper case) / device number padded to 3 digits, e.g. MOTOTRACK/006
+            'certificate_no'  => (strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) (settings('main_settings.company_name') ?: settings('main_settings.server_name')))) ?: 'VTS')
+                . '/' . str_pad((string) $device->id, 3, '0', STR_PAD_LEFT),
+            // issued on the day the certificate is downloaded / opened; valid till the device expiration date
+            'issued_at'       => now()->format('d F Y'),
+            'valid_until'     => $expiry ? $expiry->format('d F Y') : 'N/A',
             'subscription'    => $device->isExpired() ? 'Expired' : 'Active',
             'subscription_class' => $device->isExpired() ? 'text-danger' : 'status-active',
-            'gps_connection'  => $device->getStatus() === Device::STATUS_OFFLINE ? 'Disconnected' : 'Connected',
-            'gps_class'       => $device->getStatus() === Device::STATUS_OFFLINE ? 'text-danger' : 'status-connected',
-            'installed_at'    => $device->installation_date ? \Carbon\Carbon::parse($device->installation_date)->format('d F Y') : 'N/A',
+            'gps_connection'  => $connected ? 'Connected' : 'Disconnected',
+            'gps_class'       => $connected ? 'status-connected' : 'text-danger',
+            // Active / Inactive is the device's own activation flag (GPS connection above is the live link)
+            'device_status'   => $device->active ? 'Active' : 'Inactive',
+            'device_status_class' => $device->active ? 'status-active' : 'text-danger',
+            'installed_at'    => $installed ? $installed->format('d F Y') : 'N/A',
 
             // Live track
             'live_track_url'  => settings('main_settings.live_track_url') ?? '#',

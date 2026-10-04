@@ -8,28 +8,43 @@
     @include('front::PaymentLink._style')
 </head>
 <body>
+@php
+    $plExpiry  = $device->expiration_date && substr((string) $device->expiration_date, 0, 4) !== '0000'
+        ? \Carbon\Carbon::parse($device->expiration_date) : null;
+    $plExpired = $plExpiry && $plExpiry->isPast();
+@endphp
 <div class="pl-card">
     <div class="pl-head">
-        @if (Appearance::assetFileExists('logo-main'))
-            <img src="{{ Appearance::getAssetFileUrl('logo-main') }}" alt="Logo">
-        @endif
-        <h1>Renew your vehicle</h1>
+        @include('front::PaymentLink._logo')
+        <h1>Renew your subscription</h1>
     </div>
     <div class="pl-body">
-        <div class="pl-row"><span>Vehicle</span><span>{{ $device->name }}</span></div>
-        @if ($device->plate_number && $device->plate_number !== $device->name)
-            <div class="pl-row"><span>Plate</span><span>{{ $device->plate_number }}</span></div>
-        @endif
-        <div class="pl-row"><span>Expiry</span><span>{{ $device->expiration_date ? \Carbon\Carbon::parse($device->expiration_date)->format('d M Y') : '-' }}</span></div>
-        <div class="pl-row"><span>Plan</span><span>{{ $plan->title }}</span></div>
+        <div class="pl-vehicle">
+            <small>Vehicle</small>
+            <div class="pl-vname">{{ $device->name }}</div>
+            @if ($device->plate_number && $device->plate_number !== $device->name)
+                <span class="pl-plate">{{ $device->plate_number }}</span>
+            @endif
+        </div>
 
-        <div class="pl-amount">{{ $currency }} {{ number_format((float) $plan->price, 2) }}</div>
+        <div class="pl-grid">
+            <div class="pl-tile">
+                <small>Expiry</small>
+                <b>{{ $plExpiry ? $plExpiry->format('d M Y') : '-' }}@if ($plExpired)<span class="pl-exp">Expired</span>@endif</b>
+            </div>
+            <div class="pl-tile">
+                <small>Plan</small>
+                <b>{{ $plan->title }}</b>
+            </div>
+        </div>
+
+        <div class="pl-amount"><small>Amount to pay</small>{{ $currency }} {{ number_format((float) $plan->price, 2) }}</div>
 
         <form method="POST" action="{{ route('payment_link.pay', $code) }}">
             {{ csrf_field() }}
             <button type="submit" class="pl-btn">Pay now</button>
         </form>
-        <div class="pl-note">Secure payment by DGePay</div>
+        <div class="pl-note">&#128274; Secure payment by DGePay</div>
     </div>
 </div>
 </body>
