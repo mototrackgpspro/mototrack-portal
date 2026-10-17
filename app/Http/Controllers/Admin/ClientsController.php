@@ -230,11 +230,11 @@ class ClientsController extends BaseController
         if (array_key_exists('email', $input) && trim((string) $input['email']) === '') {
             $input['email'] = null;
         }
-        if (isset($input['phone_number'])) {
-            $input['phone_number'] = trim((string) $input['phone_number']);
-        }
+        $input = $this->normalizeContactInput($input);
 
         $this->clientFormValidator->validate('create', $input);
+        $this->assertUniqueContacts($input);
+        $this->assertClientName($input, new \Tobuli\Entities\User());
         $input = $this->validateUserType($input);
         $this->validateLoginPeriods(new \Tobuli\Entities\User(), $input);
 
@@ -424,11 +424,11 @@ class ClientsController extends BaseController
         if (array_key_exists('email', $input) && trim((string) $input['email']) === '') {
             $input['email'] = null;
         }
-        if (isset($input['phone_number'])) {
-            $input['phone_number'] = trim((string) $input['phone_number']);
-        }
+        $input = $this->normalizeContactInput($input);
 
         $this->clientFormValidator->validate('update', $input, $id);
+        $this->assertUniqueContacts($input, $id);
+        $this->assertClientName($input, $item);
         $input = $this->validateUserType($input);
         $this->validateLoginPeriods($item, $input);
 
@@ -551,6 +551,89 @@ class ClientsController extends BaseController
         }
 
         return Response::json(['status' => 1]);
+    }
+
+    /**
+     * Trim/lowercase the email and strip spaces, dashes and brackets from the phone number.
+     */
+    private function normalizeContactInput(array $input): array
+    {
+        if (array_key_exists('email', $input)) {
+            $email = strtolower(trim((string) $input['email']));
+            $input['email'] = $email === '' ? null : $email;
+        }
+
+        if (isset($input['phone_number'])) {
+            $input['phone_number'] = preg_replace('/[\s\-().]+/', '', trim((string) $input['phone_number']));
+        }
+
+        return $input;
+    }
+
+    /**
+     * Block duplicate users: same email (case-insensitive) or same phone number.
+     * Phones are compared on their last 10 digits, so 01711788477, +8801711788477
+     * and 8801711788477 count as the same number.
+     */
+    private function assertUniqueContacts(array $input, $ignoreId = null): void
+    {
+        $errors = [];
+
+        if (!empty($input['email'])) {
+            $exists = User::withTrashed()
+                ->whereRaw('LOWER(TRIM(email)) = ?', [$input['email']])
+                ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))
+                ->exists();
+
+            if ($exists) {
+                $errors['email'] = 'A user with this email already exists.';
+            }
+        }
+
+        $digits = preg_replace('/\D+/', '', (string) ($input['phone_number'] ?? ''));
+
+        if (strlen($digits) >= 6) {
+            $tail = substr($digits, -10);
+            $clean = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone_number, ' ', ''), '-', ''), '+', ''), '(', ''), ')', ''), '.', '')";
+
+            $existing = User::query()
+                ->whereNotNull('phone_number')
+                ->where('phone_number', '!=', '')
+                ->whereRaw("RIGHT($clean, ?) = ?", [strlen($tail), $tail])
+                ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))
+                ->first(['id', 'email', 'phone_number']);
+
+            if ($existing) {
+                $errors['phone_number'] = 'A user with this phone number already exists'
+                    . ($existing->email ? " ({$existing->email})." : " (user #{$existing->id}).");
+            }
+        }
+
+        if ($errors) {
+            throw new ValidationException($errors);
+        }
+    }
+
+    /**
+     * First and last name (Client tab) are mandatory when the admin is allowed to edit them.
+     */
+    private function assertClientName(array $input, $item): void
+    {
+        if (!$this->user->can('edit', $item, 'client_id')) {
+            return;
+        }
+
+        $errors = [];
+        if (trim((string) ($input['client']['first_name'] ?? '')) === '') {
+            $errors['client[first_name]'] = 'First name is required (Client tab).';
+        }
+        if (trim((string) ($input['client']['last_name'] ?? '')) === '') {
+            $errors['client[last_name]'] = 'Last name is required (Client tab).';
+        }
+
+        if ($errors) {
+            throw new ValidationException($errors);
+        }
     }
 
     private function validateLoginPeriods($item, &$input)
@@ -754,8 +837,34 @@ class ClientsController extends BaseController
                 continue;
             }
 
+            // soft delete: the row stays with `deleted_at`, the user can no longer log in (see restore below)
+            $user->deleted_reason = 'admin: ' . $this->user->email;
+            $user->save();
             $user->delete();
         }
+
+        return Response::json(['status' => 1]);
+    }
+
+    /**
+     * Bring a soft deleted user back. The account is active again (the user has to log in again).
+     */
+    public function restore($id)
+    {
+        $user = \Tobuli\Entities\User::onlyTrashed()->find($id);
+
+        if (!$user) {
+            return Response::json(['status' => 0, 'message' => 'Deleted user not found'], 404);
+        }
+
+        if (!$this->user->can('remove', $user)) {
+            return Response::json(['status' => 0], 403);
+        }
+
+        $user->restore();
+        $user->deleted_reason = null;
+        $user->active = 1;
+        $user->save();
 
         return Response::json(['status' => 1]);
     }

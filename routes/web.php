@@ -25,6 +25,7 @@ Route::group([], function () {
     }
 
     Route::get('certificate/{token}', ['as' => 'certificate.show', 'uses' => 'CertificateController@show']);
+    Route::get('certificate/{token}/pdf', ['as' => 'certificate.pdf', 'uses' => 'CertificateController@pdf']);
 
     Route::get('logout', ['as' => 'logout', 'uses' => 'Frontend\LoginController@destroy']);
 
@@ -300,6 +301,7 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::get('reports/distance-report/activity', ['as' => 'reports.distance_report_activity', 'uses' => 'DistanceReportController@activity']);
     Route::get('reports/distance-report/movement-summary', ['as' => 'reports.distance_report_movement_summary', 'uses' => 'DistanceReportController@movementSummary']);
     Route::get('reports/payment-report', ['as' => 'reports.payment_report', 'uses' => 'PaymentReportController@index']);
+    Route::get('reports/due-report', ['as' => 'reports.due_report', 'uses' => 'DueReportController@index']);
     Route::get('reports/alert-report', ['as' => 'reports.alert_report', 'uses' => 'AlertReportController@index']);
     Route::get('reports/fuel-alert-report', ['as' => 'reports.fuel_alert_report', 'uses' => 'FuelAlertReportController@index']);
     Route::get('reports/device-activation-report', ['as' => 'reports.device_activation_report', 'uses' => 'DeviceActivationReportController@index']);
@@ -615,6 +617,7 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth', 'auth.manager', 'act
         Route::put('users/clients/update', ['as' => 'clients.update', 'uses' => 'ClientsController@update']);
         Route::get('users/clients/do_destroy', ['as' => 'clients.do_destroy', 'uses' => 'ClientsController@doDestroy']);
         Route::any('users/clients/destroy/{id?}', ['as' => 'clients.destroy', 'uses' => 'ClientsController@destroy']);
+        Route::any('users/clients/restore/{id}', ['as' => 'clients.restore', 'uses' => 'ClientsController@restore']);
         Route::post('users/clients/active/{active}', ['as' => 'clients.set_active', 'uses' => 'ClientsController@setActiveMulti']);
         Route::post('users/clients/{id}/login_token', ['as' => 'clients.set_login_token', 'uses' => 'ClientsController@setLoginToken']);
         Route::delete('users/clients/{id}/login_token', ['as' => 'clients.unset_login_token', 'uses' => 'ClientsController@unsetLoginToken']);
@@ -682,6 +685,17 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth', 'auth.manager', 'act
         Route::post('main_server_settings/firebase', ['as' => 'main_server_settings.firebase.store', 'uses' => 'FirebaseConfigController@store']);
         Route::get('main_server_settings/firebase', ['as' => 'main_server_settings.firebase.index', 'uses' => 'FirebaseConfigController@index']);
         Route::any('main_server_settings/firebase/destroy', ['as' => 'main_server_settings.firebase.destroy', 'middleware' => ['confirmed_action'], 'uses' => 'FirebaseConfigController@destroy']);
+
+        # Blog (gated by the `blog` permission inside BlogPostsController)
+        Route::get('blog_posts', ['as' => 'blog_posts.index', 'uses' => 'BlogPostsController@index']);
+        Route::get('blog_posts/table', ['as' => 'blog_posts.table', 'uses' => 'BlogPostsController@table']);
+        Route::get('blog_posts/create', ['as' => 'blog_posts.create', 'uses' => 'BlogPostsController@create']);
+        Route::get('blog_posts/tracking', ['as' => 'blog_posts.tracking', 'uses' => 'BlogPostsController@tracking']);
+        Route::put('blog_posts/tracking', ['as' => 'blog_posts.tracking_save', 'uses' => 'BlogPostsController@trackingSave']);
+        Route::post('blog_posts', ['as' => 'blog_posts.store', 'uses' => 'BlogPostsController@store']);
+        Route::get('blog_posts/{id}/edit', ['as' => 'blog_posts.edit', 'uses' => 'BlogPostsController@edit']);
+        Route::put('blog_posts/{id}', ['as' => 'blog_posts.update', 'uses' => 'BlogPostsController@update']);
+        Route::delete('blog_posts/{id?}', ['as' => 'blog_posts.destroy', 'uses' => 'BlogPostsController@destroy']);
 
         # Email templates
         Route::any('email_templates/destroy/{id?}', ['as' => 'email_templates.destroy', 'uses' => 'EmailTemplatesController@destroy']);
@@ -1024,6 +1038,20 @@ Route::get('privacy_policy', ['uses' => function(\App\Http\Controllers\Frontend\
     return $pageController->show(request(),'privacy_policy');
 }]);
 Route::get('page/{page}', ['as' => 'pages.show', 'uses' => 'Frontend\PagesController@show']);
+Route::get('legal/{slug}', ['as' => 'legal.show', 'uses' => 'Frontend\LegalPageController@show']);
+# Short public links for the same two pages (no login)
+Route::get('terms', ['as' => 'legal.terms', 'uses' => 'Frontend\LegalPageController@show'])->defaults('slug', 'terms_conditions');
+Route::get('terms_conditions', 'Frontend\LegalPageController@show')->defaults('slug', 'terms_conditions');
+Route::get('privacy', ['as' => 'legal.privacy', 'uses' => 'Frontend\LegalPageController@show'])->defaults('slug', 'privacy_policy');
+# Account and data deletion information (the link Google Play asks for)
+Route::get('delete-account', ['as' => 'legal.delete_account', 'uses' => 'Frontend\LegalPageController@deleteAccount']);
+# Report export files made for the mobile app (a short-lived link, the token is the secret)
+Route::get('report-export/{token}', ['as' => 'report_export.download', 'uses' => 'Api\V1\ReportExportController@download']);
+
+# Public blog
+Route::get('blog', ['as' => 'blog.index', 'uses' => 'Frontend\BlogController@index']);
+Route::get('blog/{slug}', ['as' => 'blog.show', 'uses' => 'Frontend\BlogController@show']);
+Route::get('sitemap.xml', ['as' => 'blog.sitemap', 'uses' => 'Frontend\BlogController@sitemap']);
 
 # Login as
 Route::get('kjadiagdiogb', ['as' => 'loginas', 'uses' => 'Frontend\LoginController@loginAs']);

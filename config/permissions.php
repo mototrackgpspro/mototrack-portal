@@ -118,6 +118,13 @@ return [
             'edit'  => 1,
             'remove'  => 1,
         ],
+        // Off by default; granted to admins by the blog permission migration
+        // and to other users through the role/permission screens.
+        'blog' => [
+            'view'  => 0,
+            'edit'  => 0,
+            'remove'  => 0,
+        ],
         'forwards' => [
             'view'  => 1,
             'edit'  => 1,

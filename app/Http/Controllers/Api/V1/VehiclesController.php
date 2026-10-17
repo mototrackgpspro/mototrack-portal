@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Transformers\ApiV1\CustomerVehicleTransformer;
 use Tobuli\Entities\Device;
+use Tobuli\Entities\Event;
 use Tobuli\Services\DeviceGeofenceMapService;
 use Tobuli\Services\FractalSerializers\WithoutDataArraySerializer;
 use FractalTransformer;
@@ -41,7 +42,8 @@ class VehiclesController extends Controller
 
         $devices = $this->user
             ->devices()
-            ->with(['traccar', 'driver', 'deviceType', 'sensors'])
+            // icon is loaded here too, otherwise it is one query per vehicle
+            ->with(['traccar', 'driver', 'deviceType', 'sensors', 'icon'])
             ->orderBy('devices.name', 'asc')
             ->get();
 
@@ -117,6 +119,227 @@ class VehiclesController extends Controller
             ],
             'items'   => $paged,
         ], 200);
+    }
+
+    /**
+     * GET /api/vehicles/recent-activity?hours=3
+     *
+     * Every vehicle of the customer that moved in the last N hours (default 3, at most 24), and when it last moved.
+     * Same vehicle list as GET /vehicles. A vehicle counts when ANY of these says it moved inside the window:
+     *   - a position with speed in the window (read from the positions table, works for every tracker; its clock is
+     *     lined up with traccar_devices first, see lastMovingPositionStamp())
+     *   - the tracker's own "moved at" time (traccar_devices.moved_at)
+     *   - it is moving right now (its last report is in the window)
+     *   - an alert in the window that means it moved (move start, overspeed, geofence in / out, ...) or was saved with a
+     *     speed (events table, see lastMovingEventStamps())
+     *
+     * { status: 1, hours: 3, items: [{ id: 5, last_moved_stamp: 1790493116, last_moved_time: '2026-10-12 14:36:35' }] }
+     * `last_moved_stamp` is unix seconds, made with strtotime() like `last_position_stamp` in GET /vehicles, so the two
+     * always agree. Vehicles that did not move are left out. Cached for 45 seconds.
+     */
+    public function recentActivity()
+    {
+        $hours = (int) request('hours', 3);
+        $hours = max(1, min($hours ?: 3, 24));
+
+        $key = 'vehicles:recent-activity:v4:' . $this->user->id . ':' . $hours;
+
+        // TEMPORARY: ?debug=1 shows what the server sees for each vehicle (no cache). Remove after checking.
+        if (request('debug')) {
+            return response()->json(['status' => 1, 'debug' => $this->recentActivityDebug($hours)], 200);
+        }
+
+        $items = \Illuminate\Support\Facades\Cache::remember($key, 45, function () use ($hours) {
+            // Same clock as strtotime() / date() everywhere else in this app (and as the stored position times)
+            $sinceStamp = time() - $hours * 3600;
+            $since      = date('Y-m-d H:i:s', $sinceStamp);
+            $found      = [];
+
+            $devices = $this->user->devices()->with('traccar')->get();
+
+            // 4) alerts that mean the vehicle moved, one query for all vehicles
+            $eventMoves = $this->lastMovingEventStamps($devices->pluck('id')->all(), $sinceStamp);
+
+            foreach ($devices as $device) {
+                if (!$device->active || !$device->traccar) {
+                    continue;
+                }
+
+                // 1) the newest position in the window with a moving speed
+                $lastMoved = $this->lastMovingPositionStamp($device, $sinceStamp);
+
+                // 2) the tracker's own "moved at" time
+                $movedAt = $this->validStamp($device->traccar->moved_at ?? null);
+                $lastMoved = max($lastMoved, $movedAt);
+
+                // 3) moving right now: it moved at its last report
+                $speed = (float) $device->getSpeed();
+                if ($speed > 0 && $speed >= (float) $device->min_moving_speed) {
+                    $lastMoved = max($lastMoved, $this->validStamp($device->traccar->time ?? null));
+                }
+
+                $lastMoved = max($lastMoved, $eventMoves[(int) $device->id] ?? 0);
+
+                if ($lastMoved >= $sinceStamp) {
+                    $found[] = [
+                        'id'               => (int) $device->id,
+                        'last_moved_stamp' => $lastMoved,
+                        'last_moved_time'  => date('Y-m-d H:i:s', $lastMoved),
+                    ];
+                }
+            }
+
+            usort($found, function ($a, $b) {
+                return $b['last_moved_stamp'] - $a['last_moved_stamp'];
+            });
+
+            return $found;
+        });
+
+        return response()->json(['status' => 1, 'hours' => $hours, 'items' => $items], 200);
+    }
+
+    /**
+     * Unix seconds of the newest position since $sinceStamp whose speed is a moving speed, 0 when there is none.
+     *
+     * The positions table and traccar_devices can be written in different time zones (positions in UTC, the device
+     * row in Bangladesh time), which made a plain "time >= now - 3 hours" miss every position. So the positions'
+     * clock is lined up with the device row first: the newest position is the same moment as traccar_devices.time,
+     * and the difference between the two (rounded to half an hour) is the offset.
+     */
+    protected function lastMovingPositionStamp(Device $device, $sinceStamp)
+    {
+        try {
+            $newest = $device->positions()->max('time');
+            if (!$newest) {
+                return 0;
+            }
+
+            $offset = 0;
+            $deviceTime = $this->validStamp($device->traccar->time ?? null);
+            if ($deviceTime) {
+                $difference = $deviceTime - (int) strtotime((string) $newest);
+                $rounded = (int) (round($difference / 1800) * 1800);
+                if (abs($rounded) >= 3600) {
+                    $offset = $rounded;
+                }
+            }
+
+            $minSpeed = max(1, (float) $device->min_moving_speed);
+            $last = $device->positions()
+                ->where('time', '>=', date('Y-m-d H:i:s', $sinceStamp - $offset))
+                ->where('speed', '>=', $minSpeed)
+                ->max('time');
+
+            return $last ? (int) strtotime((string) $last) + $offset : 0;
+        } catch (\Throwable $e) {
+            return 0;
+        }
+    }
+
+    /** Alert types that only happen when a vehicle is moving. */
+    const MOVING_EVENT_TYPES = [
+        Event::TYPE_MOVE_START,
+        Event::TYPE_MOVE_DURATION,
+        Event::TYPE_OVERSPEED,
+        Event::TYPE_ZONE_IN,
+        Event::TYPE_ZONE_OUT,
+        Event::TYPE_DISTANCE,
+    ];
+
+    /**
+     * Newest "it moved" alert per vehicle since $sinceStamp, as [device id => unix seconds].
+     * An alert counts when its type means moving (MOVING_EVENT_TYPES) or it was saved with a speed above 0.
+     * Uses events.created_at, which Laravel writes with the same clock as time() / date(), so no time zone mix-up.
+     */
+    protected function lastMovingEventStamps(array $deviceIds, $sinceStamp)
+    {
+        if (empty($deviceIds)) {
+            return [];
+        }
+
+        try {
+            $rows = Event::query()
+                ->selectRaw('device_id, MAX(created_at) AS last_at')
+                ->where('user_id', $this->user->id)
+                ->whereIn('device_id', $deviceIds)
+                ->where('created_at', '>=', date('Y-m-d H:i:s', $sinceStamp))
+                ->where(function ($query) {
+                    $query->whereIn('type', self::MOVING_EVENT_TYPES)
+                        ->orWhere('speed', '>', 0);
+                })
+                ->groupBy('device_id')
+                ->get();
+        } catch (\Throwable $e) {
+            return [];
+        }
+
+        $stamps = [];
+        foreach ($rows as $row) {
+            $stamps[(int) $row->device_id] = $this->validStamp($row->last_at);
+        }
+
+        return $stamps;
+    }
+
+    /** TEMPORARY: raw values behind recentActivity(), one row per vehicle. */
+    protected function recentActivityDebug($hours)
+    {
+        $rows = [];
+        $sinceStamp = time() - $hours * 3600;
+
+        foreach ($this->user->devices()->with('traccar')->get() as $device) {
+            $row = [
+                'id'                => (int) $device->id,
+                'name'              => $device->name,
+                'php_now'           => date('Y-m-d H:i:s'),
+                'php_timezone'      => date_default_timezone_get(),
+                'traccar_time'      => $device->traccar->time ?? null,
+                'traccar_server_time' => $device->traccar->server_time ?? null,
+                'traccar_moved_at'  => $device->traccar->moved_at ?? null,
+                'traccar_stoped_at' => $device->traccar->stoped_at ?? null,
+                'traccar_speed'     => $device->traccar->speed ?? null,
+                'min_moving_speed'  => $device->min_moving_speed,
+                'get_speed'         => $device->getSpeed(),
+            ];
+
+            try {
+                $row['positions_newest_time'] = $device->positions()->max('time');
+                $row['positions_newest_server_time'] = $device->positions()->max('server_time');
+                $latest = $device->positions()->orderBy('time', 'desc')->limit(8)->get(['time', 'server_time', 'speed', 'valid']);
+                $row['positions_latest'] = $latest->toArray();
+                $row['computed_last_moved'] = $this->lastMovingPositionStamp($device, $sinceStamp);
+            } catch (\Throwable $e) {
+                $row['positions_error'] = $e->getMessage();
+            }
+
+            try {
+                $row['events_latest'] = Event::query()
+                    ->where('user_id', $this->user->id)
+                    ->where('device_id', $device->id)
+                    ->orderBy('id', 'desc')
+                    ->limit(5)
+                    ->get(['type', 'speed', 'time', 'created_at'])
+                    ->toArray();
+            } catch (\Throwable $e) {
+                $row['events_error'] = $e->getMessage();
+            }
+            $row['computed_event_move'] = $this->lastMovingEventStamps([(int) $device->id], $sinceStamp)[(int) $device->id] ?? 0;
+
+            $rows[] = $row;
+        }
+
+        return $rows;
+    }
+
+    /** Unix seconds of a stored date-time, 0 for an empty or broken one (0000-00-00 ...). */
+    protected function validStamp($value)
+    {
+        if (empty($value) || substr((string) $value, 0, 4) === '0000') {
+            return 0;
+        }
+
+        return (int) (strtotime((string) $value) ?: 0);
     }
 
     protected function statusLabel(Device $device, $raw)

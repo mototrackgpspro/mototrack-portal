@@ -173,14 +173,14 @@
                 <div class="col-sm-6">
                     <div class="form-group">
                         {!! Form::label('password', trans('validation.attributes.password').':') !!}
-                        {!! Form::password('password', ['class' => 'form-control']) !!}
+                        <div class="input-group">{!! Form::password('password', ['class' => 'form-control']) !!}<span class="input-group-btn"><button type="button" class="btn btn-default" tabindex="-1" title="Show / hide password" onclick="var i=this.parentNode.parentNode.querySelector('input');var s=i.type==='password';i.type=s?'text':'password';this.firstChild.className=s?'fa fa-eye-slash':'fa fa-eye';"><i class="fa fa-eye"></i></button></span></div>
                         {!! error_for('password', $errors) !!}
                     </div>
                 </div>
                 <div class="col-sm-6">
                     <div class="form-group">
                         {!! Form::label('password_confirmation', trans('validation.attributes.password_confirmation').':') !!}
-                        {!! Form::password('password_confirmation', ['class' => 'form-control']) !!}
+                        <div class="input-group">{!! Form::password('password_confirmation', ['class' => 'form-control']) !!}<span class="input-group-btn"><button type="button" class="btn btn-default" tabindex="-1" title="Show / hide password" onclick="var i=this.parentNode.parentNode.querySelector('input');var s=i.type==='password';i.type=s?'text':'password';this.firstChild.className=s?'fa fa-eye-slash':'fa fa-eye';"><i class="fa fa-eye"></i></button></span></div>
                         {!! error_for('password_confirmation', $errors) !!}
                     </div>
                 </div>
@@ -256,13 +256,13 @@
                 <div class="row">
                     <div class="col-sm-6">
                         <div class="form-group">
-                            {!! Form::label("client[first_name]", trans("validation.attributes.first_name") . ':') !!}
+                            {!! Form::label("client[first_name]", trans("validation.attributes.first_name") . ' <span class="text-danger">*</span>:', [], false) !!}
                             {!! Form::text("client[first_name]", $item->client->first_name ?? null, ['class' => 'form-control', 'disabled' => $disabled]) !!}
                         </div>
                     </div>
                     <div class="col-sm-6">
                         <div class="form-group">
-                            {!! Form::label("client[last_name]", trans("validation.attributes.last_name") . ':') !!}
+                            {!! Form::label("client[last_name]", trans("validation.attributes.last_name") . ' <span class="text-danger">*</span>:', [], false) !!}
                             {!! Form::text("client[last_name]", $item->client->last_name ?? null, ['class' => 'form-control', 'disabled' => $disabled]) !!}
                         </div>
                     </div>

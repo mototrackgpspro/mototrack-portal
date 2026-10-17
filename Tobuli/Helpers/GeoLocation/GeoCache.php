@@ -50,6 +50,18 @@ class GeoCache
         return implode(',', $parameters);
     }
 
+    /**
+     * Read a cached answer without calling the geocoder. Returns null when it is not cached.
+     */
+    public function peek($method, $parameters)
+    {
+        if (!$this->drive) {
+            return null;
+        }
+
+        return $this->drive->get($this->key($method, $parameters));
+    }
+
     public function get($method, $parameters, $callback)
     {
         return $this->drive->remember(

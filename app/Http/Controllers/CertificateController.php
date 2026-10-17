@@ -63,6 +63,30 @@ class CertificateController extends Controller
             ->with(['users.client', 'icon', 'deviceType', 'traccar'])
             ->findOrFail($id);
 
+        return $this->pdfResponse($device);
+    }
+
+    /**
+     * The certificate PDF through the public link (the token is the encrypted device id, like the QR code on the
+     * certificate). Used by the mobile app: GET api/certificate-link gives the customer this link.
+     */
+    public function pdf($token)
+    {
+        $deviceId = self::decryptToken($token);
+
+        if (!$deviceId)
+            abort(404);
+
+        $device = Device::with(['users.client', 'icon', 'deviceType', 'traccar'])->find($deviceId);
+
+        if (!$device)
+            abort(404);
+
+        return $this->pdfResponse($device);
+    }
+
+    private function pdfResponse(Device $device)
+    {
         $data = $this->certificateData($device);
         $data['certificate_url'] = route('certificate.show', ['token' => self::encryptId($device->id)]);
         $svg = (new BaconQrCodeGenerator())->format('svg')->size(220)->margin(4)

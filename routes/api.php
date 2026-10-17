@@ -62,6 +62,9 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
     Route::get('registration_status', function () {
         return ['status' => settings('main_settings.allow_users_registration') ? 1 : 0];
     });
+    Route::get('app-settings', ['as' => 'api.app_settings', 'uses' => 'V1\AppSettingsController@index']);
+    Route::get('legal-pages', ['as' => 'api.legal_pages.index', 'uses' => 'V1\LegalPagesController@index']);
+    Route::get('legal-pages/{slug}', ['as' => 'api.legal_pages.show', 'uses' => 'V1\LegalPagesController@show']);
     Route::any('register', ['as' => 'api.register', 'uses' => 'ApiController@RegistrationController#store']);
 
     Route::any('login', [
@@ -214,14 +217,20 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
 
         Route::get('app/status', ['as' => 'api.app.status', 'uses' => 'DeviceStatusController@appStatus']);
         Route::get('vehicles', ['as' => 'api.customer.vehicles', 'uses' => 'V1\VehiclesController@index']);
+        Route::post('delete_account', ['as' => 'api.account.delete', 'uses' => 'V1\AccountController@destroy']);
+        Route::get('vehicles/recent-activity', ['as' => 'api.customer.vehicles_recent', 'uses' => 'V1\VehiclesController@recentActivity']);
         Route::get('vehicle-details', ['as' => 'api.customer.vehicle_details', 'uses' => 'V1\VehicleDetailsController@index']);
         Route::get('warranty-check', ['as' => 'api.warranty_check', 'uses' => 'V1\WarrantyController@index']);
+        Route::get('certificate-link', ['as' => 'api.certificate_link', 'uses' => 'V1\CertificateLinkController@index']);
         Route::get('vehicle-geofences', ['as' => 'api.vehicle_geofences.index', 'uses' => 'V1\VehicleGeofencesController@index']);
         Route::post('vehicle-geofences', ['as' => 'api.vehicle_geofences.store', 'uses' => 'V1\VehicleGeofencesController@store']);
         Route::delete('vehicle-geofences', ['as' => 'api.vehicle_geofences.destroy', 'uses' => 'V1\VehicleGeofencesController@destroy']);
         Route::get('devices/{device_id}/overspeed', ['as' => 'api.device_overspeed.show', 'uses' => 'V1\DeviceOverspeedController@show']);
         Route::match(['put', 'post'], 'devices/{device_id}/overspeed', ['as' => 'api.device_overspeed.update', 'uses' => 'V1\DeviceOverspeedController@update']);
         Route::delete('devices/{device_id}/overspeed', ['as' => 'api.device_overspeed.destroy', 'uses' => 'V1\DeviceOverspeedController@destroy']);
+        Route::get('devices/{device_id}/share', ['as' => 'api.device_share.show', 'uses' => 'V1\DeviceShareController@show']);
+        Route::post('devices/{device_id}/share', ['as' => 'api.device_share.store', 'uses' => 'V1\DeviceShareController@store']);
+        Route::delete('devices/{device_id}/share', ['as' => 'api.device_share.destroy', 'uses' => 'V1\DeviceShareController@destroy']);
         Route::get('reports/distance-report/monthly', ['as' => 'api.reports.distance_report_monthly', 'uses' => 'V1\DistanceReportController@monthly']);
         Route::get('reports/distance-report/hourly', ['as' => 'api.reports.distance_report_hourly', 'uses' => 'V1\DistanceReportController@hourly']);
         Route::get('reports/distance-report/location', ['as' => 'api.reports.distance_report_location', 'uses' => 'V1\DistanceReportController@location']);
@@ -234,6 +243,8 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         Route::get('reports/distance-report/movement-summary', ['as' => 'api.reports.distance_report_movement_summary', 'uses' => 'V1\DistanceReportController@movementSummary']);
         Route::get('reports/payment-report', ['as' => 'api.reports.payment_report', 'uses' => 'V1\PaymentReportController@index']);
         Route::get('reports/fuel-report', ['as' => 'api.reports.fuel_report', 'uses' => 'V1\FuelReportController@index']);
+        Route::get('reports/fuel-alert-report', ['as' => 'api.reports.fuel_alert_report', 'uses' => 'V1\FuelAlertReportController@index']);
+        Route::post('report-export', ['as' => 'api.reports.export', 'uses' => 'V1\ReportExportController@store']);
         Route::get('profile', ['as' => 'api.profile.show', 'uses' => 'V1\ProfileController@show']);
         Route::put('profile', ['as' => 'api.profile.update', 'uses' => 'V1\ProfileController@update']);
         Route::get('device-plans', ['as' => 'api.device_plans.index', 'uses' => 'V1\DevicePlansController@index']);

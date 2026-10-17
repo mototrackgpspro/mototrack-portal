@@ -90,6 +90,27 @@ class GeoLocation
         }
     }
 
+    /**
+     * The address only if it is already in the geocoder cache. Never calls the geocoder service, so it is
+     * safe in lists of many vehicles (a remote lookup per vehicle makes the list very slow).
+     *
+     * @return string|null null when it is not cached (or the cache is off)
+     */
+    public function cachedAddress($lat, $lon)
+    {
+        if (!$this->cache) {
+            return null;
+        }
+
+        try {
+            $location = $this->cache->peek('byCoordinates', $this->byCoordinatesNormalize($lat, $lon));
+
+            return is_object($location) && isset($location->address) ? $location->address : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
     protected function setService(string $geocoder)
     {
         if (empty($geocoder))

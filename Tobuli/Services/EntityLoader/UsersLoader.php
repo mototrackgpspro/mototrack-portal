@@ -21,7 +21,7 @@ class UsersLoader extends EnityLoader
     {
         $this->user = $user;
 
-        $this->setQueryItems(User::userAccessible($this->user)->clearOrdersBy());
+        $this->setQueryItems(User::userAccessible($this->user)->with('client')->clearOrdersBy());
 
         $this->setRequestKey('users');
 
@@ -36,13 +36,33 @@ class UsersLoader extends EnityLoader
         $item = new stdClass();
 
         $item->id = $user->id;
-        $item->name = $user->email;
+        $item->name = $this->label($user);
 
         return $item;
     }
 
+    /**
+     * "Name | phone | email" - whichever parts exist. Users without an email no longer show blank.
+     */
+    protected function label($user): string
+    {
+        $name = '';
+        if ($user->client) {
+            $name = trim(($user->client->first_name ?? '') . ' ' . ($user->client->last_name ?? ''));
+        }
+
+        $parts = array_filter([
+            $name,
+            trim((string) $user->phone_number),
+            trim((string) $user->email),
+        ], fn ($v) => $v !== '');
+
+        return $parts ? implode(' | ', array_unique($parts)) : ('User #' . $user->id);
+    }
+
     protected function scopeOrderDefault($query)
     {
-        return $query->orderBy('users.email', 'asc');
+        // users without email go last instead of first
+        return $query->orderByRaw('users.email IS NULL')->orderBy('users.email', 'asc');
     }
 }

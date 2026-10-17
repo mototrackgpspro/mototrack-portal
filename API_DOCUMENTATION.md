@@ -575,6 +575,29 @@ Response (all three calls):
 - `other_overspeed_alerts` lists the customer's other overspeed alerts on the same vehicle (made in the web panel). They fire too, so the app can show them or warn about duplicate notifications.
 - Errors: `404` device not found, `422` validation (`errors` object), `401` bad `user_api_hash`.
 
+### Device Live Share Link
+
+A link that shows the live position of one vehicle on a public map page (no login) and stops working after a number of hours. It uses the portal's own sharing feature (`/sharing/{hash}`), so the page and the expiry are the same as a share made in the web panel. One vehicle has at most one app link: sharing again replaces the earlier one. Shares the customer made by hand are never changed by these calls.
+
+```
+GET    /api/devices/{device_id}/share
+POST   /api/devices/{device_id}/share
+DELETE /api/devices/{device_id}/share
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `user_api_hash` | string | Yes | API hash |
+| `hours` | integer | Yes (POST) | How long the link works, 1 to 12 |
+
+Response (GET and POST):
+```json
+{ "status": 1, "shared": true, "url": "https://mototrack24.com/sharing/9f1c...", "expires_at": 1790493116 }
+```
+- `expires_at` is a unix timestamp (UTC seconds).
+- GET answers `{ "status": 1, "shared": false }` when there is no live link. DELETE answers `{ "status": 1 }` and the link stops at once.
+- Errors: `404` device not found, `422` validation, `403` the user may not use sharing, `401` bad `user_api_hash`.
+
 ---
 
 ## 8. Geofences
@@ -2437,6 +2460,40 @@ POST /api/insert_position
 ```
 Used by GPS tracking protocols to send position data.
 
+---
+
+## Account and legal pages (mobile app)
+
+### Legal pages (public)
+
+```
+GET /api/legal-pages
+GET /api/legal-pages/{slug}      slug: terms_conditions | privacy_policy
+GET /legal/{slug}                a clean web page of the text (the app opens it in a web view)
+```
+
+The texts are the portal's own pages: edit them in the admin panel under **Pages** (slugs `terms_conditions` and `privacy_policy`).
+
+```json
+{ "status": 1, "items": [ { "slug": "terms_conditions", "title": "Terms and Conditions", "url": "https://mototrack24.com/legal/terms_conditions" } ] }
+```
+
+### Delete my account
+
+```
+POST /api/delete_account
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `user_api_hash` | string | Yes | API hash |
+| `password` | string | Yes | The account password, to confirm |
+| `reason` | string | No | Short reason (max 80 characters) |
+
+The account is **soft deleted**: the row stays (`users.deleted_at`, `users.deleted_reason`), the account is switched off, its API hash and push tokens are removed, and it can no longer log in. An admin can bring it back (`POST /admin/users/clients/restore/{id}`).
+
+- `200` `{ "status": 1, "message": "Your account has been deleted" }`
+- `422` wrong or missing password, `403` admin / manager / demo accounts (removed from the admin panel only).
 ---
 
 ## Notes

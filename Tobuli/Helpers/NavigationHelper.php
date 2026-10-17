@@ -204,6 +204,14 @@ function getNavigation() {
             ];
         }
 
+        if (Auth::user()->perm('blog', 'view')) {
+            $items[3]['childs'][] = [
+                'title' =>  '<span class="text">Blog</span>',
+                'route' => 'admin.blog_posts.index',
+                'childs' => ''
+            ];
+        }
+
         if (config('addon.custom_fields')) {
             $items[3]['childs'][] = [
                 'title' => '<span class="text">' . trans('admin.device_custom_fields') . '</span>',

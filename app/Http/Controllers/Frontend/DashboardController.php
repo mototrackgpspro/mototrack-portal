@@ -431,6 +431,16 @@ class DashboardController extends Controller
 
                 $cutAt = (string) ($event->time ?: $event->created_at);
 
+                // No "power restored" event (no restore alert set up / tracker doesn't send one):
+                // fall back to the tracker's live power data reported after the cut.
+                if (!$restored) {
+                    $liveRestoredAt = $this->livePowerRestoredAt($device, $cutAt);
+                    if ($liveRestoredAt) {
+                        $restored = true;
+                        $restore  = ['id' => 0, 'time' => $liveRestoredAt];
+                    }
+                }
+
                 // address: stored on the event, otherwise look it up from the coordinates
                 $address = (string) ($event->address ?: '');
                 if ($address === '') {
@@ -471,6 +481,82 @@ class DashboardController extends Controller
             \Log::error('Dashboard power cuts failed: ' . $e->getMessage());
 
             return [];
+        }
+    }
+
+    /**
+     * Read external power state from a tracker parameter array.
+     * true = main power connected, false = cut, null = tracker doesn't report it.
+     */
+    private function powerStateFromParams(array $p): ?bool
+    {
+        $p = array_change_key_case($p, CASE_LOWER);
+
+        if (isset($p['alarm'])) {
+            $alarm = strtolower((string) $p['alarm']);
+            if (str_contains($alarm, 'powerrestored')) return true;
+            if (str_contains($alarm, 'powercut') || str_contains($alarm, 'powerdisconnected')) return false;
+        }
+
+        if (array_key_exists('charge', $p)) {
+            $v = strtolower(trim((string) $p['charge']));
+            if (in_array($v, ['true', '1'], true)) return true;
+            if (in_array($v, ['false', '0'], true)) return false;
+        }
+
+        if (isset($p['power']) && is_numeric($p['power'])) {
+            // external (vehicle) voltage
+            return (float) $p['power'] >= 6;
+        }
+
+        return null;
+    }
+
+    /**
+     * Time the main power came back after $cutAt according to the tracker's own data,
+     * or null if it is still cut / unknown.
+     */
+    private function livePowerRestoredAt($device, string $cutAt): ?string
+    {
+        try {
+            $traccar = $device->traccar;
+            if (!$traccar) {
+                return null;
+            }
+
+            $lastTime = (string) ($traccar->time ?: $traccar->server_time);
+            if ($lastTime === '' || substr($lastTime, 0, 4) === '0000') {
+                return null;
+            }
+
+            $cut = Carbon::parse($cutAt);
+            if (!Carbon::parse($lastTime)->gt($cut)) {
+                return null; // nothing reported since the cut
+            }
+
+            if ($this->powerStateFromParams($device->getParameters()) !== true) {
+                return null; // still cut, or tracker doesn't report power
+            }
+
+            // find the first report after the cut that shows power on (exact restore time)
+            try {
+                $positions = $device->positions()
+                    ->where('time', '>', $cut->format('Y-m-d H:i:s'))
+                    ->orderBy('time', 'asc')
+                    ->limit(500)
+                    ->get(['time', 'other']);
+
+                foreach ($positions as $pos) {
+                    $params = $pos->other ? (array) parseXMLToArray($pos->other) : [];
+                    if ($this->powerStateFromParams($params) === true) {
+                        return (string) $pos->time;
+                    }
+                }
+            } catch (\Exception $e) {}
+
+            return $lastTime;
+        } catch (\Exception $e) {
+            return null;
         }
     }
 

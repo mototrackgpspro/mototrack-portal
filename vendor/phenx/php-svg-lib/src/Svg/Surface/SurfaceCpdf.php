@@ -193,7 +193,7 @@ class SurfaceCpdf implements SurfaceInterface
         list($width, $height, $type) = getimagesize($filename);
 
         if ($width == null || $height == null) {
-            $data = file_get_contents($filename, null, null, 0, 26);
+            $data = file_get_contents($filename, false, null, 0, 26);
 
             if (substr($data, 0, 2) === "BM") {
                 $meta = unpack('vtype/Vfilesize/Vreserved/Voffset/Vheadersize/Vwidth/Vheight', $data);

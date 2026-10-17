@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
@@ -46,7 +47,7 @@ class User extends AbstractEntity implements
 
     use Authenticatable, CanResetPassword, Settingable, Notifiable, Chattable,
         EventLoggable, SentCommandActor, Searchable, Filterable, Customizable,
-        FcmTokensTrait, HasFactory, ChangeLogs, DisplayTrait;
+        FcmTokensTrait, HasFactory, ChangeLogs, DisplayTrait, SoftDeletes;
 
     public static string $displayField = 'email';
 

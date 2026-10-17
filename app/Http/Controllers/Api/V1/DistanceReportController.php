@@ -8,38 +8,64 @@ use Illuminate\Pagination\Paginator;
 
 class DistanceReportController extends Controller
 {
+    /**
+     * Monthly distance overview: km of each vehicle for each day of a period (the web "Monthly Distance
+     * Overview"). The period is a date range with a time window, in the user's time zone:
+     *
+     *   device_id            one vehicle (empty / 0 = all vehicles)
+     *   search_phrase        vehicle name or plate
+     *   from_date, to_date   Y-m-d (also from_day / from_month / from_year and to_day ... as the web page)
+     *   from_time, to_time   H:i (default 00:00 and 23:59)
+     *   month                Y-m, older apps: that whole month
+     *   limit, page          paging of the vehicles
+     *
+     * Without any date the period is today only, like the web page. At most 62 days.
+     */
     public function monthly()
     {
-        $month = request('month', date('Y-m'));
-
-        if ( ! preg_match('/^\d{4}-\d{2}$/', $month)) {
-            $month = date('Y-m');
-        } else {
-            list($year, $number) = explode('-', $month);
-
-            if ( (int)$number < 1 || (int)$number > 12 || (int)$year != Carbon::now()->year ) {
-                $month = date('Y-m');
-            }
-        }
-
-        $search  = trim(request('search_phrase', ''));
+        $search   = trim(request('search_phrase', ''));
         $deviceId = (int) request('device_id', 0);
-        $limit   = (int) request('limit', 25);
+        $limit    = (int) request('limit', 25);
 
         if ($limit < 1 || $limit > 1000)
             $limit = 25;
 
-        // ---- same calculation as the web monthly report: the month in the user's time zone ----
-        $monthStart = Carbon::parse($month . '-01')->startOfMonth()->startOfDay();
-        $daysCount  = $monthStart->daysInMonth;
-        $monthEnd   = $monthStart->copy()->endOfMonth()->startOfDay();
+        // ---- period in the user's time zone ----
+        $today = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d');
+        $month = request('month');
 
-        $utcFrom = \Formatter::time()->reverse($monthStart->format('Y-m-d') . ' 00:00:00');
-        $utcTo   = \Formatter::time()->reverse($monthEnd->format('Y-m-d') . ' 23:59:59');
+        $fromInput = $this->monthlyYmd(request('from_date'))
+            ?: $this->monthlyYmdParts('from');
+        $toInput = $this->monthlyYmd(request('to_date'))
+            ?: $this->monthlyYmdParts('to');
 
-        // columns: every date of the month
+        if (!$fromInput && !$toInput && $month && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
+            // older apps: ?month=YYYY-MM is that whole month
+            $fromInput = $month . '-01';
+            $toInput   = Carbon::parse($fromInput)->endOfMonth()->format('Y-m-d');
+        }
+
+        $fromDay = Carbon::parse($fromInput ?: ($toInput ?: $today))->startOfDay();
+        $toDay   = Carbon::parse($toInput ?: ($fromInput ?: $today))->startOfDay();
+
+        if ($fromDay->gt($toDay)) {
+            list($fromDay, $toDay) = [$toDay, $fromDay];
+        }
+
+        $maxDays = 62;
+        if ($fromDay->diffInDays($toDay) >= $maxDays) {
+            $fromDay = $toDay->copy()->subDays($maxDays - 1);
+        }
+
+        $fromTime = $this->monthlyClock(request('from_time'), '00:00');
+        $toTime   = $this->monthlyClock(request('to_time'), '23:59');
+
+        $utcFrom = \Formatter::time()->reverse($fromDay->format('Y-m-d') . ' ' . $fromTime . ':00');
+        $utcTo   = \Formatter::time()->reverse($toDay->format('Y-m-d') . ' ' . $toTime . ':59');
+
+        // columns: every date of the period
         $dates = [];
-        for ($d = $monthStart->copy(); $d->lte($monthEnd); $d->addDay()) {
+        for ($d = $fromDay->copy(); $d->lte($toDay); $d->addDay()) {
             $dates[] = $d->format('Y-m-d');
         }
 
@@ -107,8 +133,10 @@ class DistanceReportController extends Controller
 
         // totals over every vehicle of the filter (not just the current page)
         $dayTotalsByDay = [];
+        $dateTotals     = [];
         foreach ($dates as $i => $date) {
             $dayTotalsByDay[$i + 1] = round($dayTotals[$date], 2);
+            $dateTotals[$date]      = round($dayTotals[$date], 2);
         }
         $fleetTotal = round(array_sum($totals), 2);
 
@@ -124,21 +152,24 @@ class DistanceReportController extends Controller
             $dayKm = $perDevice[$device->id] ?? [];
 
             $rowDays = [];
+            $byDate  = [];
             foreach ($dates as $i => $date) {
                 $rowDays[$i + 1] = $dayKm[$date] ?? 0;
+                $byDate[$date]   = $dayKm[$date] ?? 0;
             }
 
             $rows[] = [
                 'device_id'    => (int)$device->id,
                 'name'         => $device->name,
                 'plate_number' => $device->plate_number,
-                'days'         => $rowDays,
+                'days'         => $rowDays,   // by position in `dates` (1..N), kept for older apps
+                'by_date'      => $byDate,    // by date, Y-m-d
                 'total'        => $totals[$device->id] ?? 0,
             ];
         }
 
         $days = [];
-        for ($day = 1; $day <= $daysCount; $day++) {
+        for ($day = 1; $day <= count($dates); $day++) {
             $days[] = $day;
         }
 
@@ -156,19 +187,84 @@ class DistanceReportController extends Controller
         $devicesList    = $allDevices;
         $selectedDevice = $deviceId ? $devicesList->where('id', $deviceId)->first() : null;
 
+        $label = $fromDay->isSameDay($toDay)
+            ? $fromDay->format('d M Y')
+            : ($fromDay->format('Y-m') === $toDay->format('Y-m')
+                ? ($fromDay->day == 1 && $toDay->day == $toDay->daysInMonth
+                    ? $fromDay->format('F Y')
+                    : $fromDay->format('d') . ' – ' . $toDay->format('d M Y'))
+                : $fromDay->format('d M Y') . ' – ' . $toDay->format('d M Y'));
+
         return response()->json([
             'status' => 1,
-            'month'  => $month,
+            'month'  => $fromDay->format('Y-m'),
             'days'   => $days,
+            'dates'  => $dates,
             'months' => $months,
+            'period' => [
+                'from_date' => $fromDay->format('Y-m-d'),
+                'to_date'   => $toDay->format('Y-m-d'),
+                'from_time' => $fromTime,
+                'to_time'   => $toTime,
+                'days'      => count($dates),
+                'label'     => $label,
+            ],
+            'distance_unit'   => 'km',
+            'vehicles_count'  => $list->count(),
+            'generated_at'    => \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i'),
             'devices_list'    => $this->formatDevicesList($devicesList),
             'selected_device' => $selectedDevice ? $this->formatSelectedDevice($selectedDevice) : null,
             'pagination'      => $this->paginationMeta($items),
             'items'           => $rows,
-            // km of all vehicles in the filter, per day number (1..N) and for the whole month
+            // km of all vehicles in the filter, per position in `dates` (1..N), per date and for the whole period
             'day_totals'      => $dayTotalsByDay,
+            'date_totals'     => $dateTotals,
             'fleet_total'     => $fleetTotal,
         ]);
+    }
+
+    /** 'Y-m-d' when the text is a real date, else null. */
+    private function monthlyYmd($value)
+    {
+        $value = trim((string) $value);
+
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+            return null;
+        }
+
+        try {
+            return Carbon::createFromFormat('Y-m-d', $value)->format('Y-m-d') === $value ? $value : null;
+        } catch (\Exception $e) {
+            return null;
+        }
+    }
+
+    /** The web page's from_day / from_month / from_year (or to_*) as 'Y-m-d', or null when not all are sent. */
+    private function monthlyYmdParts($prefix)
+    {
+        $day   = (int) request($prefix . '_day', 0);
+        $month = (int) request($prefix . '_month', 0);
+        $year  = (int) request($prefix . '_year', 0);
+
+        if (!$day || !$month || !$year || $year < 2000 || $year > 2100 || $month > 12) {
+            return null;
+        }
+
+        $day = min($day, Carbon::create($year, $month, 1)->daysInMonth);
+
+        return Carbon::create($year, $month, $day)->format('Y-m-d');
+    }
+
+    /** 'H:i' when the text is a real clock time, else the default. */
+    private function monthlyClock($value, $default)
+    {
+        $value = trim((string) $value);
+
+        if (!preg_match('/^([01]?\d|2[0-3]):([0-5]\d)$/', $value, $match)) {
+            return $default;
+        }
+
+        return sprintf('%02d:%s', (int) $match[1], $match[2]);
     }
 
     public function hourly()
@@ -181,12 +277,39 @@ class DistanceReportController extends Controller
             $limit = 25;
 
         // ---- same calculation as the web hourly report: the range is in the user's time zone ----
-        $today = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d');
-        $from  = request('date_from', $today . ' 00:00');
-        $to    = request('date_to', $today . ' 23:59');
+        // New inputs (as the web page): from_date, to_date and a time_range of every day.
+        // Older apps send date_from / date_to as "Y-m-d H:i": one continuous range.
+        $today      = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d');
+        $timeRanges = [
+            '00:00-23:59' => '00:00 - 23:59',
+            '00:00-06:00' => '00:00 - 06:00',
+            '06:00-12:00' => '06:00 - 12:00',
+            '12:00-18:00' => '12:00 - 18:00',
+            '18:00-23:59' => '18:00 - 23:59',
+        ];
+        $hourWindow = null; // [first hour, last hour + 1] of every day, only with time_range
 
-        $from = Carbon::parse($from);
-        $to   = Carbon::parse($to);
+        if (request('from_date') || request('time_range')) {
+            $date   = $this->monthlyYmd(request('from_date')) ?: $today;
+            $toDate = $this->monthlyYmd(request('to_date')) ?: $date;
+
+            if ($date > $toDate) {
+                list($date, $toDate) = [$toDate, $date];
+            }
+
+            $timeRange = request('time_range', '00:00-23:59');
+            if (!isset($timeRanges[$timeRange])) $timeRange = '00:00-23:59';
+            list($winFrom, $winTo) = explode('-', $timeRange);
+
+            $hourWindow = [(int) substr($winFrom, 0, 2), $winTo === '23:59' ? 24 : (int) substr($winTo, 0, 2)];
+            $from = Carbon::parse($date . ' ' . $winFrom);
+            $to   = Carbon::parse($toDate . ' ' . $winTo);
+            $operating = $timeRanges[$timeRange];
+        } else {
+            $from = Carbon::parse(request('date_from', $today . ' 00:00'));
+            $to   = Carbon::parse(request('date_to', $today . ' 23:59'));
+            $operating = $from->format('H:i') . ' - ' . $to->format('H:i');
+        }
 
         if ($to < $from) {
             $tmp  = $from;
@@ -254,6 +377,11 @@ class DistanceReportController extends Controller
                 if ($mx == 0 && $mn == 0) continue;
 
                 $key = \Formatter::time()->convert($row->h, 'Y-m-d H:00:00');
+
+                if ($hourWindow) {
+                    $hour = (int) substr($key, 11, 2);
+                    if ($hour < $hourWindow[0] || $hour >= $hourWindow[1]) continue;
+                }
 
                 if (!isset($hours[$key])) {
                     $hours[$key] = ['km' => 0, 'max' => 0, 'min' => null];
@@ -328,28 +456,65 @@ class DistanceReportController extends Controller
                 'vehicles'   => $devicesCount,
                 'distance'   => $sumKm,
                 'avg_hourly' => $total ? round($sumKm / $total, 2) : 0,
+                'operating'  => $operating,
                 'max_speed'  => $totals['max'],
             ],
+            'generated_at'    => \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i'),
         ]);
     }
 
+    /**
+     * Daily activity: one row per day the vehicle moved, with the km, first and last position time and the
+     * duration between them. Same rules as the web report (reports/distance-report/daily):
+     *
+     *   device_id    vehicle (default: the first one)
+     *   start_date   Y-m-d, user time zone (default: 6 days ago)       } also accepted as
+     *   end_date     Y-m-d, user time zone (default: today)            } date_from / date_to "Y-m-d H:i"
+     *   start_time   H:i (default 00:00)
+     *   end_time     H:i (default 23:59)
+     *   month        Y-m, older apps: the whole month
+     *   limit, page  paging of the day rows (default 25, max 1000)
+     *
+     * The range is at most 62 days. Days follow the user's time zone.
+     */
     public function daily()
     {
-        $month = request('month', date('Y-m'));
+        $search   = trim(request('search_phrase', ''));
+        $deviceId = request('device_id');
+        $limit    = (int) request('limit', 25);
+        if ($limit < 1 || $limit > 1000) $limit = 25;
 
-        if (!preg_match('/^\d{4}-\d{2}$/', $month)) {
-            $month = date('Y-m');
+        $today = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d');
+        $month = request('month');
+
+        // older apps send date_from / date_to as "Y-m-d H:i"
+        $fromInput = (string) request('date_from', '');
+        $toInput   = (string) request('date_to', '');
+        $startInput = request('start_date') ?: substr($fromInput, 0, 10);
+        $endInput   = request('end_date') ?: substr($toInput, 0, 10);
+
+        if (!$startInput && $month && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
+            $startDate = $month . '-01';
+            $endDate   = Carbon::parse($startDate)->endOfMonth()->format('Y-m-d');
         } else {
-            list($year, $number) = explode('-', $month);
-            if ((int)$number < 1 || (int)$number > 12) {
-                $month = date('Y-m');
-            }
+            $startDate = $this->dailyYmd($startInput) ?: Carbon::parse($today)->subDays(6)->format('Y-m-d');
+            $endDate   = $this->dailyYmd($endInput) ?: $today;
         }
 
-        $search  = trim(request('search_phrase', ''));
-        $deviceId = request('device_id');
-        $limit   = (int) request('limit', 25);
-        if ($limit < 1 || $limit > 1000) $limit = 25;
+        if ($startDate > $endDate) {
+            list($startDate, $endDate) = [$endDate, $startDate];
+        }
+
+        $maxDays = 62;
+        if (Carbon::parse($startDate)->diffInDays(Carbon::parse($endDate)) >= $maxDays) {
+            $startDate = Carbon::parse($endDate)->subDays($maxDays - 1)->format('Y-m-d');
+        }
+
+        $startTime = $this->dailyClock(request('start_time') ?: substr($fromInput, 11, 5), '00:00');
+        $endTime   = $this->dailyClock(request('end_time') ?: substr($toInput, 11, 5), '23:59');
+
+        $utcFrom = \Formatter::time()->reverse($startDate . ' ' . $startTime . ':00');
+        $utcTo   = \Formatter::time()->reverse($endDate . ' ' . $endTime . ':59');
 
         $devicesList = $this->user->accessibleDevices()->get(['id', 'name', 'plate_number', 'traccar_device_id']);
 
@@ -360,50 +525,53 @@ class DistanceReportController extends Controller
             });
         }
 
-        $selectedDevice = $deviceId ? $devicesList->where('id', (int)$deviceId)->first() : $devicesList->first();
+        $selectedDevice = $deviceId ? $devicesList->where('id', (int) $deviceId)->first() : $devicesList->first();
 
         $rows = [];
-        $months = [];
-        $year = Carbon::now()->year;
-        for ($n = 1; $n <= 12; $n++) {
-            $months[] = [
-                'value' => sprintf('%d-%02d', $year, $n),
-                'label' => Carbon::create($year, $n, 1)->format('M Y'),
-            ];
-        }
 
         if ($selectedDevice && $selectedDevice->traccar) {
-            $monthStart = Carbon::parse($month . '-01')->startOfMonth()->startOfDay();
-            $monthEnd   = $monthStart->copy()->addMonth();
+            try {
+                // hourly groups, then local days (so a day follows the user's time zone)
+                $hours = $selectedDevice->positions()
+                    ->where('valid', '>', 0)
+                    ->where('time', '>=', $utcFrom)
+                    ->where('time', '<=', $utcTo)
+                    ->selectRaw('DATE_FORMAT(time, "%Y-%m-%d %H:00:00") AS h, SUM(distance) AS km, MIN(time) AS start_time, MAX(time) AS end_time')
+                    ->groupBy('h')
+                    ->orderBy('h')
+                    ->get();
+            } catch (\Exception $e) {
+                $hours = collect();
+            }
 
-            $dailyData = $selectedDevice->positions()
-                ->where('valid', '>', 0)
-                ->where('time', '>=', $monthStart)
-                ->where('time', '<', $monthEnd)
-                ->selectRaw('DATE(time) AS d, SUM(distance) AS km, MIN(time) AS start_time, MAX(time) AS end_time')
-                ->groupBy('d')
-                ->orderBy('d')
-                ->get();
+            $byDay = [];
+            foreach ($hours as $h) {
+                $start = \Formatter::time()->convert($h->start_time, 'Y-m-d H:i:s');
+                $end   = \Formatter::time()->convert($h->end_time, 'Y-m-d H:i:s');
+                $day   = substr($start, 0, 10);
 
-            $daysInMonth = $monthStart->daysInMonth;
-            for ($day = 1; $day <= $daysInMonth; $day++) {
-                $date = $monthStart->copy()->day($day);
-                $dateStr = $date->format('Y-m-d');
-                $found = $dailyData->firstWhere('d', $dateStr);
-
-                if ($found && (float) $found->km > 0) {
-                    $start = Carbon::parse($found->start_time);
-                    $end   = Carbon::parse($found->end_time);
-                    $dur   = $end->timestamp - $start->timestamp;
-
-                    $rows[] = [
-                        'date'       => $date,
-                        'km'         => round((float) $found->km, 2),
-                        'start_time' => $start,
-                        'end_time'   => $end,
-                        'duration'   => $dur,
-                    ];
+                if (!isset($byDay[$day])) {
+                    $byDay[$day] = ['km' => 0, 'start' => $start, 'end' => $end];
                 }
+                $byDay[$day]['km']   += (float) $h->km;
+                $byDay[$day]['start'] = min($byDay[$day]['start'], $start);
+                $byDay[$day]['end']   = max($byDay[$day]['end'], $end);
+            }
+
+            ksort($byDay);
+            foreach ($byDay as $day => $d) {
+                if ($d['km'] <= 0) continue;
+
+                $start = Carbon::parse($d['start']);
+                $end   = Carbon::parse($d['end']);
+
+                $rows[] = [
+                    'date'       => Carbon::parse($day),
+                    'km'         => round($d['km'], 2),
+                    'start_time' => $start,
+                    'end_time'   => $end,
+                    'duration'   => $end->timestamp - $start->timestamp,
+                ];
             }
         }
 
@@ -438,8 +606,18 @@ class DistanceReportController extends Controller
 
         return response()->json([
             'status' => 1,
-            'month'  => $month,
-            'months' => $months,
+            'month'  => substr($startDate, 0, 7),
+            'months' => [],
+            'period' => [
+                'start_date' => $startDate,
+                'end_date'   => $endDate,
+                'start_time' => $startTime,
+                'end_time'   => $endTime,
+                'days'       => Carbon::parse($startDate)->diffInDays(Carbon::parse($endDate)) + 1,
+            ],
+            // km of every active day in the period (not only this page)
+            'total_km'        => round(array_sum(array_column($rows, 'km')), 2),
+            'generated_at'    => \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i'),
             'devices_list'    => $this->formatDevicesList($devicesList),
             'selected_device' => $selectedDevice ? $this->formatSelectedDevice($selectedDevice) : null,
             'pagination'      => $this->paginationMeta($items),
@@ -450,107 +628,246 @@ class DistanceReportController extends Controller
         ]);
     }
 
+    /** 'Y-m-d' when the text is a real date, else null. */
+    private function dailyYmd($value)
+    {
+        $value = trim((string) $value);
+
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+            return null;
+        }
+
+        try {
+            return Carbon::createFromFormat('Y-m-d', $value)->format('Y-m-d') === $value ? $value : null;
+        } catch (\Exception $e) {
+            return null;
+        }
+    }
+
+    /** 'H:i' when the text is a real clock time, else the default. */
+    private function dailyClock($value, $default)
+    {
+        $value = trim((string) $value);
+
+        if (!preg_match('/^([01]?\d|2[0-3]):([0-5]\d)$/', $value, $match)) {
+            return $default;
+        }
+
+        return sprintf('%02d:%s', (int) $match[1], $match[2]);
+    }
+
+    /**
+     * Location report: where the vehicles were, point by point (the web "Location Report Details").
+     *
+     *   device_id           one vehicle (empty / 0 = all vehicles)
+     *   search_phrase       vehicle name or plate
+     *   date, to_date       Y-m-d, user time zone (to_date defaults to date; from_date also works), at most 31 days
+     *   time_range          00:00-23:59 (default), 00:00-06:00, 06:00-12:00, 12:00-18:00 or 18:00-23:59
+     *   from_time, to_time  older apps: one time window
+     *   limit, page         paging of the points
+     *
+     * One point per minute for a single day, per 10 minutes up to a week, per hour for longer ranges.
+     * Addresses are looked up for the points of the requested page only.
+     */
     public function location()
     {
         $search   = trim(request('search_phrase', ''));
-        $deviceId = request('device_id');
+        $deviceId = (int) request('device_id', 0);
         $limit    = (int) request('limit', 25);
 
         if ($limit < 1 || $limit > 1000)
             $limit = 25;
 
-        $date = request('date', date('Y-m-d'));
+        $today  = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d');
+        $date   = $this->reportYmd(request('date')) ?: ($this->reportYmd(request('from_date')) ?: $today);
+        $toDate = $this->reportYmd(request('to_date')) ?: $date;
 
-        if ( ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date))
-            $date = date('Y-m-d');
-
-        $fromTime = request('from_time', '00:00');
-        $toTime   = request('to_time', '23:59');
-
-        if ( ! preg_match('/^\d{1,2}:\d{2}$/', $fromTime) || ! preg_match('/^\d{1,2}:\d{2}$/', $toTime)) {
-            $fromTime = '00:00';
-            $toTime   = '23:59';
+        if ($date > $toDate) {
+            list($date, $toDate) = [$toDate, $date];
         }
 
-        $from = Carbon::parse($date . ' ' . $fromTime);
-        $to   = Carbon::parse($date . ' ' . $toTime);
-
-        if ($to < $from) {
-            $tmp  = $from;
-            $from = $to;
-            $to   = $tmp;
+        $maxDays = 31;
+        if (Carbon::parse($date)->diffInDays(Carbon::parse($toDate)) >= $maxDays) {
+            $date = Carbon::parse($toDate)->subDays($maxDays - 1)->format('Y-m-d');
         }
 
-        $devicesList = $this->user->accessibleDevices()->get(['id', 'name', 'plate_number', 'traccar_device_id']);
+        // ---- time of day window ----
+        $timeRanges = [
+            '00:00-23:59' => '00:00 - 23:59',
+            '00:00-06:00' => '00:00 - 06:00',
+            '06:00-12:00' => '06:00 - 12:00',
+            '12:00-18:00' => '12:00 - 18:00',
+            '18:00-23:59' => '18:00 - 23:59',
+        ];
+        $timeRange = request('time_range');
+
+        if ($timeRange !== null && isset($timeRanges[$timeRange])) {
+            list($winFrom, $winTo) = explode('-', $timeRange);
+            $operating = $timeRanges[$timeRange];
+        } else {
+            // older apps: from_time / to_time
+            $winFrom = $this->monthlyClock(request('from_time'), '00:00');
+            $winTo   = $this->monthlyClock(request('to_time'), '23:59');
+
+            if ($winTo < $winFrom) {
+                list($winFrom, $winTo) = [$winTo, $winFrom];
+            }
+
+            $operating = $winFrom . ' - ' . $winTo;
+        }
+
+        $utcFrom = \Formatter::time()->reverse($date . ' ' . $winFrom . ':00');
+        $utcTo   = \Formatter::time()->reverse($toDate . ' ' . $winTo . ($winTo === '23:59' ? ':59' : ':00'));
+
+        // one row per minute for a single day, per 10 minutes up to a week, per hour for longer ranges
+        $days = Carbon::parse($date)->diffInDays(Carbon::parse($toDate)) + 1;
+        if ($days <= 1) {
+            $bucketSql = 'DATE_FORMAT(time, "%Y-%m-%d %H:%i:00")';
+        } elseif ($days <= 7) {
+            $bucketSql = 'CONCAT(DATE_FORMAT(time, "%Y-%m-%d %H:"), LPAD(FLOOR(MINUTE(time) / 10) * 10, 2, "0"), ":00")';
+        } else {
+            $bucketSql = 'DATE_FORMAT(time, "%Y-%m-%d %H:00:00")';
+        }
+
+        $allDevices = $this->user->accessibleDevices()->with('traccar')
+            ->get(['id', 'name', 'plate_number', 'traccar_device_id'])
+            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
+
+        $devicesList = $allDevices;
 
         if ($search) {
             $devicesList = $devicesList->filter(function ($device) use ($search) {
                 return str_contains(strtolower($device->name), strtolower($search))
                     || str_contains(strtolower($device->plate_number), strtolower($search));
-            });
+            })->values();
         }
 
-        $selectedDevice = $deviceId ? $devicesList->where('id', (int)$deviceId)->first() : $devicesList->first();
+        $selectedDevice = $deviceId ? $allDevices->firstWhere('id', $deviceId) : null;
 
-        $items = null;
-
-        if ($selectedDevice && $selectedDevice->traccar) {
-            $subQuery = $selectedDevice->positions()
-                ->where('valid', '>', 0)
-                ->where('time', '>=', $from)
-                ->where('time', '<=', $to)
-                ->selectRaw('MIN(time) AS min_time')
-                ->groupByRaw('DATE_FORMAT(time, "%Y-%m-%d %H:%i:00")')
-                ->orderByRaw('MIN(time)');
-
-            $total = (clone $subQuery)->count();
-            $minTimes = $subQuery->skip(($limit * (Paginator::resolveCurrentPage() - 1)))->take($limit)->pluck('min_time');
-
-            $items = new LengthAwarePaginator(
-                $minTimes->isEmpty() ? [] : $selectedDevice->positions()->whereIn('time', $minTimes->toArray())->orderBy('time')->get(),
-                $total, $limit, Paginator::resolveCurrentPage(),
-                ['path' => Paginator::resolveCurrentPath(), 'query' => request()->query()]
-            );
+        if ($deviceId) {
+            $devicesList = $devicesList->where('id', $deviceId)->values();
         }
 
-        $itemsRows = [];
+        $winFromMin = (int) substr($winFrom, 0, 2) * 60 + (int) substr($winFrom, 3, 2);
+        $winToMin   = (int) substr($winTo, 0, 2) * 60 + (int) substr($winTo, 3, 2);
 
-        if ($items) {
-            foreach ($items as $item) {
-                $nearBy = '-';
-                try {
-                    $geo = GeoLocation::byCoordinates($item->latitude, $item->longitude);
-                    if ($geo) {
-                        $arr    = method_exists($geo, 'toArray') ? $geo->toArray() : (array) $geo;
-                        $nearBy = (isset($arr['address']) && $arr['address']) ? $arr['address'] : '-';
-                    }
-                } catch (\Exception $e) {
-                    $nearBy = '-';
-                }
+        $rows    = [];
+        $summary = ['vehicles' => $devicesList->count(), 'distance' => 0, 'speed_sum' => 0, 'speed_n' => 0, 'max_speed' => 0];
 
-                $itemsRows[] = [
-                    'vehicle'     => $selectedDevice ? $selectedDevice->name . ($selectedDevice->plate_number ? ' (' . $selectedDevice->plate_number . ')' : '') : '',
-                    'date'        => Carbon::parse($item->time)->format('Y-m-d'),
-                    'clock_time'  => Carbon::parse($item->server_time ?: $item->time)->format('H:i:s'),
-                    'device_time' => Carbon::parse($item->device_time ?: $item->time)->format('H:i:s'),
-                    'latitude'    => round((float) $item->latitude, 6),
-                    'longitude'   => round((float) $item->longitude, 6),
-                    'nearby'      => $nearBy,
-                    'speed'       => round((float) $item->speed, 2),
-                    'map_url'     => 'https://maps.google.com/?q=' . $item->latitude . ',' . $item->longitude,
+        foreach ($devicesList as $device) {
+            if (!$device->traccar)
+                continue;
+
+            try {
+                $groups = $device->positions()
+                    ->where('valid', '>', 0)
+                    ->where('time', '>=', $utcFrom)
+                    ->where('time', '<=', $utcTo)
+                    ->selectRaw($bucketSql . ' AS b,
+                        MIN(time) AS t_start, MAX(time) AS t_end,
+                        SUBSTRING_INDEX(GROUP_CONCAT(latitude ORDER BY time), ",", 1) AS lat,
+                        SUBSTRING_INDEX(GROUP_CONCAT(longitude ORDER BY time), ",", 1) AS lng,
+                        SUBSTRING_INDEX(GROUP_CONCAT(speed ORDER BY time), ",", 1) AS first_speed,
+                        MAX(speed) AS mx, SUM(distance) AS km,
+                        SUM(CASE WHEN speed > 0 THEN speed ELSE 0 END) AS moving_sum,
+                        SUM(CASE WHEN speed > 0 THEN 1 ELSE 0 END) AS moving_n')
+                    ->groupBy('b')
+                    ->orderBy('b')
+                    ->get();
+            } catch (\Exception $e) {
+                $groups = collect();
+            }
+
+            foreach ($groups as $g) {
+                $localStart = \Formatter::time()->convert($g->t_start, 'Y-m-d H:i:s');
+                $localEnd   = \Formatter::time()->convert($g->t_end, 'Y-m-d H:i:s');
+
+                $minuteOfDay = (int) substr($localStart, 11, 2) * 60 + (int) substr($localStart, 14, 2);
+                if ($minuteOfDay < $winFromMin || $minuteOfDay > $winToMin) continue;
+
+                $summary['distance']  += (float) $g->km;
+                $summary['speed_sum'] += (float) $g->moving_sum;
+                $summary['speed_n']   += (int) $g->moving_n;
+                $summary['max_speed']  = max($summary['max_speed'], (float) $g->mx);
+
+                $rows[] = [
+                    'vehicle' => $device->name,
+                    'plate'   => $device->plate_number,
+                    'date'    => substr($localStart, 0, 10),
+                    'start'   => substr($localStart, 11, 8),
+                    'end'     => substr($localEnd, 11, 8),
+                    'sort'    => $localStart,
+                    'lat'     => $g->lat !== null ? (float) $g->lat : null,
+                    'lng'     => $g->lng !== null ? (float) $g->lng : null,
+                    'speed'   => round((float) $g->first_speed, 2),
                 ];
             }
         }
 
+        usort($rows, function ($x, $y) {
+            return [$x['sort'], $x['vehicle']] <=> [$y['sort'], $y['vehicle']];
+        });
+
+        $distance = round($summary['distance'], 2);
+        $avgSpeed = $summary['speed_n'] ? round($summary['speed_sum'] / $summary['speed_n'], 2) : 0;
+        $maxSpeed = round($summary['max_speed'], 2);
+
+        $page  = Paginator::resolveCurrentPage();
+        $items = new LengthAwarePaginator(
+            array_slice($rows, ($page - 1) * $limit, $limit), count($rows), $limit, $page,
+            ['path' => Paginator::resolveCurrentPath(), 'query' => request()->query()]
+        );
+
+        // addresses for the points of this page only (cached 30 days, like the web report)
+        $itemsRows = [];
+
+        foreach ($items as $row) {
+            $nearBy = '-';
+
+            if ($row['lat'] !== null && $row['lng'] !== null) {
+                try {
+                    $address = $this->tripAddress($row['lat'], $row['lng']);
+                    $nearBy  = $address ?: '-';
+                } catch (\Exception $e) {
+                    $nearBy = '-';
+                }
+            }
+
+            $itemsRows[] = [
+                'vehicle'      => $row['vehicle'] . ($row['plate'] ? ' (' . $row['plate'] . ')' : ''),
+                'vehicle_name' => $row['vehicle'],
+                'date'         => $row['date'],
+                'start_time'   => $row['start'],
+                'end_time'     => $row['end'],
+                'clock_time'   => $row['start'],   // kept for older apps
+                'device_time'  => $row['start'],   // kept for older apps
+                'latitude'     => $row['lat'] !== null ? round($row['lat'], 6) : null,
+                'longitude'    => $row['lng'] !== null ? round($row['lng'], 6) : null,
+                'nearby'       => $nearBy,
+                'speed'        => $row['speed'],
+                'map_url'      => $row['lat'] !== null ? 'https://maps.google.com/?q=' . $row['lat'] . ',' . $row['lng'] : null,
+            ];
+        }
+
         return response()->json([
-            'status' => 1,
-            'date'     => $date,
-            'from_time' => $fromTime,
-            'to_time'   => $toTime,
-            'devices_list'    => $this->formatDevicesList($devicesList),
+            'status'    => 1,
+            'date'      => $date,
+            'to_date'   => $toDate,
+            'from_time' => $winFrom,
+            'to_time'   => $winTo,
+            'devices_list'    => $this->formatDevicesList($allDevices),
             'selected_device' => $selectedDevice ? $this->formatSelectedDevice($selectedDevice) : null,
-            'pagination'      => $items ? $this->paginationMeta($items) : null,
+            'pagination'      => $this->paginationMeta($items),
             'items'           => $itemsRows,
+            // over the whole range (all pages), like the summary boxes of the web report
+            'summary'         => [
+                'vehicles'  => $summary['vehicles'],
+                'distance'  => $distance,
+                'avg_speed' => $avgSpeed,
+                'operating' => $operating,
+                'max_speed' => $maxSpeed,
+            ],
+            'generated_at'    => \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i'),
         ]);
     }
 
@@ -758,6 +1075,7 @@ class DistanceReportController extends Controller
             'to_date'        => $toDate,
             'totals'         => $totals,
             'events'         => $total,
+            'generated_at'   => \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i'),
             'devices_list'   => $this->formatDevicesList($dropdownList),
             'selected_device'=> $selectedDevice ? $this->formatSelectedDevice($selectedDevice) : null,
             'pagination'     => $this->paginationMeta($items),
@@ -765,89 +1083,202 @@ class DistanceReportController extends Controller
         ]);
     }
 
+    /**
+     * Speed report: max / average / min speed of the vehicles by minute (the web "Speed Report Details").
+     *
+     *   device_id           one vehicle (empty / 0 = all vehicles)
+     *   search_phrase       vehicle name or plate
+     *   date, to_date       Y-m-d, user time zone (to_date defaults to date; from_date also works), at most 31 days
+     *   time_range          00:00-23:59 (default), 00:00-06:00, 06:00-12:00, 12:00-18:00 or 18:00-23:59
+     *   from_time, to_time  older apps: one time window
+     *   limit, page         paging of the rows
+     *
+     * One row per minute for a single day, per 10 minutes up to a week, per hour for longer ranges.
+     * `chart` has one line per vehicle (its max speed); for a single vehicle it has max, avg and min.
+     */
     public function speed()
     {
         $search   = trim(request('search_phrase', ''));
-        $deviceId = request('device_id');
+        $deviceId = (int) request('device_id', 0);
         $limit    = (int) request('limit', 25);
 
         if ($limit < 1 || $limit > 1000)
             $limit = 25;
 
-        $date = request('date', date('Y-m-d'));
+        $today  = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d');
+        $date   = $this->reportYmd(request('date')) ?: ($this->reportYmd(request('from_date')) ?: $today);
+        $toDate = $this->reportYmd(request('to_date')) ?: $date;
 
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date))
-            $date = date('Y-m-d');
-
-        $fromTime = request('from_time', '00:00');
-        $toTime   = request('to_time', '23:59');
-
-        if (!preg_match('/^\d{1,2}:\d{2}$/', $fromTime) || !preg_match('/^\d{1,2}:\d{2}$/', $toTime)) {
-            $fromTime = '00:00';
-            $toTime   = '23:59';
+        if ($date > $toDate) {
+            list($date, $toDate) = [$toDate, $date];
         }
 
-        $from = Carbon::parse($date . ' ' . $fromTime);
-        $to   = Carbon::parse($date . ' ' . $toTime);
-
-        if ($to < $from) {
-            $tmp  = $from;
-            $from = $to;
-            $to   = $tmp;
+        $maxDays = 31;
+        if (Carbon::parse($date)->diffInDays(Carbon::parse($toDate)) >= $maxDays) {
+            $date = Carbon::parse($toDate)->subDays($maxDays - 1)->format('Y-m-d');
         }
 
-        $devicesList = $this->user->accessibleDevices()->get(['id', 'name', 'plate_number', 'traccar_device_id']);
+        // ---- time of day window ----
+        $timeRanges = [
+            '00:00-23:59' => '00:00 - 23:59',
+            '00:00-06:00' => '00:00 - 06:00',
+            '06:00-12:00' => '06:00 - 12:00',
+            '12:00-18:00' => '12:00 - 18:00',
+            '18:00-23:59' => '18:00 - 23:59',
+        ];
+        $timeRange = request('time_range');
+
+        if ($timeRange !== null && isset($timeRanges[$timeRange])) {
+            list($winFrom, $winTo) = explode('-', $timeRange);
+        } else {
+            // older apps: from_time / to_time
+            $winFrom = $this->monthlyClock(request('from_time'), '00:00');
+            $winTo   = $this->monthlyClock(request('to_time'), '23:59');
+
+            if ($winTo < $winFrom) {
+                list($winFrom, $winTo) = [$winTo, $winFrom];
+            }
+        }
+
+        $utcFrom = \Formatter::time()->reverse($date . ' ' . $winFrom . ':00');
+        $utcTo   = \Formatter::time()->reverse($toDate . ' ' . $winTo . ($winTo === '23:59' ? ':59' : ':00'));
+
+        // grouping: 1 minute for one day, 10 minutes up to a week, 1 hour for longer ranges
+        $days = Carbon::parse($date)->diffInDays(Carbon::parse($toDate)) + 1;
+        if ($days <= 1) {
+            $bucketSql   = 'DATE_FORMAT(time, "%Y-%m-%d %H:%i:00")';
+            $bucketLabel = '1 minute';
+        } elseif ($days <= 7) {
+            $bucketSql   = 'CONCAT(DATE_FORMAT(time, "%Y-%m-%d %H:"), LPAD(FLOOR(MINUTE(time) / 10) * 10, 2, "0"), ":00")';
+            $bucketLabel = '10 minutes';
+        } else {
+            $bucketSql   = 'DATE_FORMAT(time, "%Y-%m-%d %H:00:00")';
+            $bucketLabel = '1 hour';
+        }
+
+        $allDevices = $this->user->accessibleDevices()->with('traccar')
+            ->get(['id', 'name', 'plate_number', 'traccar_device_id'])
+            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
+
+        $devicesList = $allDevices;
 
         if ($search) {
             $devicesList = $devicesList->filter(function ($device) use ($search) {
                 return str_contains(strtolower($device->name), strtolower($search))
                     || str_contains(strtolower($device->plate_number), strtolower($search));
-            });
+            })->values();
         }
 
-        $selectedDevice = $deviceId ? $devicesList->where('id', (int)$deviceId)->first() : $devicesList->first();
+        $selectedDevice = $deviceId ? $allDevices->firstWhere('id', $deviceId) : null;
 
-        $chartData = ['labels' => [], 'max' => [], 'avg' => [], 'min' => []];
-        $rows = [];
-        $speedSummary = null;
+        if ($deviceId) {
+            $devicesList = $devicesList->where('id', $deviceId)->values();
+        }
 
-        if ($selectedDevice && $selectedDevice->traccar) {
-            $positions = $selectedDevice->positions()
-                ->where('valid', '>', 0)
-                ->where('time', '>=', $from)
-                ->where('time', '<=', $to)
-                ->selectRaw('MAX(speed) AS mx, AVG(speed) AS av, MIN(speed) AS mn, COUNT(*) AS cnt, DATE_FORMAT(time, "%H:%i") AS t')
-                ->groupBy('t')
-                ->orderByRaw('MIN(time)')
-                ->get();
+        $rows       = [];
+        $series     = [];   // vehicle name => [local bucket label => max speed]
+        $winFromMin = (int) substr($winFrom, 0, 2) * 60 + (int) substr($winFrom, 3, 2);
+        $winToMin   = (int) substr($winTo, 0, 2) * 60 + (int) substr($winTo, 3, 2);
 
-            // overall min / max / average for the whole range; the average is weighted by positions per minute
-            if ($positions->count()) {
-                $positionCount = (int) $positions->sum('cnt');
-                $speedSummary = [
-                    'max_speed' => round((float) $positions->max('mx'), 2),
-                    'min_speed' => round((float) $positions->min('mn'), 2),
-                    'avg_speed' => $positionCount
-                        ? round($positions->sum(function ($p) { return (float) $p->av * (int) $p->cnt; }) / $positionCount, 2)
-                        : 0,
-                ];
+        foreach ($devicesList as $device) {
+            if (!$device->traccar)
+                continue;
+
+            try {
+                $groups = $device->positions()
+                    ->where('valid', '>', 0)
+                    ->where('time', '>=', $utcFrom)
+                    ->where('time', '<=', $utcTo)
+                    ->selectRaw($bucketSql . ' AS b,
+                        MAX(speed) AS mx, AVG(speed) AS av, MIN(speed) AS mn, COUNT(*) AS cnt,
+                        MIN(time) AS t_start, MAX(time) AS t_end,
+                        SUBSTRING_INDEX(GROUP_CONCAT(latitude ORDER BY time DESC), ",", 1) AS lat,
+                        SUBSTRING_INDEX(GROUP_CONCAT(longitude ORDER BY time DESC), ",", 1) AS lng')
+                    ->groupBy('b')
+                    ->orderBy('b')
+                    ->get();
+            } catch (\Exception $e) {
+                $groups = collect();
             }
 
-            foreach ($positions as $pos) {
-                $mx = round((float) $pos->mx, 2);
-                $av = round((float) $pos->av, 2);
-                $mn = round((float) $pos->mn, 2);
+            foreach ($groups as $g) {
+                $localStart = \Formatter::time()->convert($g->t_start, 'Y-m-d H:i:s');
+                $localEnd   = \Formatter::time()->convert($g->t_end, 'Y-m-d H:i:s');
+                $bucket     = \Formatter::time()->convert($g->b, 'Y-m-d H:i');
 
-                $chartData['labels'][] = $pos->t;
-                $chartData['max'][]    = $mx;
-                $chartData['avg'][]    = $av;
-                $chartData['min'][]    = $mn;
+                // keep only buckets inside the daily time window
+                $minuteOfDay = (int) substr($localStart, 11, 2) * 60 + (int) substr($localStart, 14, 2);
+                if ($minuteOfDay < $winFromMin || $minuteOfDay > $winToMin) continue;
+
+                $mx = round((float) $g->mx, 2);
+                $av = round((float) $g->av, 2);
+                $mn = round((float) $g->mn, 2);
+
+                $series[$device->name][$bucket] = $mx;
 
                 $rows[] = [
-                    'time' => $pos->t,
-                    'max'  => $mx,
-                    'avg'  => $av,
-                    'min'  => $mn,
+                    'vehicle' => $device->name,
+                    'date'    => substr($localStart, 0, 10),
+                    'start'   => substr($localStart, 11, 8),
+                    'end'     => substr($localEnd, 11, 8),
+                    'sort'    => $localStart,
+                    'bucket'  => $bucket,
+                    'lat'     => $g->lat !== null ? (float) $g->lat : null,
+                    'lng'     => $g->lng !== null ? (float) $g->lng : null,
+                    'max'     => $mx,
+                    'avg'     => $av,
+                    'min'     => $mn,
+                    'cnt'     => (int) $g->cnt,
+                ];
+            }
+        }
+
+        usort($rows, function ($x, $y) {
+            return [$x['sort'], $x['vehicle']] <=> [$y['sort'], $y['vehicle']];
+        });
+
+        // overall min / max / average over every row of the report (not just the current page);
+        // the average is weighted by the number of positions in each bucket
+        $speedSummary = null;
+        if ($rows) {
+            $positionCount = array_sum(array_column($rows, 'cnt'));
+            $weighted      = 0;
+            foreach ($rows as $r) $weighted += $r['avg'] * $r['cnt'];
+
+            $speedSummary = [
+                'max_speed' => max(array_column($rows, 'max')),
+                'min_speed' => min(array_column($rows, 'min')),
+                'avg_speed' => $positionCount ? round($weighted / $positionCount, 2) : 0,
+            ];
+        }
+
+        // chart: one line per vehicle (max speed); a single vehicle shows max / avg / min
+        $labels = array_values(array_unique(array_column($rows, 'bucket')));
+        sort($labels);
+
+        $multiDay  = $date !== $toDate;
+        $chartData = [
+            'labels'   => array_map(function ($l) use ($multiDay) { return $multiDay ? substr($l, 5, 11) : substr($l, 11, 5); }, $labels),
+            'datasets' => [],
+            // older apps read these for one vehicle
+            'max' => [], 'avg' => [], 'min' => [],
+        ];
+
+        if ($selectedDevice) {
+            $byBucket = [];
+            foreach ($rows as $r) $byBucket[$r['bucket']] = $r;
+            foreach (['max' => 'Maximum', 'avg' => 'Average', 'min' => 'Minimum'] as $key => $title) {
+                $chartData['datasets'][] = [
+                    'label' => $title,
+                    'data'  => array_map(function ($l) use ($byBucket, $key) { return isset($byBucket[$l]) ? $byBucket[$l][$key] : null; }, $labels),
+                ];
+                $chartData[$key] = end($chartData['datasets'])['data'];
+            }
+        } else {
+            foreach ($series as $name => $points) {
+                $chartData['datasets'][] = [
+                    'label' => $name,
+                    'data'  => array_map(function ($l) use ($points) { return $points[$l] ?? null; }, $labels),
                 ];
             }
         }
@@ -861,27 +1292,39 @@ class DistanceReportController extends Controller
             ['path' => Paginator::resolveCurrentPath(), 'query' => request()->query()]
         );
 
-        $itemsRows = $items->getCollection()->map(function ($row) {
-            return [
-                'time' => $row['time'],
+        $itemsRows = [];
+
+        foreach ($items as $row) {
+            $itemsRows[] = [
+                'vehicle'    => $row['vehicle'],
+                'date'       => $row['date'],
+                'start_time' => $row['start'],
+                'end_time'   => $row['end'],
+                'time'       => substr($row['start'], 0, 5),   // kept for older apps
+                'latitude'   => $row['lat'] !== null ? round($row['lat'], 6) : null,
+                'longitude'  => $row['lng'] !== null ? round($row['lng'], 6) : null,
                 'max_speed'  => $row['max'],
                 'avg_speed'  => $row['avg'],
                 'min_speed'  => $row['min'],
+                'map_url'    => $row['lat'] !== null ? 'https://maps.google.com/?q=' . $row['lat'] . ',' . $row['lng'] : null,
             ];
-        })->values()->all();
+        }
 
         return response()->json([
-            'status'         => 1,
-            'date'           => $date,
-            'from_time'      => $fromTime,
-            'to_time'        => $toTime,
-            'devices_list'   => $this->formatDevicesList($devicesList),
-            'selected_device'=> $selectedDevice ? $this->formatSelectedDevice($selectedDevice) : null,
-            'pagination'     => $this->paginationMeta($items),
-            'chart'          => $chartData,
-            'items'          => $itemsRows,
-            // overall km/h over the whole date and time range (null when there is no data)
-            'speed_summary'  => $speedSummary,
+            'status'          => 1,
+            'date'            => $date,
+            'to_date'         => $toDate,
+            'from_time'       => $winFrom,
+            'to_time'         => $winTo,
+            'bucket_label'    => $bucketLabel,
+            'devices_list'    => $this->formatDevicesList($allDevices),
+            'selected_device' => $selectedDevice ? $this->formatSelectedDevice($selectedDevice) : null,
+            'pagination'      => $this->paginationMeta($items),
+            'chart'           => $chartData,
+            'items'           => $itemsRows,
+            // overall km/h over the whole range (null when there is no data)
+            'speed_summary'   => $speedSummary,
+            'generated_at'    => \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i'),
         ]);
     }
 
@@ -1017,6 +1460,7 @@ class DistanceReportController extends Controller
             'devices_list'    => $this->formatDevicesList($devicesList),
             'selected_device' => $selectedDevice ? $this->formatSelectedDevice($selectedDevice) : null,
             'summary'         => $summary,
+            'generated_at'    => \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i'),
             'pagination'      => $this->paginationMeta($items),
             'items'           => $itemsRows,
         ]);
@@ -1258,10 +1702,22 @@ class DistanceReportController extends Controller
         ];
     }
 
+    /**
+     * Last location report: the latest position of every vehicle (the web "Vehicle Last Location Report").
+     *
+     *   device_id           one vehicle (empty / 0 = all vehicles)
+     *   search_phrase       vehicle name or plate
+     *   range               all (default), today, yesterday, last7 or custom: which last location times to keep
+     *   from_date, to_date  Y-m-d, only with range=custom
+     *   limit, page         paging of the vehicles (default 25)
+     *
+     * The answer keeps the older { success, response: { data, pagination } } shape. Addresses are looked up
+     * only for the vehicles of the requested page (cached 30 days).
+     */
     public function lastlocation()
     {
         $search   = trim(request('search_phrase', ''));
-        $deviceId = request('device_id');
+        $deviceId = (int) request('device_id', 0);
 
         $devicesList = $this->user->accessibleDevices()
             ->with('traccar', 'users.client')
@@ -1275,75 +1731,122 @@ class DistanceReportController extends Controller
         }
 
         if ($deviceId) {
-            $devicesList = $devicesList->where('id', (int)$deviceId);
+            $devicesList = $devicesList->where('id', $deviceId);
+        }
+
+        $devicesList = $devicesList->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
+
+        // ---- date range on the last location time ----
+        $range = request('range', 'all');
+        if (!in_array($range, ['all', 'today', 'yesterday', 'last7', 'custom']))
+            $range = 'all';
+
+        $today = Carbon::parse(\Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d'));
+
+        switch ($range) {
+            case 'today':
+                $fromDate = $today->copy();
+                $toDate   = $today->copy();
+                break;
+            case 'yesterday':
+                $fromDate = $today->copy()->subDay();
+                $toDate   = $today->copy()->subDay();
+                break;
+            case 'last7':
+                $fromDate = $today->copy()->subDays(6);
+                $toDate   = $today->copy();
+                break;
+            default:
+                $fromDate = Carbon::parse($this->reportYmd(request('from_date')) ?: $today->format('Y-m-d'))->startOfDay();
+                $toDate   = Carbon::parse($this->reportYmd(request('to_date')) ?: $today->format('Y-m-d'))->startOfDay();
+        }
+
+        if ($fromDate->gt($toDate)) {
+            list($fromDate, $toDate) = [$toDate, $fromDate];
+        }
+
+        $rangeFromTs = null;
+        $rangeToTs   = null;
+        if ($range !== 'all') {
+            $rangeFromTs = strtotime(\Formatter::time()->reverse($fromDate->format('Y-m-d') . ' 00:00:00'));
+            $rangeToTs   = strtotime(\Formatter::time()->reverse($toDate->format('Y-m-d') . ' 23:59:59'));
         }
 
         $timeoutMinutes = (int) settings('main_settings.default_object_online_timeout');
         if ($timeoutMinutes < 1) $timeoutMinutes = 5;
 
         $now = Carbon::now();
-        $rows = [];
 
-        foreach ($devicesList as $device) {
-            $lastLocTime = null;
-            $nearby = null;
-            $lat = null;
-            $lng = null;
+        $cacheKey = $this->reportRowsCacheKey('lastlocation', $devicesList, [$rangeFromTs, $rangeToTs, $timeoutMinutes]);
+        $rows = $this->reportRemember($cacheKey, 60, function () use ($devicesList, $rangeFromTs, $rangeToTs, $timeoutMinutes, $now) {
+            $rows = [];
 
-            $status = $device->getStatus();
+            foreach ($devicesList as $device) {
+                $lastLocTime = null;
+                $lat = null;
+                $lng = null;
 
-            if ($status !== 'online' && $device->traccar && $device->traccar->server_time && substr($device->traccar->server_time, 0, 4) !== '0000') {
-                $srvCarbon = Carbon::parse($device->traccar->server_time);
-                if ($srvCarbon->diffInMinutes($now) <= $timeoutMinutes) {
-                    $status = 'online';
-                }
-            }
+                $status = $device->getStatus();
 
-            if ($device->traccar) {
-                $serverTime = $device->traccar->server_time;
-                if ($serverTime && substr($serverTime, 0, 4) !== '0000') {
-                    $lastLocTime = $serverTime;
-                }
-
-                $lat = $device->traccar->lastValidLatitude ?? null;
-                $lng = $device->traccar->lastValidLongitude ?? null;
-
-                if ($lat && $lng && ($lat != 0 || $lng != 0)) {
-                    $nearby = $this->resolveAddress($lat, $lng);
-                }
-            }
-
-            if (is_null($lastLocTime) && $lastPosTime && substr($lastPosTime, 0, 4) !== '0000') {
-                $lastLocTime = $lastPosTime;
-            }
-
-            $customer = null;
-            if ($device->users && $device->users->count() > 0) {
-                $names = $device->users->map(function ($u) {
-                    if ($u->client) {
-                        return trim($u->client->first_name . ' ' . $u->client->last_name);
+                if ($status !== 'online' && $device->traccar && $device->traccar->server_time && substr($device->traccar->server_time, 0, 4) !== '0000') {
+                    $srvCarbon = Carbon::parse($device->traccar->server_time);
+                    if ($srvCarbon->diffInMinutes($now) <= $timeoutMinutes) {
+                        $status = 'online';
                     }
-                    return $u->email;
-                })->filter()->values();
-                $customer = $names->count() > 0 ? $names->implode(', ') : null;
-            } elseif ($device->object_owner) {
-                $customer = $device->object_owner;
+                }
+
+                if ($device->traccar) {
+                    $serverTime = $device->traccar->server_time;
+                    if ($serverTime && substr($serverTime, 0, 4) !== '0000') {
+                        $lastLocTime = $serverTime;
+                    }
+
+                    $lat = $device->traccar->lastValidLatitude ?? null;
+                    $lng = $device->traccar->lastValidLongitude ?? null;
+
+                    if (!$lat || !$lng || ($lat == 0 && $lng == 0)) {
+                        $lat = $lng = null;
+                    }
+                }
+
+                // date filter: keep only vehicles whose last location time is inside the range
+                if ($rangeFromTs !== null) {
+                    $ts = $lastLocTime !== null ? strtotime($lastLocTime) : false;
+                    if (!$ts || $ts < $rangeFromTs || $ts > $rangeToTs) {
+                        continue;
+                    }
+                }
+
+                $customer = null;
+                if ($device->users && $device->users->count() > 0) {
+                    $names = $device->users->map(function ($u) {
+                        if ($u->client) {
+                            return trim($u->client->first_name . ' ' . $u->client->last_name);
+                        }
+                        return $u->email;
+                    })->filter()->values();
+                    $customer = $names->count() > 0 ? $names->implode(', ') : null;
+                } elseif ($device->object_owner) {
+                    $customer = $device->object_owner;
+                }
+
+                $rows[] = [
+                    'vehicle'           => $device->name,
+                    'plate_number'      => $device->plate_number ?? null,
+                    'customer'          => $customer,
+                    'model'             => $device->device_model ?? null,
+                    'chassis_no'        => $device->vin ?? null,
+                    'installation_date' => $device->installation_date ?? null,
+                    'status'            => $status,
+                    'last_loc_time'     => $lastLocTime, // as the web report shows it (already server / Bangladesh time)
+                    'nearby'            => null,
+                    'latitude'          => $lat,
+                    'longitude'         => $lng,
+                ];
             }
 
-            $rows[] = [
-                'vehicle'           => $device->name,
-                'plate_number'      => $device->plate_number ?? null,
-                'customer'          => $customer,
-                'model'             => $device->device_model ?? null,
-                'chassis_no'        => $device->vin ?? null,
-                'installation_date' => $device->installation_date ?? null,
-                'status'            => $status,
-                'last_loc_time'     => $lastLocTime,
-                'nearby'            => $nearby,
-                'latitude'          => $lat,
-                'longitude'         => $lng,
-            ];
-        }
+            return $rows;
+        });
 
         $limit = (int) request('limit', 25);
         if ($limit < 1 || $limit > 1000) $limit = 25;
@@ -1351,6 +1854,19 @@ class DistanceReportController extends Controller
         $page   = \Illuminate\Pagination\Paginator::resolveCurrentPage();
         $total  = count($rows);
         $sliced = array_slice($rows, ($page - 1) * $limit, $limit);
+
+        // look up addresses only for the vehicles shown on this page
+        foreach ($sliced as &$sRow) {
+            if ($sRow['latitude'] !== null && $sRow['longitude'] !== null) {
+                try {
+                    $address = $this->tripAddress($sRow['latitude'], $sRow['longitude']);
+                    $sRow['nearby'] = $address ?: null;
+                } catch (\Exception $e) {
+                    $sRow['nearby'] = null;
+                }
+            }
+        }
+        unset($sRow);
 
         $items = new LengthAwarePaginator(
             $sliced, $total, $limit, $page,
@@ -1364,7 +1880,11 @@ class DistanceReportController extends Controller
                 'data'         => $items->items(),
                 'pagination'   => $this->paginationMeta($items),
                 'search'       => $search ?: null,
-                'device_id'    => $deviceId ? (int)$deviceId : null,
+                'device_id'    => $deviceId ?: null,
+                'range'        => $range,
+                'from_date'    => $fromDate->format('Y-m-d'),
+                'to_date'      => $toDate->format('Y-m-d'),
+                'generated_at' => \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i'),
             ],
         ]);
     }
@@ -1562,6 +2082,7 @@ class DistanceReportController extends Controller
                 'data'         => $items->items(),
                 'pagination'   => $this->paginationMeta($items),
                 'summary'      => $summary,
+                'generated_at' => \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i'),
                 'devices_list' => $this->formatDevicesList($allDevices),
                 'filters'      => [
                     'search'       => $search ?: null,
@@ -1775,8 +2296,8 @@ class DistanceReportController extends Controller
                         'vrn'             => $device->plate_number ?: '-',
                         'vehicle_name'    => $device->name,
                         'date'            => $day,
-                        'start_time'      => substr($g['start'], 0, 16),
-                        'end_time'        => substr($g['end'], 0, 16),
+                        'start_time'      => substr($g['start'], 0, 19),
+                        'end_time'        => substr($g['end'], 0, 19),
                         'duration'        => $this->reportHms($spanSeconds),
                         'max_speed'       => round($g['max_speed'], 0),
                         'avg_speed'       => $g['speed_n'] ? round($g['speed_sum'] / $g['speed_n'], 2) : 0,
@@ -1829,6 +2350,7 @@ class DistanceReportController extends Controller
                 'data'         => $items->items(),
                 'pagination'   => $this->paginationMeta($items),
                 'summary'      => $summary,
+                'generated_at' => \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i'),
                 'devices_list' => $this->formatDevicesList($dropdownList),
                 'filters'      => [
                     'search'    => $search ?: null,

@@ -796,6 +796,7 @@ return array(
     'checklist' => 'Checklist',
     'checklists' => 'Checklists',
     'checklist_template' => 'Checklist template',
+    'blog' => 'Blog',
     'checklist_report' => 'Checklist report',
     'last_completed' => 'Last completed',
     'checklist_activity' => 'Checklist activity',

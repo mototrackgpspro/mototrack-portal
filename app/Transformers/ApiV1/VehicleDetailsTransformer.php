@@ -50,6 +50,7 @@ class VehicleDetailsTransformer extends BaseTransformer {
             'address'             => (!is_null($lat) && !is_null($lng)) ? getGeoAddress($lat, $lng) : null,
             'last_position_time'  => $positionTime,
             'last_position_stamp' => $positionTime ? strtotime($positionTime) : null,
+            'engine_changed_stamp' => CustomerVehicleTransformer::engineChangedStamp($device),
             'tail'                => $device->tail,
 
             // travel
@@ -81,8 +82,8 @@ class VehicleDetailsTransformer extends BaseTransformer {
             'group_id'            => intval($device->pivot->group_id ?? 0),
 
             // map icon
-            'icon_type'           => $device->icon ? $device->icon->type : null,
-            'icon_color'          => $device->getStatusColor(),
+            // icon_type, icon_url, icon_width, icon_height, icon_color
+            ] + CustomerVehicleTransformer::iconData($device) + [
 
             // sensors & services
             'sensors'             => $device->getFormatSensors(),
