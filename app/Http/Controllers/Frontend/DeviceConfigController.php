@@ -28,13 +28,27 @@ class DeviceConfigController extends Controller
 
     public function index($deviceId = null)
     {
-        if (! $this->user->able('configure_device')) {
+        if (! $this->canConfigure()) {
             throw new PermissionException(['id' => trans('front.dont_have_permission')]);
         }
 
-        $devices = $this->user
-            ->devices_sms
-            ->pluck('nameWithSimNumber', 'id');
+        // MotoTrack: admins open the activation modal from the Devices table for any device
+        if (isset($deviceId) && $this->user->isAdmin()) {
+            $device = Device::find($deviceId);
+            $this->checkException('devices', 'show', $device);
+
+            if (trim((string) $device->sim_number) === '') {
+                throw new ValidationException([
+                    'sim_number' => 'This device has no SIM number. Add the SIM number in Edit first.',
+                ]);
+            }
+
+            $devices = collect([$device->id => $device->nameWithSimNumber]);
+        } else {
+            $devices = $this->user
+                ->devices_sms
+                ->pluck('nameWithSimNumber', 'id');
+        }
 
         if (isset($deviceId) && is_null($devices->get($deviceId))) {
             throw new ValidationException([
@@ -59,7 +73,7 @@ class DeviceConfigController extends Controller
 
     public function configure()
     {
-        if (! $this->user->able('configure_device')) {
+        if (! $this->canConfigure()) {
             throw new PermissionException(['id' => trans('front.dont_have_permission')]);
         }
 
@@ -70,12 +84,7 @@ class DeviceConfigController extends Controller
 
         $config = DeviceConfig::find($this->data['config_id']);
 
-        $smsManager = new SMSGatewayManager();
-        $gatewayArgs = settings('sms_gateway.use_as_system_gateway')
-            ? ['request_method' => 'system']
-            : null;
-
-        $smsSenderService = $smsManager->loadSender(Auth::user(), $gatewayArgs);
+        $smsSenderService = $this->loadSmsSender();
         $apnData = request()->all(['apn_name', 'apn_username', 'apn_password']);
 
         if ($this
@@ -89,6 +98,38 @@ class DeviceConfigController extends Controller
         }
 
         throw new \Exception(trans('validation.cant_configure_device'));
+    }
+
+    /**
+     * MotoTrack: admins can always send activation commands;
+     * other users keep the original rule (Device configuration permission + an SMS gateway).
+     */
+    private function canConfigure(): bool
+    {
+        return $this->user->isAdmin() || $this->user->able('configure_device');
+    }
+
+    /**
+     * MotoTrack: system gateway if "Use as system gateway" is on, else the user's own gateway,
+     * else the server SMS gateway from Setup -> SMS gateway.
+     */
+    private function loadSmsSender()
+    {
+        if (settings('sms_gateway.use_as_system_gateway')) {
+            $gatewayArgs = ['request_method' => 'system'];
+        } elseif (Auth::user()->sms_gateway) {
+            $gatewayArgs = null;
+        } else {
+            $gatewayArgs = ['request_method' => 'server'];
+        }
+
+        try {
+            return (new SMSGatewayManager())->loadSender(Auth::user(), $gatewayArgs);
+        } catch (ValidationException $e) {
+            throw new ValidationException([
+                'config_id' => 'No SMS gateway is set up, so the activation command cannot be sent. Turn it on in Setup -> SMS gateway.',
+            ]);
+        }
     }
 
     public function getApnData($id)

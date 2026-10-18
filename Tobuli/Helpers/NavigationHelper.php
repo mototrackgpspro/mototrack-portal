@@ -204,13 +204,8 @@ function getNavigation() {
             ];
         }
 
-        if (Auth::user()->perm('blog', 'view')) {
-            $items[3]['childs'][] = [
-                'title' =>  '<span class="text">Blog</span>',
-                'route' => 'admin.blog_posts.index',
-                'childs' => ''
-            ];
-        }
+        // Blog menu item removed from Resources (the blog pages and routes still exist).
+        // To show it again, restore the block from NavigationHelper.php.bak.
 
         if (config('addon.custom_fields')) {
             $items[3]['childs'][] = [

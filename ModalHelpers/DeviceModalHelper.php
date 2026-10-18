@@ -210,7 +210,7 @@ class DeviceModalHelper extends ModalHelper
         $device_configs = [];
         $apn_configs = [];
 
-        if ($this->user->able('configure_device')) {
+        if ($this->canConfigureDevice()) {
             $device_configs = DeviceConfig::active()
                 ->get()
                 ->pluck('fullName', 'id');
@@ -254,6 +254,27 @@ class DeviceModalHelper extends ModalHelper
         $this->usersReachedLimit();
 
         DeviceFormValidator::validate('create', $this->data);
+
+        // MotoTrack: SIM number is required when a device is added from the web form (API / mobile app unchanged)
+        if (!$this->api
+            && $this->user->can('edit', new Device(), 'sim_number')
+            && trim((string)($this->data['sim_number'] ?? '')) === ''
+        ) {
+            throw new ValidationException([
+                'sim_number' => trans('validation.required', ['attribute' => trans('validation.attributes.sim_number')]),
+            ]);
+        }
+
+        // MotoTrack: check the activation SMS settings before the device is saved,
+        // so a missing SMS gateway or brand does not leave a saved device with a failed SMS
+        if ($this->data['configure_device'] ?? false) {
+            if (! $this->canConfigureDevice()) {
+                throw new PermissionException(['id' => trans('front.dont_have_permission')]);
+            }
+
+            DeviceConfiguratorFormValidator::validate('configure', $this->data);
+            $this->loadActivationSmsSender();
+        }
 
         $device = $this->deviceService->create($this->data);
 
@@ -388,6 +409,16 @@ class DeviceModalHelper extends ModalHelper
         $this->usersReachedLimit($item);
 
         DeviceFormValidator::validate('update', $this->data, $item->id);
+
+        // MotoTrack: SIM number cannot be cleared when a device is edited from the web form (API / mobile app unchanged)
+        if (!$this->api
+            && array_key_exists('sim_number', $this->data)
+            && trim((string)$this->data['sim_number']) === ''
+        ) {
+            throw new ValidationException([
+                'sim_number' => trans('validation.required', ['attribute' => trans('validation.attributes.sim_number')]),
+            ]);
+        }
 
         $this->deviceService->update($item, $this->data);
 
@@ -528,7 +559,7 @@ class DeviceModalHelper extends ModalHelper
 
     private function configureDevice(Device $device)
     {
-        if (! $this->user->able('configure_device')) {
+        if (! $this->canConfigureDevice()) {
             throw new PermissionException(['id' => trans('front.dont_have_permission')]);
         }
 
@@ -536,12 +567,7 @@ class DeviceModalHelper extends ModalHelper
 
         $config = DeviceConfig::find($this->data['config_id']);
 
-        $smsManager = new SMSGatewayManager();
-        $gatewayArgs = settings('sms_gateway.use_as_system_gateway')
-            ? ['request_method' => 'system']
-            : null;
-
-        $smsSenderService = $smsManager->loadSender($this->user, $gatewayArgs);
+        $smsSenderService = $this->loadActivationSmsSender();
         $apnData = request()->all(['apn_name', 'apn_username', 'apn_password']);
 
         if ($this
@@ -555,6 +581,40 @@ class DeviceModalHelper extends ModalHelper
         }
 
         throw new \Exception(trans('validation.cant_configure_device'));
+    }
+
+    /**
+     * MotoTrack: admins can always send the activation SMS from the add-device form.
+     * Other users keep the original rule (Device configuration permission + an SMS gateway).
+     */
+    private function canConfigureDevice(): bool
+    {
+        return $this->user->isAdmin() || $this->user->able('configure_device');
+    }
+
+    /**
+     * MotoTrack: SMS sender for the activation SMS.
+     * System gateway if "Use as system gateway" is on, else the user's own gateway,
+     * else (admins) the server SMS gateway from Setup -> SMS gateway.
+     */
+    private function loadActivationSmsSender()
+    {
+        if (settings('sms_gateway.use_as_system_gateway')) {
+            $gatewayArgs = ['request_method' => 'system'];
+        } elseif ($this->user->sms_gateway) {
+            $gatewayArgs = null;
+        } else {
+            $gatewayArgs = ['request_method' => 'server'];
+        }
+
+        try {
+            return (new SMSGatewayManager())->loadSender($this->user, $gatewayArgs);
+        } catch (ValidationException $e) {
+            throw new ValidationException([
+                'configure_device' => 'No SMS gateway is set up, so the activation SMS cannot be sent. '
+                    . 'Turn it on in Setup -> SMS gateway, or untick "Send activation SMS".',
+            ]);
+        }
     }
 
     private function setAbleUsers($device = null)

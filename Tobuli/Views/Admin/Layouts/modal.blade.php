@@ -1,4 +1,5 @@
-<div class="modal-dialog @yield('modal_class')">
+<div class="modal-dialog mt-modal @yield('modal_class')">
+    @include('Frontend.Layouts.partials.mt_modal_style')
     <div class="modal-content">
         <div class="modal-header">
             <button type="button" class="close" data-dismiss="modal" aria-hidden="true"><span>×</span></button>

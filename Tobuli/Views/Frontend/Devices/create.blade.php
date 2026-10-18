@@ -1,94 +1,124 @@
 <?php $item = new \Tobuli\Entities\Device(); ?>
 @extends('Frontend.Layouts.modal')
 
+@section('modal_class', 'modal-lg mt-wizard-modal')
+
 @section('title')
-    <i class="icon device"></i> {!!trans('global.add_new')!!}
+    <span class="mt-title-icon"><i class="icon device"></i></span>
+    <span class="mt-title-text">
+        {!!trans('global.add_new')!!}
+        <small>Fill in the device details and save</small>
+    </span>
 @stop
 
 @section('body')
-    <ul class="nav nav-tabs nav-default" role="tablist">
-        <li class="active"><a href="#device-add-form-main" role="tab" data-toggle="tab">{!!trans('front.main')!!}</a></li>
-        @if (isAdmin() && Auth::User()->can('view', new \Tobuli\Entities\User()))
-            <li><a href="#device-add-form-users" role="tab" data-toggle="tab">{!!trans('front.users')!!}</a></li>
-        @endif
-        <li style="display:none"><a href="#device-add-form-icons" role="tab" data-toggle="tab">{!!trans('front.icons')!!}</a></li>
-        <li><a href="#device-add-form-advanced" role="tab" data-toggle="tab">{!!trans('front.advanced')!!}</a></li>
-        @if (isAdmin())
-            <li><a href="#device-add-form-sensors" role="tab" data-toggle="tab">{{ trans('front.sensors') }}</a></li>
-        @endif
-        <li><a href="#device-add-form-accuracy" role="tab" data-toggle="tab">{!!trans('front.accuracy')!!}</a></li>
-        <li><a href="#device-add-form-tail" role="tab" data-toggle="tab">{!!trans('front.tail')!!}</a></li>
-        <li><a href="javascript:" role="tab" class="disabled">{!!trans('front.services')!!}</a></li>
-        @if (Auth::user()->can('view', $item, 'custom_fields') && $item->hasCustomFields())
-            <li><a href="#device-custom-fields" role="tab" data-toggle="tab">{!!trans('admin.custom_fields')!!}</a></li>
-        @endif
-    </ul>
+@php
+    // Rotating icons are shown directly; fall back to the default icon type if none exist.
+    $defaultIcon   = \Tobuli\Entities\DeviceIcon::find(settings('device.icon_id'));
+    $iconGroups    = collect($device_icons_grouped);
+    $iconType      = $iconGroups->has('rotating') && count($iconGroups->get('rotating')) ? 'rotating' : ($defaultIcon->type ?? $iconGroups->keys()->first());
+    $iconList      = collect($iconGroups->get($iconType, []));
+    $selectedIcon  = ($defaultIcon && $defaultIcon->type == $iconType) ? $defaultIcon->id : ($iconList->first()->id ?? 0);
 
+    // Defaults: expiry in one month, warranty in one year
+    $defaultExpiry   = Formatter::time()->convert(date('Y-m-d H:i:s', strtotime('+1 month')));
+    $defaultWarranty = date('Y-m-d', strtotime('+1 year'));
+@endphp
+<style>
+    .mt-wizard .mt-required{color:var(--mt)}
+    .mt-wizard .mt-icon-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px;margin-bottom:14px}
+    .mt-wizard .mt-icon-grid>.checkbox-inline{margin:0!important;padding:0!important;position:relative}
+    .mt-wizard .mt-icon-grid>.checkbox-inline>input{position:absolute;opacity:0;pointer-events:none}
+    .mt-wizard .mt-icon-grid>.checkbox-inline>label{display:flex!important;align-items:center;justify-content:center;height:64px;margin:0;padding:6px!important;border:1px solid var(--mt-line);border-radius:10px;background:#fff;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+    .mt-wizard .mt-icon-grid>.checkbox-inline>label::before,.mt-wizard .mt-icon-grid>.checkbox-inline>label::after{display:none!important}
+    .mt-wizard .mt-icon-grid>.checkbox-inline>label:hover{border-color:rgba(229,50,62,.45)}
+    .mt-wizard .mt-icon-grid>.checkbox-inline>input:checked+label{border-color:var(--mt);background:var(--mt-soft);box-shadow:0 0 0 3px var(--mt-soft)}
+    .mt-wizard .mt-icon-grid img{max-width:44px;max-height:44px;width:auto!important;height:auto!important}
+    .mt-wizard-modal .modal-body{padding-top:20px}
+</style>
+
+<div class="mt-wizard">
     {!!Form::open(['route' => 'devices.store', 'method' => 'POST'])!!}
     {!!Form::hidden('id')!!}
     <?php
     $additional_fields_on = settings('plugins.additional_installation_fields.status');
     ?>
-    <div class="tab-content">
-        <div id="device-add-form-main" class="tab-pane active">
-            @if(Auth::user()->can('edit', $item, 'active'))
-                <div class="form-group">
-                    <div class="checkbox-inline">
-                        {!! Form::hidden('active', 0) !!}
-                        {!! Form::checkbox('active', 1, true) !!}
-                        {!! Form::label(null, trans('validation.attributes.active')) !!}
-                    </div>
-                </div>
-            @endif
 
-            <div class="form-group">
-                {!!Form::label('name', trans('validation.attributes.name').'*:')!!}
-                {!!Form::text('name', null, ['class' => 'form-control'])!!}
+    {{-- Device --}}
+    <div class="mt-section">
+        <div class="mt-section-head">
+            <span class="mt-section-icon"><i class="fa fa-microchip"></i></span>
+            <div>
+                <div class="mt-section-title">Device</div>
+                <div class="mt-section-sub">Fields marked <span class="mt-required">*</span> are required</div>
             </div>
+        </div>
 
+        <div class="row">
+            <div class="col-sm-6">
+                <div class="form-group">
+                    {!! Form::label('name', trans('validation.attributes.name') . ' <span class="mt-required">*</span>', [], false) !!}
+                    <div class="mt-input-icon">
+                        <i class="fa fa-tag"></i>
+                        {!!Form::text('name', null, ['class' => 'form-control'])!!}
+                    </div>
+                </div>
+            </div>
             @if(Auth::user()->can('edit', $item, 'imei'))
-                <div class="form-group">
-                    <label for="imei">
-                        {{ trans('front.device_imei') }} {!! tooltipMarkImei(asset('assets/images/tracker-imei.jpg'), trans('front.tracker_imei_info')) !!}
-                        /
-                        {{ trans('front.tracker_id') }} {!! tooltipMarkImei(asset('assets/images/tracker-id.jpg'), trans('front.tracker_id_info')) !!}
-                        :
-                    </label>
-                    {!!Form::text('imei', null, ['class' => 'form-control', 'placeholder' => trans('front.imei_placeholder')] )!!}
-                </div>
-            @endif
-
-            @if (Auth::user()->can('view', $item, 'model_id'))
-                <div class="form-group">
-                    @php $disabled = !Auth::user()->can('edit', $item, 'model_id') @endphp
-
-                    {!! Form::label('model_id', trans('validation.attributes.model_id')) !!}
-                    {!! Form::select('model_id', $models, null, ['class' => 'form-control'] + ($disabled ? ['disabled' => 'disabled'] : []))!!}
-                </div>
-            @endif
-
-            @if (isAdmin() && Auth::user()->can('view', $item, 'expiration_date'))
-                <div class="form-group">
-                    {!! Form::label('expiration_date', trans('validation.attributes.expiration_date').':') !!}
-                    <div class="input-group">
-                        <div class="checkbox input-group-btn">
-                            {!! Form::hidden('enable_expiration_date', 0) !!}
-                            {!! Form::checkbox('enable_expiration_date', 1, false, Auth::user()->can('edit', $item, 'expiration_date') ? [] : ['disabled' => 'disabled']) !!}
-                            {!! Form::label(null) !!}
+                <div class="col-sm-6">
+                    <div class="form-group">
+                        <label for="imei">
+                            {{ trans('front.device_imei') }} {!! tooltipMarkImei(asset('assets/images/tracker-imei.jpg'), trans('front.tracker_imei_info')) !!}
+                            <span class="mt-required">*</span>
+                        </label>
+                        <div class="mt-input-icon">
+                            <i class="fa fa-barcode"></i>
+                            {!!Form::text('imei', null, ['class' => 'form-control', 'placeholder' => trans('front.imei_placeholder')] )!!}
                         </div>
-                        {!! Form::text('expiration_date', \Tobuli\Services\DeviceService::getExpirationDateOffset(), ['class' => 'form-control datetimepicker', 'disabled' => 'disabled']) !!}
                     </div>
                 </div>
             @endif
+        </div>
 
-            @if (isAdmin())
-                <div class="form-group">
-                    {!! Form::label('warranty_date', 'Warranty date:') !!}
-                    {!! Form::text('warranty_date', null, ['class' => 'form-control datepicker', 'autocomplete' => 'off']) !!}
+        <div class="row">
+            @if(Auth::user()->can('edit', $item, 'sim_number'))
+                <div class="col-sm-6">
+                    <div class="form-group">
+                        {!! Form::label('sim_number', trans('validation.attributes.sim_number') . ' <span class="mt-required">*</span>', [], false) !!}
+                        <div class="mt-input-icon">
+                            <i class="fa fa-mobile"></i>
+                            {!!Form::text('sim_number', null, ['class' => 'form-control', 'placeholder' => '01XXXXXXXXX'])!!}
+                        </div>
+                    </div>
                 </div>
             @endif
+            <div class="col-sm-6">
+                <div class="form-group">
+                    {!!Form::label('plate_number', trans('validation.attributes.plate_number').':')!!}
+                    <div class="mt-input-icon">
+                        <i class="fa fa-car"></i>
+                        {!!Form::text('plate_number', null, ['class' => 'form-control'])!!}
+                    </div>
+                </div>
+            </div>
+        </div>
 
-            @if(Auth::User()->able('configure_device'))
+        <div class="form-group">
+            {!!Form::label('device_model', trans('validation.attributes.device_model').':')!!}
+            {!!Form::text('device_model', null, ['class' => 'form-control'])!!}
+        </div>
+    </div>
+
+    @if(Auth::User()->isAdmin() || Auth::User()->able('configure_device'))
+        {{-- Activation SMS --}}
+        <div class="mt-section">
+            <div class="mt-section-head">
+                <span class="mt-section-icon"><i class="fa fa-commenting-o"></i></span>
+                <div>
+                    <div class="mt-section-title">Send activation SMS</div>
+                    <div class="mt-section-sub">Sends the setup commands by SMS to the SIM number above when you save</div>
+                </div>
+            </div>
             <div class="form-group">
                 <div class="checkbox-inline">
                     {!! Form::checkbox('configure_device', 1, false, ['data-disabler' => '#device-form-configurator;hide-disable']) !!}
@@ -98,13 +128,58 @@
             <div class="form-group" id="device-form-configurator">
                 @include('Frontend.DeviceConfig.form', ['showDeviceSelect' => false])
             </div>
-            @endif
         </div>
+    @endif
 
-        @if (isAdmin() && Auth::User()->can('view', new \Tobuli\Entities\User()))
-        <div id="device-add-form-users" class="tab-pane">
+    @if (isAdmin())
+        {{-- Validity --}}
+        <div class="mt-section">
+            <div class="mt-section-head">
+                <span class="mt-section-icon"><i class="fa fa-calendar"></i></span>
+                <div>
+                    <div class="mt-section-title">Validity</div>
+                    <div class="mt-section-sub">Expiry defaults to one month, warranty to one year</div>
+                </div>
+            </div>
+
+            <div class="row">
+                @if (Auth::user()->can('view', $item, 'expiration_date'))
+                    <div class="col-sm-6">
+                        <div class="form-group">
+                            {!! Form::label('expiration_date', trans('validation.attributes.expiration_date').':') !!}
+                            <div class="input-group">
+                                <div class="checkbox input-group-btn">
+                                    {!! Form::hidden('enable_expiration_date', 0) !!}
+                                    {!! Form::checkbox('enable_expiration_date', 1, true, Auth::user()->can('edit', $item, 'expiration_date') ? [] : ['disabled' => 'disabled']) !!}
+                                    {!! Form::label(null) !!}
+                                </div>
+                                {!! Form::text('expiration_date', $defaultExpiry, ['class' => 'form-control datetimepicker']) !!}
+                            </div>
+                        </div>
+                    </div>
+                @endif
+
+                <div class="col-sm-6">
+                    <div class="form-group">
+                        {!! Form::label('warranty_date', 'Warranty date:') !!}
+                        {!! Form::text('warranty_date', $defaultWarranty, ['class' => 'form-control datepicker', 'autocomplete' => 'off']) !!}
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if (isAdmin() && Auth::User()->can('view', new \Tobuli\Entities\User()))
+        {{-- Users --}}
+        <div class="mt-section">
+            <div class="mt-section-head">
+                <span class="mt-section-icon"><i class="fa fa-users"></i></span>
+                <div>
+                    <div class="mt-section-title">{!!trans('front.users')!!}</div>
+                    <div class="mt-section-sub">Users who can see this device</div>
+                </div>
+            </div>
             <div class="form-group">
-                {!! Form::label('user_id', trans('validation.attributes.user').':') !!}
                 {!! Form::select('user_id[]', [], auth()->user()->id, [
                     'class' => 'form-control multiexpand half',
                     'multiple' => 'multiple',
@@ -114,319 +189,114 @@
                     ]) !!}
             </div>
         </div>
-        @endif
+    @endif
 
-        <div id="device-add-form-icons" class="tab-pane">
-            <div>{{-- status colours are used by all icon types --}}
-                <div class="form-group">
-                    {!! Form::label('icon_moving', trans('front.moving').':') !!}
-                    {!! Form::select('icon_moving', $device_icon_colors, 'green', ['class' => 'form-control']) !!}
-                </div>
-                <div class="form-group">
-                    {!! Form::label('icon_stopped', trans('front.stopped').':') !!}
-                    {!! Form::select('icon_stopped', $device_icon_colors, 'red', ['class' => 'form-control']) !!}
-                </div>
-                <div class="form-group">
-                    {!! Form::label('icon_offline', trans('front.offline').':') !!}
-                    {!! Form::select('icon_offline', $device_icon_colors, 'black', ['class' => 'form-control']) !!}
-                </div>
-                <div class="form-group">
-                    {!! Form::label('icon_engine', trans('front.engine_idle').':') !!}
-                    {!! Form::select('icon_engine', $device_icon_colors, 'yellow', ['class' => 'form-control']) !!}
-                </div>
-                <div class="form-group">
-                    {!! Form::label('icon_power_cut', 'Power cut:') !!}
-                    {!! Form::select('icon_power_cut', $device_icon_colors, 'orange', ['class' => 'form-control']) !!}
-                </div>
-
-                @if (\Tobuli\Sensors\Types\Blocked::isEnabled())
-                    <div class="form-group">
-                        {!! Form::label('icon_blocked', trans('front.blocked').':') !!}
-                        {!! Form::select('icon_blocked', $device_icon_colors, settings('device.status_colors.colors.blocked'), ['class' => 'form-control']) !!}
-                    </div>
-                @endif
+    {{-- Map icon --}}
+    <div class="mt-section">
+        <div class="mt-section-head">
+            <span class="mt-section-icon"><i class="fa fa-map-marker"></i></span>
+            <div>
+                <div class="mt-section-title">Device icon</div>
+                <div class="mt-section-sub">Click an icon to choose how the device appears on the map</div>
             </div>
         </div>
-        <div id="device-add-form-advanced" class="tab-pane">
-            @php $defaultIcon = \Tobuli\Entities\DeviceIcon::find(settings("device.icon_id")); @endphp
-            <div class="form-group">
-                {!! Form::label('device_icons_type', trans('validation.attributes.icon_type').':') !!}
-                {!! Form::select('device_icons_type', $icons_type, $defaultIcon->type ?? null, ['class' => 'form-control']) !!}
-            </div>
 
-            {!! Form::hidden('icon_id', 0) !!}
-            @foreach($device_icons_grouped as $group => $icons)
-                <div data-disablable="#device_icons_type;hide-disable;{{ $group }}">
-                    <div class="form-group">
-                        {!!Form::label(null, trans('validation.attributes.icon_id').':')!!}
-                    </div>
-
-                    <div class="icon-list">
-                        @foreach($icons as $icon)
-                            <div class="checkbox-inline">
-                                {!! Form::radio('icon_id', $icon->id, $icon->id == ($defaultIcon->id ?? 0)) !!}
-                                <label>
-                                    <img src="{!!asset($icon->path)!!}" alt="ICON" style="width: {!!$icon->width!!}px; height: {!!$icon->height!!}px;" />
-                                </label>
-                            </div>
-                        @endforeach
-                    </div>
+        {!! Form::hidden('device_icons_type', $iconType) !!}
+        {!! Form::hidden('icon_id', 0) !!}
+        <div class="mt-icon-grid">
+            @foreach($iconList as $icon)
+                <div class="checkbox-inline">
+                    {!! Form::radio('icon_id', $icon->id, $icon->id == $selectedIcon, ['id' => 'mt-icon-' . $icon->id]) !!}
+                    <label for="mt-icon-{{ $icon->id }}">
+                        <img src="{!!asset($icon->path)!!}" alt="ICON" style="width: {!!$icon->width!!}px; height: {!!$icon->height!!}px;" />
+                    </label>
                 </div>
             @endforeach
-            <div class="form-group">
-                {!!Form::label('group_id', trans('validation.attributes.group_id').':')!!}
-                {!!Form::select('group_id', $device_groups, null, ['class' => 'form-control', 'data-live-search' => 'true'])!!}
-            </div>
-
-            @if(Auth::user()->can('edit', $item, 'device_type_id'))
-            <div class="form-group">
-                {!!Form::label('device_type_id', trans('validation.attributes.device_type_id').':')!!}
-                {!!Form::select('device_type_id', $device_types, null, ['class' => 'form-control'])!!}
-            </div>
-            @endif
-
-            @if(Auth::user()->can('view', $item, 'authentication'))
-                <div class="form-group">
-                    {!! Form::label('authentication', trans('validation.attributes.authentication').':') !!}
-                    {!! Form::text('authentication',
-                        null,
-                        ['class' => 'form-control'] + (Auth::user()->can('edit', $item, 'authentication') ? [] : ['disabled']))
-                    !!}
-                </div>
-            @endif
-
-            <div class="row">
-                <div class="col-sm-6">
-                    @if(Auth::user()->can('edit', $item, 'sim_number'))
-                        <div class="form-group">
-                            {!!Form::label('sim_number', trans('validation.attributes.sim_number').':')!!}
-                            {!!Form::text('sim_number', null, ['class' => 'form-control'])!!}
-                        </div>
-                    @endif
-
-                    @if(Auth::user()->can('view', $item, 'msisdn'))
-                        <div class="form-group">
-                            {!! Form::label('msisdn', trans('validation.attributes.msisdn').':') !!}
-                            {!! Form::text('msisdn',
-                                null,
-                                ['class' => 'form-control'] + (Auth::user()->can('edit', $item, 'msisdn') ? [] : ['disabled']))
-                            !!}
-                        </div>
-                    @endif
-                    @if($additional_fields_on && Auth::user()->can('edit', $item, 'sim_activation_date'))
-                        <div class="form-group">
-                            {!!Form::label('sim_activation_date', trans('validation.attributes.sim_activation_date').':')!!}
-                            {!!Form::text('sim_activation_date', null, ['class' => 'form-control datepicker'])!!}
-                        </div>
-                    @endif
-                    @if($additional_fields_on && Auth::user()->can('edit', $item, 'sim_expiration_date'))
-                        <div class="form-group">
-                            {!!Form::label('sim_expiration_date', trans('validation.attributes.sim_expiration_date').':')!!}
-                            {!!Form::text('sim_expiration_date', null, ['class' => 'form-control datepicker'])!!}
-                        </div>
-                    @endif
-                    <div class="form-group">
-                        {!!Form::label('vin', trans('validation.attributes.vin').':')!!}
-                        {!!Form::text('vin', null, ['class' => 'form-control'])!!}
-                    </div>
-                    <div class="form-group">
-                        {!!Form::label('device_model', trans('validation.attributes.device_model').':')!!}
-                        {!!Form::text('device_model', null, ['class' => 'form-control'])!!}
-                    </div>
-                </div>
-                <div class="col-sm-6">
-                    @if($additional_fields_on && Auth::user()->can('edit', $item, 'installation_date'))
-                        <div class="form-group">
-                            {!!Form::label('installation_date', trans('validation.attributes.installation_date').':')!!}
-                            {!!Form::text('installation_date', null, ['class' => 'form-control datepicker'])!!}
-                        </div>
-                    @endif
-                    <div class="form-group">
-                        {!!Form::label('plate_number', trans('validation.attributes.plate_number').':')!!}
-                        {!!Form::text('plate_number', null, ['class' => 'form-control'])!!}
-                    </div>
-                    <div class="form-group">
-                        {!!Form::label('registration_number', trans('validation.attributes.registration_number').':')!!}
-                        {!!Form::text('registration_number', null, ['class' => 'form-control'])!!}
-                    </div>
-                    <div class="form-group">
-                        {!!Form::label('object_owner', trans('validation.attributes.object_owner').':')!!}
-                        {!!Form::text('object_owner', null, ['class' => 'form-control'])!!}
-                    </div>
-                </div>
-            </div>
-            
-            <div class="form-group">
-                {!!Form::label('additional_notes', trans('validation.attributes.additional_notes').':')!!}
-                {!!Form::text('additional_notes', null, ['class' => 'form-control'])!!}
-            </div>
-            <div class="form-group">
-                {!!Form::label('comment', trans('validation.attributes.comment').':')!!}
-                {!!Form::text('comment', null, ['class' => 'form-control'])!!}
-            </div>
-            @if (config('addon.device_tracker_app_login'))
-                <div class="form-group">
-                    <div class="checkbox-inline">
-                        {!! Form::hidden('app_tracker_login', 0) !!}
-                        {!! Form::checkbox('app_tracker_login', 1, 0) !!}
-                        {!! Form::label(null, trans('validation.attributes.app_tracker_login')) !!}
-                    </div>
-                </div>
-            @endif
-            <div class="form-group">
-                <div class="checkbox">
-                    {!! Form::hidden('gprs_templates_only', 0) !!}
-                    {!! Form::checkbox('gprs_templates_only', 1, 0) !!}
-                    {!! Form::label('gprs_templates_only', trans('validation.attributes.gprs_templates_only')) !!}
-                </div>
-            </div>
-            <div class="row">
-                <div class="col-md-4">
-                    <div class="form-group">
-                        {!!Form::label('fuel_measurement_id', trans('validation.attributes.fuel_measurement_type').':')!!}
-                        {!!Form::select('fuel_measurement_id', $device_fuel_measurements_select, null, ['class' => 'form-control'])!!}
-                    </div>
-                </div>
-                <div class="col-md-4">
-                    <div class="form-group">
-                        <label for="fuel_quantity">
-                            <span class="fuel_title"></span> {!!trans('front.per')!!} <span class="distance_title"></span>:
-                        </label>
-                        {!!Form::text('fuel_quantity', null, ['class' => 'form-control', 'placeholder' => '0.00', 'id' => 'fuel_quantity'])!!}
-                    </div>
-                </div>
-                <div class="col-md-4">
-                    <div class="form-group">
-                        <label for="fuel_price">
-                            {!!trans('front.cost_for')!!} <span class="cost_title"></span>:
-                        </label>
-                        {!!Form::text('fuel_price', null, ['class' => 'form-control', 'placeholder' => '0.00', 'id' => 'fuel_price'])!!}
-                    </div>
-                </div>
-            </div>
-            @if(Auth::user()->can('edit', $item, 'forward'))
-                <div class="form-group">
-                    {!! Form::label(null, trans('validation.attributes.forward').':') !!}
-                    <div class="input-group">
-                        <div class="checkbox input-group-btn">
-                            {!! Form::checkbox('forward[active]', 1, false) !!}
-                            {!! Form::label(null) !!}
-                        </div>
-                        {!! Form::text('forward[ip]', null, ['class' => 'form-control', 'placeholder' => '10.0.0.0:6000']) !!}
-                        <div class="input-group-addon">
-                            <div class="checkbox-inline">
-                                {!! Form::radio('forward[protocol]', 'TCP', true) !!}
-                                {!! Form::label(null, 'TCP') !!}
-                            </div>
-                            <div class="checkbox-inline">
-                                {!! Form::radio('forward[protocol]', 'UDP', false) !!}
-                                {!! Form::label(null, 'UDP') !!}
-                            </div>
-                        </div>
-                    </div>
-                    <small>{!!trans('front.forward_semicolon')!!}</small>
-                </div>
-            @endif
-            <div class="form-group">
-                {!!Form::label('timezone_id', trans('validation.attributes.time_adjustment').':')!!}
-                {!!Form::select('timezone_id', $timezones, 0, ['class' => 'form-control'])!!}
-                <small>{!!trans('front.by_default_time')!!}</small>
-            </div>
         </div>
-        <div id="device-add-form-sensors" class="tab-pane">
-            <div class="form-group">
-                {!! Form::label('sensor_group_id', trans('validation.attributes.sensor_group_id').':') !!}
-                {!! Form::select('sensor_group_id', $sensor_groups, null, ['class' => 'form-control']) !!}
-            </div>
-        </div>
-        <div id="device-add-form-accuracy" class="tab-pane">
-            <div class="form-group">
-                <div class="checkbox">
-                    {!! Form::hidden('valid_by_avg_speed', 0) !!}
-                    {!! Form::checkbox('valid_by_avg_speed', 1, true) !!}
-                    {!! Form::label('valid_by_avg_speed', trans('front.valid_by_avg_speed')) !!}
-                </div>
-            </div>
-            <div class="form-group">
-                {!!Form::label('min_moving_speed', trans('validation.attributes.min_moving_speed').' ('.trans('front.affects_stops_track',['default'=>6]).'):')!!}
-                {!!Form::text('min_moving_speed', settings('device.min_moving_speed'), ['class' => 'form-control'])!!}
-            </div>
-            <div class="form-group">
-                {!!Form::label('min_fuel_fillings', trans('validation.attributes.min_fuel_fillings').' ('.trans('front.default_value',['default'=>10]).'):')!!}
-                {!!Form::text('min_fuel_fillings', settings('device.min_fuel_fillings'), ['class' => 'form-control'])!!}
-            </div>
-            <div class="form-group">
-                {!!Form::label('min_fuel_thefts', trans('validation.attributes.min_fuel_thefts').' ('.trans('front.default_value',['default'=>10]).'):')!!}
-                {!!Form::text('min_fuel_thefts', settings('device.min_fuel_thefts'), ['class' => 'form-control'])!!}
-            </div>
-            <div class="form-group">
-                {!! Form::label('fuel_detect_sec_after_stop', trans('validation.attributes.fuel_detect_sec_after_stop').':') !!}
-                <div class="input-group">
-                    <div class="checkbox input-group-btn">
-                        {!! Form::hidden('fuel_detect_sec_after_stop') !!}
-                        {!! Form::checkbox('enable_fuel_detect_sec_after_stop', 1, false, ['data-disabler' => 'select[name="fuel_detect_sec_after_stop"];disable']) !!}) !!}
-                        {!! Form::label(null) !!}
-                    </div>
-                    {!! Form::select('fuel_detect_sec_after_stop', $fuel_detect_sec_after_stop_options, $item->fuel_detect_sec_after_stop, ['class' => 'form-control']) !!}
-                </div>
-            </div>
-        </div>
-        <div id="device-add-form-tail" class="tab-pane">
-            <div class="form-group">
-                {!!Form::label('tail_color', trans('validation.attributes.tail_color').':')!!}
-                {!!Form::text('tail_color', settings('device.tail.color'), ['class' => 'form-control colorpicker'])!!}
-            </div>
-            <div class="form-group">
-                {!!Form::label('tail_length', trans('validation.attributes.tail_length').' (0-10 '.trans('front.last_points').'):')!!}
-                {!!Form::text('tail_length', settings('device.tail.length'), ['class' => 'form-control'])!!}
-            </div>
-        </div>
-        @if (Auth::user()->can('view', $item, 'custom_fields') && $item->hasCustomFields())
-            <div id="device-custom-fields" class="tab-pane">
-                @include('Frontend.CustomFields.panel')
-            </div>
-        @endif
     </div>
+
+    @if (Auth::user()->can('view', $item, 'custom_fields') && $item->hasCustomFields())
+        <div class="mt-section">
+            @include('Frontend.CustomFields.panel')
+        </div>
+    @endif
+
+    {{-- Fields not shown in this simplified form: sent with the same default values as before --}}
+    <div style="display:none">
+        @if(Auth::user()->can('edit', $item, 'active'))
+            {!! Form::hidden('active', 1) !!}
+        @endif
+        {!! Form::hidden('icon_moving', 'green') !!}
+        {!! Form::hidden('icon_stopped', 'red') !!}
+        {!! Form::hidden('icon_offline', 'black') !!}
+        {!! Form::hidden('icon_engine', 'yellow') !!}
+        {!! Form::hidden('icon_power_cut', 'orange') !!}
+        @if (\Tobuli\Sensors\Types\Blocked::isEnabled())
+            {!! Form::hidden('icon_blocked', settings('device.status_colors.colors.blocked')) !!}
+        @endif
+        {!! Form::hidden('group_id', 0) !!}
+        @if(Auth::user()->can('edit', $item, 'device_type_id'))
+            {!! Form::hidden('device_type_id', '') !!}
+        @endif
+        @if(Auth::user()->can('view', $item, 'authentication') && Auth::user()->can('edit', $item, 'authentication'))
+            {!! Form::hidden('authentication', '') !!}
+        @endif
+        @if(Auth::user()->can('view', $item, 'msisdn') && Auth::user()->can('edit', $item, 'msisdn'))
+            {!! Form::hidden('msisdn', '') !!}
+        @endif
+        @if($additional_fields_on && Auth::user()->can('edit', $item, 'sim_activation_date'))
+            {!! Form::hidden('sim_activation_date', '') !!}
+        @endif
+        @if($additional_fields_on && Auth::user()->can('edit', $item, 'sim_expiration_date'))
+            {!! Form::hidden('sim_expiration_date', '') !!}
+        @endif
+        @if($additional_fields_on && Auth::user()->can('edit', $item, 'installation_date'))
+            {!! Form::hidden('installation_date', '') !!}
+        @endif
+        {!! Form::hidden('vin', '') !!}
+        {!! Form::hidden('registration_number', '') !!}
+        {!! Form::hidden('object_owner', '') !!}
+        {!! Form::hidden('additional_notes', '') !!}
+        {!! Form::hidden('comment', '') !!}
+        @if (config('addon.device_tracker_app_login'))
+            {!! Form::hidden('app_tracker_login', 0) !!}
+        @endif
+        {!! Form::hidden('gprs_templates_only', 0) !!}
+        {!! Form::hidden('fuel_measurement_id', 1) !!}
+        {!! Form::hidden('fuel_quantity', '') !!}
+        {!! Form::hidden('fuel_price', '') !!}
+        {!! Form::hidden('timezone_id', 0) !!}
+        @if (isAdmin())
+            {!! Form::hidden('sensor_group_id', 0) !!}
+        @endif
+        {!! Form::hidden('valid_by_avg_speed', 1) !!}
+        {!! Form::hidden('min_moving_speed', settings('device.min_moving_speed')) !!}
+        {!! Form::hidden('min_fuel_fillings', settings('device.min_fuel_fillings')) !!}
+        {!! Form::hidden('min_fuel_thefts', settings('device.min_fuel_thefts')) !!}
+        {!! Form::hidden('fuel_detect_sec_after_stop', '') !!}
+        {!! Form::hidden('tail_color', settings('device.tail.color')) !!}
+        {!! Form::hidden('tail_length', settings('device.tail.length')) !!}
+    </div>
+
     {!!Form::close()!!}
+</div>
 
     <script>
         $(document).ready(function() {
-            var measurements = {!!json_encode($device_fuel_measurements)!!};
-
-            $(document).on('change', '#devices_create select[name="fuel_measurement_id"]', function () {
-                var val = $(this).val();
-
-                $.each(measurements, function (index, value) {
-                    if (value.id == val) {
-                        $('.distance_title').html(value.distance_title);
-                        $('.fuel_title').html(value.fuel_title);
-                        $('.cost_title').html(value.cost_title);
-
-                    }
-                });
-            });
-
             $(document).on('change', '#devices_create input[name="enable_expiration_date"]', function () {
                 if ($(this).prop('checked'))
-                    $('input[name="expiration_date"]').removeAttr('disabled');
+                    $('#devices_create input[name="expiration_date"]').removeAttr('disabled');
                 else
-                    $('input[name="expiration_date"]').attr('disabled', 'disabled');
+                    $('#devices_create input[name="expiration_date"]').attr('disabled', 'disabled');
             });
-
-            $(document).on('change', '#devices_create input[name="forward[active]"]', function () {
-                if ($(this).prop('checked'))
-                    $('input[name^="forward["]:not([name="forward[active]"])').removeAttr('disabled');
-                else
-                    $('input[name^="forward["]:not([name="forward[active]"])').attr('disabled', 'disabled');
-            });
-
-            $('select[name="device_icons_type"]').trigger('change');
-
-            $('#devices_create input[name="forward[active]"]').trigger('change');
-
-            $('#devices_create select[name="fuel_measurement_id"]').trigger('change');
 
             $('#devices_create input[name="enable_expiration_date"]').trigger('change');
         });
     </script>
+    @include('Frontend.Layouts.mt_wizard')
+@stop
+
+@section('buttons')
+    <button type="button" class="btn btn-action" data-submit="modal">{!!trans('global.save')!!}</button>
+    <button type="button" class="btn btn-default" data-dismiss="modal">{!!trans('global.cancel')!!}</button>
 @stop

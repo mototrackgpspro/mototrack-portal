@@ -121,6 +121,45 @@
     #adminRail .fa-tachometer:before{ content:"\f0e4"; }
     #adminRail .fa-sign-out:before{ content:"\f08b"; }
     #adminRail .fa-play-circle:before{ content:"\f144"; }
+    /* icons used by the shared admin menu */
+    #adminRail .fa-th-large:before{ content:"\f009"; }
+    #adminRail .fa-bar-chart:before{ content:"\f080"; }
+    #adminRail .fa-angle-right:before{ content:"\f105"; }
+    #adminRail .fa-money:before{ content:"\f0d6"; }
+    #adminRail .fa-car:before{ content:"\f1b9"; }
+    #adminRail .fa-bell:before{ content:"\f0f3"; }
+    #adminRail .fa-sliders:before{ content:"\f1de"; }
+    #adminRail .fa-cubes:before{ content:"\f1b3"; }
+    #adminRail .fa-calendar:before{ content:"\f073"; }
+    #adminRail .fa-clock-o:before{ content:"\f017"; }
+    #adminRail .fa-map-marker:before{ content:"\f041"; }
+    #adminRail .fa-list-alt:before{ content:"\f022"; }
+    #adminRail .fa-road:before{ content:"\f018"; }
+    #adminRail .fa-map-pin:before{ content:"\f276"; }
+    #adminRail .fa-exchange:before{ content:"\f0ec"; }
+    #adminRail .fa-tint:before{ content:"\f043"; }
+    #adminRail .fa-paper-plane:before{ content:"\f1d8"; }
+    #adminRail .fa-credit-card:before{ content:"\f09d"; }
+    #adminRail .fa-hourglass-half:before{ content:"\f252"; }
+
+    /* "My report" dropdown — same look as the admin panel. The rail scrolls, so the
+       submenu is positioned with JS (position:fixed) to fly out beside the rail. */
+    #adminRail .rail-dropdown{ position:relative; width:100%; margin-bottom:6px; }
+    #adminRail .rail-dropdown .rail-item{ margin-bottom:0; }
+    #adminRail .rail-dropdown .rail-item .rail-caret{ margin-left:auto; font-size:11px; width:auto; }
+    #adminRail .rail-dropdown .dropdown-menu{
+        position:fixed; z-index:2000; width:210px; max-height:calc(100vh - 20px); overflow-y:auto;
+        border:1px solid #e3e7ee; border-radius:6px; box-shadow:0 6px 16px rgba(0,0,0,.14);
+        padding:4px 0; margin:0; background:#fff;
+    }
+    #adminRail .rail-dropdown .dropdown-menu > li{ display:block; margin:0; }
+    #adminRail .rail-dropdown .dropdown-menu > li > a{
+        display:flex; align-items:center; gap:10px; text-align:left; padding:9px 14px;
+        color:#23324a; font-size:12.5px; font-weight:500; border-left:2px solid transparent;
+        text-decoration:none; border-radius:0; white-space:nowrap;
+    }
+    #adminRail .rail-dropdown .dropdown-menu > li > a > i{ font-size:13px; width:14px; text-align:center; color:#7c8aa0; margin:0; display:inline-block; }
+    #adminRail .rail-dropdown .dropdown-menu > li.active > a{ font-weight:600; }
 
     /* hide sidebar & rail menu on mobile devices */
     @media (max-width:767px){
@@ -202,12 +241,25 @@
         function initRailDropdown() {
             var $rail = $('#railReportDropdown');
             if (!$rail.length) return;
+            var $menu = $rail.children('.dropdown-menu');
+            function positionMenu() {
+                var item = $rail.children('.rail-item').get(0);
+                var rail = document.getElementById('adminRail');
+                if (!item || !rail) return;
+                var r = item.getBoundingClientRect();
+                var left = rail.getBoundingClientRect().right + 8;
+                var top = Math.max(10, Math.min(r.top, window.innerHeight - $menu.outerHeight() - 10));
+                $menu.css({ left: left + 'px', top: top + 'px' });
+            }
+            $('#adminRail').on('scroll', function () { $rail.removeClass('open'); });
+            $(window).on('resize', function () { $rail.removeClass('open'); });
             $rail.on('click', '> .rail-item', function (e) {
                 e.preventDefault();
                 e.stopPropagation();
                 var isOpen = $rail.hasClass('open');
                 $('.rail-dropdown.open').not($rail).removeClass('open');
                 $rail.toggleClass('open', !isOpen);
+                if (!isOpen) positionMenu();
             });
             $rail.on('click', '.dropdown-menu a', function () {
                 $rail.removeClass('open');

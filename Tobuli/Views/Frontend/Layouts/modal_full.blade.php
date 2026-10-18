@@ -1,4 +1,5 @@
-<div class="modal-dialog modal-full @yield('modal_class')" style="height: 100%;">
+<div class="modal-dialog modal-full mt-modal @yield('modal_class')" style="height: 100%;">
+    @include('Frontend.Layouts.partials.mt_modal_style')
     <div class="modal-content" style="height: 100%;">
         <div class="modal-header">
             <button type="button" class="close" data-dismiss="modal" aria-hidden="true"><span>×</span></button>

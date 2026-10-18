@@ -196,6 +196,14 @@
                                         </a>
                                     </li>
                                 @endif
+                                @if( Auth::User()->isAdmin() || Auth::User()->able('configure_device') )
+                                    <li>
+                                        <a href="javascript:" data-modal="device_config"
+                                           data-url="{{ route('device_config.index', ['device_id' => $item->id]) }}">
+                                            Activation command
+                                        </a>
+                                    </li>
+                                @endif
                                 @if( Auth::User()->perm('devices', 'edit') && $item->active )
                                     <li>
                                         <a href="javascript:" data-modal="device_deactivate"
