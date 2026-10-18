@@ -134,8 +134,8 @@ class VehiclesController extends Controller
      *     speed (events table, see lastMovingEventStamps())
      *
      * { status: 1, hours: 3, items: [{ id: 5, last_moved_stamp: 1790493116, last_moved_time: '2026-10-12 14:36:35' }] }
-     * `last_moved_stamp` is unix seconds, made with strtotime() like `last_position_stamp` in GET /vehicles, so the two
-     * always agree. Vehicles that did not move are left out. Cached for 45 seconds.
+     * `last_moved_stamp` is true unix seconds (Traccar's UTC times are read as UTC, see CustomerVehicleTransformer::utcStamp),
+     * like `last_position_stamp` in GET /vehicles. Vehicles that did not move are left out. Cached for 45 seconds.
      */
     public function recentActivity()
     {
@@ -169,13 +169,13 @@ class VehiclesController extends Controller
                 $lastMoved = $this->lastMovingPositionStamp($device, $sinceStamp);
 
                 // 2) the tracker's own "moved at" time
-                $movedAt = $this->validStamp($device->traccar->moved_at ?? null);
+                $movedAt = (int) CustomerVehicleTransformer::utcStamp($device->traccar->moved_at ?? null);
                 $lastMoved = max($lastMoved, $movedAt);
 
                 // 3) moving right now: it moved at its last report
                 $speed = (float) $device->getSpeed();
                 if ($speed > 0 && $speed >= (float) $device->min_moving_speed) {
-                    $lastMoved = max($lastMoved, $this->validStamp($device->traccar->time ?? null));
+                    $lastMoved = max($lastMoved, (int) CustomerVehicleTransformer::utcStamp($device->traccar->time ?? null));
                 }
 
                 $lastMoved = max($lastMoved, $eventMoves[(int) $device->id] ?? 0);
@@ -216,9 +216,10 @@ class VehiclesController extends Controller
             }
 
             $offset = 0;
-            $deviceTime = $this->validStamp($device->traccar->time ?? null);
+            // Both written by Traccar in UTC; the offset only corrects a tracker that sends a wrong clock
+            $deviceTime = (int) CustomerVehicleTransformer::utcStamp($device->traccar->time ?? null);
             if ($deviceTime) {
-                $difference = $deviceTime - (int) strtotime((string) $newest);
+                $difference = $deviceTime - (int) CustomerVehicleTransformer::utcStamp((string) $newest);
                 $rounded = (int) (round($difference / 1800) * 1800);
                 if (abs($rounded) >= 3600) {
                     $offset = $rounded;
@@ -227,11 +228,11 @@ class VehiclesController extends Controller
 
             $minSpeed = max(1, (float) $device->min_moving_speed);
             $last = $device->positions()
-                ->where('time', '>=', date('Y-m-d H:i:s', $sinceStamp - $offset))
+                ->where('time', '>=', gmdate('Y-m-d H:i:s', $sinceStamp - $offset))
                 ->where('speed', '>=', $minSpeed)
                 ->max('time');
 
-            return $last ? (int) strtotime((string) $last) + $offset : 0;
+            return $last ? (int) CustomerVehicleTransformer::utcStamp((string) $last) + $offset : 0;
         } catch (\Throwable $e) {
             return 0;
         }
@@ -332,7 +333,10 @@ class VehiclesController extends Controller
         return $rows;
     }
 
-    /** Unix seconds of a stored date-time, 0 for an empty or broken one (0000-00-00 ...). */
+    /**
+     * Unix seconds of a date-time this Laravel app wrote (events.created_at): in the app's own time zone (Asia/Dhaka).
+     * 0 for an empty or broken one (0000-00-00 ...). Times written by Traccar use CustomerVehicleTransformer::utcStamp().
+     */
     protected function validStamp($value)
     {
         if (empty($value) || substr((string) $value, 0, 4) === '0000') {

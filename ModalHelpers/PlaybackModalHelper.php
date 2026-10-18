@@ -36,7 +36,11 @@ class PlaybackModalHelper extends ModalHelper
         $from = Formatter::time()->reverse($this->data['from_date'] . ' ' . $this->data['from_time']);
         $to   = Formatter::time()->reverse($this->data['to_date'] . ' ' . $this->data['to_time']);
 
-        if (strtotime($from) > strtotime($to))
+        // The range is picked in local time (Bangladesh, config app.timezone); positions are stored in UTC.
+        $utcFrom = $this->toUtc($this->data['from_date'], Arr::get($this->data, 'from_time'), false);
+        $utcTo   = $this->toUtc($this->data['to_date'], Arr::get($this->data, 'to_time'), true);
+
+        if ($utcFrom > $utcTo)
             throw new ValidationException(['id' => 'The "to" date/time must be later than the "from" date/time.']);
 
         $skipInvalid = $this->isTrue(Arr::get($this->data, 'skip_invalid', 1));
@@ -44,14 +48,12 @@ class PlaybackModalHelper extends ModalHelper
         $limit = (int) Arr::get($this->data, 'limit', self::DEFAULT_LIMIT);
         $limit = max(1, min($limit, self::MAX_LIMIT));
 
-        // whole days: every position whose date falls between the selected From and To dates (inclusive)
-        $fromDay = date('Y-m-d', strtotime($this->data['from_date']));
-        $toDay   = date('Y-m-d', strtotime($this->data['to_date']));
-
         try {
+            // From the local start to the local end (default 12:00 AM - 11:59 PM), both turned into UTC like the
+            // positions. (Comparing UTC dates instead cut off 12:00 AM - 5:59 AM and added the next morning.)
             $query = $device->positions()
-                ->whereDate('time', '>=', $fromDay)
-                ->whereDate('time', '<=', $toDay)
+                ->where('time', '>=', $utcFrom)
+                ->where('time', '<=', $utcTo)
                 ->orderBy('time', 'asc')
                 ->orderBy('id', 'asc');
 
@@ -84,7 +86,11 @@ class PlaybackModalHelper extends ModalHelper
                 'id'        => (int) $position->id,
                 'time'      => Formatter::time()->human($position->time),
                 'raw_time'  => Formatter::time()->convert($position->time),
+                // kept as it was: the web Playback page converts it with its own offset
                 'timestamp' => strtotime($position->time),
+                // the true moment (positions.time is UTC; PHP runs in Asia/Dhaka, so plain strtotime is 6 hours early).
+                // The mobile app uses this one.
+                'utc_timestamp' => strtotime($position->time . ' UTC'),
                 'lat'       => $lat,
                 'lng'       => $lng,
                 'speed'     => (int) Formatter::speed()->format($device->getSpeed($position)),
@@ -126,6 +132,31 @@ class PlaybackModalHelper extends ModalHelper
             'speed_factor' => $count > 1 ? round($duration / ($count - 1), 2) : 0,
             'points'      => $points,
         ];
+    }
+
+    /**
+     * A local date + time (as picked in the app or the web page) as a UTC 'Y-m-d H:i:s' text, to compare with
+     * positions.time. An end time without seconds runs to the end of that minute (23:59 -> 23:59:59).
+     * An empty time is the start (00:00) or the end (23:59) of the day.
+     */
+    private function toUtc($date, $time, $isEnd)
+    {
+        $time = trim((string) $time);
+        if ($time === '')
+            $time = $isEnd ? '23:59' : '00:00';
+
+        try {
+            $local = new \DateTime(trim((string) $date) . ' ' . $time, new \DateTimeZone(config('app.timezone') ?: 'UTC'));
+        } catch (\Exception $e) {
+            throw new ValidationException(['id' => 'The date or time is not valid.']);
+        }
+
+        if ($isEnd && ! preg_match('/\d{1,2}:\d{2}:\d{2}/', $time))
+            $local->modify('+59 seconds');
+
+        $local->setTimezone(new \DateTimeZone('UTC'));
+
+        return $local->format('Y-m-d H:i:s');
     }
 
     private function isEmptyPoint($lat, $lng)

@@ -66,20 +66,28 @@ class CustomerVehicleTransformer extends BaseTransformer {
     }
 
     /**
-     * Unix seconds of the last time the engine switched on or off (the "since" time of Engine Off / Idling),
-     * null when the tracker never reported a change. Written like last_position_stamp so both agree.
+     * Unix seconds of a date-time that Traccar wrote (traccar_devices.time, moved_at, engine_changed_at, positions.time).
+     * Traccar always writes UTC, but this app runs in Asia/Dhaka, so a plain strtotime() would read it as Bangladesh
+     * time and come out 6 hours early. null for an empty or broken value (0000-00-00 ...).
      */
-    public static function engineChangedStamp(Device $device)
+    public static function utcStamp($value)
     {
-        $changedAt = $device->traccar ? $device->traccar->engine_changed_at : null;
-
-        if (empty($changedAt) || substr((string) $changedAt, 0, 4) === '0000') {
+        if (empty($value) || substr((string) $value, 0, 4) === '0000') {
             return null;
         }
 
-        $stamp = strtotime($changedAt);
+        $stamp = strtotime($value . ' UTC');
 
         return $stamp ?: null;
+    }
+
+    /**
+     * Unix seconds of the last time the engine switched on or off (the "since" time of Engine Off / Idling),
+     * null when the tracker never reported a change. Traccar writes it in UTC, like the position time.
+     */
+    public static function engineChangedStamp(Device $device)
+    {
+        return self::utcStamp($device->traccar ? $device->traccar->engine_changed_at : null);
     }
 
     public function transform(Device $device)
@@ -114,11 +122,12 @@ class CustomerVehicleTransformer extends BaseTransformer {
             // for the ones that are not cached yet.
             'address'             => self::cachedAddress($lat, $lng),
             'last_position_time'  => $positionTime,
-            'last_position_stamp' => $positionTime ? strtotime($positionTime) : null,
+            // Traccar time is UTC: see utcStamp()
+            'last_position_stamp' => self::utcStamp($positionTime),
             // unix seconds of the last engine on / off change: how long it has been Engine Off or Idling
             'engine_changed_stamp' => self::engineChangedStamp($device),
             // unix seconds of the last time the vehicle's location changed (it moved); null when it never moved
-            'last_moved_stamp'    => $device->moved_timestamp ?: null,
+            'last_moved_stamp'    => self::utcStamp($device->traccar ? $device->traccar->moved_at : null),
         ];
     }
 }

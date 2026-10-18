@@ -49,7 +49,8 @@ class VehicleDetailsTransformer extends BaseTransformer {
             'lng'                 => $lng,
             'address'             => (!is_null($lat) && !is_null($lng)) ? getGeoAddress($lat, $lng) : null,
             'last_position_time'  => $positionTime,
-            'last_position_stamp' => $positionTime ? strtotime($positionTime) : null,
+            // Traccar time is UTC: see CustomerVehicleTransformer::utcStamp()
+            'last_position_stamp' => CustomerVehicleTransformer::utcStamp($positionTime),
             'engine_changed_stamp' => CustomerVehicleTransformer::engineChangedStamp($device),
             'tail'                => $device->tail,
 

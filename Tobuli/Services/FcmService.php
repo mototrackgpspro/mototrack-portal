@@ -190,9 +190,15 @@ class FcmService
 
         $channelId = config('fcm.channel_id');
         $sound = config('fcm.sound');
-        $ttl = 20 * 60; // https://firebase.google.com/docs/cloud-messaging/concept-options#ttl
+        // How long Firebase keeps trying to deliver a push to a phone that is off, asleep or without internet.
+        // It was 20 minutes, so alerts that happened while the phone slept were thrown away and never reached the
+        // notification drawer. 24 hours keeps them. https://firebase.google.com/docs/cloud-messaging/concept-options#ttl
+        $ttl = 24 * 60 * 60;
 
         $message['android']['ttl'] = $ttl . 's';
+        // High priority: delivered at once even when the phone is in Doze / battery saving. With normal priority
+        // Android holds alerts back and can drop them. https://firebase.google.com/docs/cloud-messaging/android/message-priority
+        $message['android']['priority'] = 'high';
         $message['apns']['headers'] = ['apns-expiration' => (string)(time() + $ttl)];
 
         $android = array_filter([
@@ -202,6 +208,13 @@ class FcmService
 
         if ($android) {
             $message['android']['notification'] = $android;
+        }
+
+        // MotoTrack app call alerts (power cut, geofence out; see PushNotification): sent data-only. A push with a
+        // notification part is drawn by Android without waking the app, so the app could not ring like a call.
+        // The app draws the drawer notification for these itself.
+        if (($payloadData['data_only'] ?? null) === '1') {
+            unset($message['notification'], $message['android']['notification']);
         }
 
         $apple = array_filter(['sound' => $sound]);
