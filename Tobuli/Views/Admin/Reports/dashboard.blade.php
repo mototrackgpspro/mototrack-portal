@@ -717,7 +717,6 @@
                         +   (p.plate && p.plate !== p.device ? row('Plate', esc(p.plate)) : '')
                         +   row('IMEI', esc(p.imei))
                         +   row('<i class="fa fa-power-off pc-red"></i> Power cut', esc(p.time))
-                        +   (p.duration ? row(p.restored ? 'Cut for' : 'Cut since', esc(p.duration) + (p.restored ? '' : ' ago')) : '')
                         +   row('Address', p.address ? esc(p.address) : '<span class="pc-muted">Not available</span>')
                         +   row('Location', ll)
                         + '</div>'
