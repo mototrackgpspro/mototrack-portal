@@ -18,7 +18,7 @@ class DashboardController extends Controller
         // Recheck device access before serving a user-specific cached snapshot.
         $deviceIds = $this->user->accessibleDevices()->pluck('devices.id')->all();
         sort($deviceIds);
-        $key = 'dashboard:data:v1:' . $this->user->id . ':' . sha1(json_encode([
+        $key = 'dashboard:data:v2:' . $this->user->id . ':' . sha1(json_encode([
             $deviceIds, $this->user->isAdmin(), $this->user->isManager(),
             $this->user->perm('dashboard_region', 'view'), \Language::iso(),
             settings('main_settings.default_object_online_timeout'),
@@ -222,6 +222,8 @@ class DashboardController extends Controller
         $isAdminDashboard = $this->user->isAdmin() || $this->user->isManager();
         $powerCuts = $isAdminDashboard ? $this->powerCuts($devices) : [];
         $powerCutCount = count($powerCuts);
+        // MotoTrack: the card counts only vehicles whose power is STILL cut (restored ones stay on the map)
+        $powerCutActive = count(array_filter($powerCuts, function ($p) { return empty($p['restored']); }));
         // Devices by Region: admin always, every other user only with the "dashboard_region" permission
         $canSeeRegions = $this->user->isAdmin() || $this->user->perm('dashboard_region', 'view');
         $regionStats = $canSeeRegions ? $this->regionStats($devices) : [];
@@ -230,7 +232,7 @@ class DashboardController extends Controller
             'total', 'activated', 'inactivated', 'expired', 'expiringSoon',
             'online', 'offline', 'offlineDevices', 'lastLocations', 'recentPositions',
             'chartLabels', 'chartData',
-            'isAdminDashboard', 'powerCuts', 'powerCutCount', 'regionStats'
+            'isAdminDashboard', 'powerCuts', 'powerCutCount', 'powerCutActive', 'regionStats'
         );
     }
 
@@ -534,8 +536,17 @@ class DashboardController extends Controller
                 return null; // nothing reported since the cut
             }
 
-            if ($this->powerStateFromParams($device->getParameters()) !== true) {
-                return null; // still cut, or tracker doesn't report power
+            $state = $this->powerStateFromParams($device->getParameters());
+
+            if ($state === false) {
+                return null; // tracker says the main power is still cut
+            }
+
+            // MotoTrack: trackers that don't report "power connected" - the cut is over when the
+            // latest data (sent after the cut) no longer shows a power cut. Same rule as the
+            // power-cut colour in the device list.
+            if ($state === null && $device->isPowerCut()) {
+                return null;
             }
 
             // find the first report after the cut that shows power on (exact restore time)

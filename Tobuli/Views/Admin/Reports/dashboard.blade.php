@@ -402,11 +402,12 @@
                 <div class="card-bar"><span data-w="{{ $__pct($offline) }}"></span></div>
             </a>
             @if (!empty($isAdminDashboard))
-                <a class="dash-card card-powercut" href="#powerCutPanel" title="Vehicles with a power cut in the last 24 hours">
-                    <div class="card-top"><span class="card-icon"><i class="fa fa-bolt"></i></span><span class="card-pct">{{ $__pct($powerCutCount) }}%</span></div>
+                @php $__pcNow = $powerCutActive ?? $powerCutCount; @endphp
+                <a class="dash-card card-powercut" href="#powerCutPanel" title="Vehicles whose main power is cut right now">
+                    <div class="card-top"><span class="card-icon"><i class="fa fa-bolt"></i></span><span class="card-pct">{{ $__pct($__pcNow) }}%</span></div>
                     <div class="card-label">Power Cut</div>
-                    <div class="card-value" data-count>{{ $powerCutCount }}</div>
-                    <div class="card-sub">last 24 hours</div>
+                    <div class="card-value" data-count>{{ $__pcNow }}</div>
+                    <div class="card-sub">right now</div>
                 </a>
             @endif
         </div>
@@ -415,7 +416,7 @@
         <div class="dash-panel" id="powerCutPanel">
             <div class="dash-panel-head">
                 <h4><i class="fa fa-bolt"></i> Power Cut Locations (last 24 hours)</h4>
-                <span class="panel-meta">Vehicles <b>{{ $powerCutCount }}</b></span>
+                <span class="panel-meta">Still cut <b>{{ $powerCutActive ?? $powerCutCount }}</b> &middot; Restored <b>{{ $powerCutCount - ($powerCutActive ?? $powerCutCount) }}</b></span>
             </div>
             <div class="pc-wrap">
                 <div id="powerCutMap"></div>
