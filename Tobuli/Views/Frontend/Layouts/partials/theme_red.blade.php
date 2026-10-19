@@ -346,4 +346,19 @@
         font-weight:800;
         box-shadow:0 0 0 2px #fff, 0 2px 6px rgba(0,0,0,.25);
     }
+
+    /* ================= TOAST ALERTS (toastr) — MotoTrack colours ================= */
+    html body #toast-container > div{
+        opacity:1 !important;
+        border-radius:10px !important;
+        box-shadow:0 10px 28px -8px rgba(17,24,39,.35) !important;
+        font-weight:500;
+    }
+    html body #toast-container > div:hover{ box-shadow:0 12px 30px -8px rgba(17,24,39,.45) !important; }
+    html body #toast-container > .toast-error  { background-color:var(--mt-red) !important; }
+    html body #toast-container > .toast-info   { background-color:var(--mt-red-dark) !important; }
+    html body #toast-container > .toast-success{ background-color:#16a34a !important; }
+    html body #toast-container > .toast-warning{ background-color:#ec9606 !important; }
+    html body #toast-container .toast-title{ font-weight:700; }
+    html body #toast-container .toast-progress{ background-color:#fff !important; opacity:.35 !important; }
 </style>

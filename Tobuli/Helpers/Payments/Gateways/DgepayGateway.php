@@ -820,52 +820,121 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
         ];
     }
 
+    /**
+     * MotoTrack: customer SMS after a successful payment - confirms the vehicle is active again.
+     *
+     * Sent through the customer's own SMS gateway when they have one, otherwise through the
+     * system SMS gateway (Setup -> SMS gateway).
+     * The old code called the global sendSMS() helper, which silently does nothing for normal
+     * customers (they have no "SMS gateway" permission) and never uses the system gateway -
+     * so customers never received this SMS after paying.
+     * The text never contains the IMEI, protocol or other technical data.
+     */
     private function sendPaymentSms($subscription)
     {
         try {
+            $subscription = $subscription->fresh(['order', 'user']) ?: $subscription;
             $user = $subscription->user;
 
-            if (!$user || empty($user->phone_number)) {
+            if (!$user || trim((string) $user->phone_number) === '') {
+                \Log::warning('DgepayGateway: payment SMS skipped - customer has no phone number', [
+                    'gateway_id' => $subscription->gateway_id ?? null,
+                ]);
                 return;
             }
 
-            if (!$user->canSendSMS()) {
-                $smsConfig = settings('sms_gateway');
-                if (!$smsConfig || !$smsConfig['enabled'] || !$smsConfig['use_as_system_gateway']) {
+            $body    = $this->paymentSmsText($subscription);
+            $manager = new \Tobuli\Helpers\SMS\SMSGatewayManager();
+
+            if ($user->canSendSMS()) {
+                $manager->loadSender($user)->send($user->phone_number, $body);
+            } else {
+                $system = settings('sms_gateway');
+
+                if (empty($system) || empty($system['enabled'])) {
+                    \Log::warning('DgepayGateway: payment SMS not sent - system SMS gateway is not enabled (Setup -> SMS gateway)', [
+                        'gateway_id' => $subscription->gateway_id,
+                        'user_id'    => $user->id,
+                    ]);
                     return;
                 }
+
+                $manager->loadSender($user, $system)->send($user->phone_number, $body);
             }
 
-            $order = $subscription->order;
-            $plan = $order->plan;
-            $planName = $plan ? $plan->title : 'Plan';
-            $amount = $this->orderAmount($order);
-            $txnId = $subscription->gateway_id;
-
-            $linked = $this->linkedSubscriptions($txnId);
-            $devicesLine = '';
-
-            if ($linked->count()) {
-                foreach ($linked as $l) {
-                    $amount += $l->order ? $this->orderAmount($l->order) : 0;
-                }
-                $amount = round($amount, 2);
-                $devicesLine = "Devices: " . ($linked->count() + 1) . "\n";
-            }
-
-            $body = "Payment successful!\n"
-                . "Plan: {$planName}\n"
-                . $devicesLine
-                . "Amount: {$amount}\n"
-                . "Transaction ID: {$txnId}\n"
-                . "Thank you for your payment.";
-
-            sendSMS($user->phone_number, $body, $user);
-        } catch (Exception $e) {
+            \Log::info('DgepayGateway: payment SMS sent', [
+                'gateway_id' => $subscription->gateway_id,
+                'user_id'    => $user->id,
+            ]);
+        } catch (\Throwable $e) {
             \Log::error('DgepayGateway: SMS send failed', [
-                'error' => $e->getMessage(),
+                'error'           => $e->getMessage(),
                 'subscription_id' => $subscription->id ?? null,
             ]);
+        }
+    }
+
+    /**
+     * "MotoTrack: Payment of Tk 500 received. Bogura LA 15-4717 is active until 18 Nov 2026.
+     *  Ref: MOTO-123-6712ab34cd56f. Thank you."
+     */
+    private function paymentSmsText($subscription): string
+    {
+        $txnId  = $subscription->gateway_id;
+        $orders = collect([$subscription->order])
+            ->concat($this->linkedSubscriptions($txnId)->map(function ($l) { return $l->order; }))
+            ->filter();
+
+        $amount = 0;
+        $devices = collect();
+
+        foreach ($orders as $order) {
+            $amount += $this->orderAmount($order);
+
+            if ($order->entity_type === 'device' && $order->entity_id) {
+                $device = \Tobuli\Entities\Device::find($order->entity_id);
+                if ($device) $devices->push($device);
+            }
+        }
+
+        $amountText = rtrim(rtrim(number_format(round($amount, 2), 2, '.', ''), '0'), '.');
+        $text = "MotoTrack: Payment of Tk {$amountText} received. ";
+
+        if ($devices->count() === 1) {
+            $device  = $devices->first();
+            $vehicle = trim((string) $device->name);
+            $plate   = trim((string) $device->plate_number);
+
+            if ($plate !== '' && strcasecmp($plate, $vehicle) !== 0) {
+                $vehicle .= " ({$plate})";
+            }
+
+            $until = $this->smsExpiryDate($device->expiration_date);
+            $text .= "{$vehicle} is active" . ($until ? " until {$until}" : '') . '. ';
+        } elseif ($devices->count() > 1) {
+            $text .= $devices->count() . ' vehicles are active again. ';
+        } else {
+            $text .= 'Your plan is active. ';
+        }
+
+        $text .= "Ref: {$txnId}. Thank you.";
+
+        return \Tobuli\Helpers\SMS\CustomerSmsText::clean($text);
+    }
+
+    /** Expiry date for the SMS in Bangladesh time, e.g. "18 Nov 2026" (null when unlimited). */
+    private function smsExpiryDate($expiration): ?string
+    {
+        if (empty($expiration) || strpos((string) $expiration, '0000-00-00') === 0) {
+            return null;
+        }
+
+        try {
+            return \Carbon\Carbon::parse($expiration, config('app.timezone'))
+                ->setTimezone('Asia/Dhaka')
+                ->format('d M Y');
+        } catch (\Throwable $e) {
+            return null;
         }
     }
 }

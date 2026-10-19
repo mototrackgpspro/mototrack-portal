@@ -5,6 +5,7 @@ use Formatter;
 use Carbon\Carbon;
 use Tobuli\Entities\EmailTemplate;
 use Tobuli\Entities\SmsTemplate;
+use Tobuli\Helpers\SMS\CustomerSmsText;
 
 abstract class TemplateBuilder
 {
@@ -31,14 +32,27 @@ abstract class TemplateBuilder
             $variables = array_merge($variables, $this->_variablesSMS());
 
 
+        $title = $template->title;
+        $note  = $template->note;
+
+        // MotoTrack: customer SMS never include the tracker IMEI, protocol or SIM number
+        if ($template instanceof SmsTemplate) {
+            $title = CustomerSmsText::cleanTemplate($title);
+            $note  = CustomerSmsText::cleanTemplate($note);
+        }
+
         $result = [
-            'subject' => strtr($template->title, $variables),
-            'body'    => strtr($template->note, $variables),
+            'subject' => strtr($title, $variables),
+            'body'    => strtr($note, $variables),
         ];
 
         array_walk($result, function (&$text) {
             $text = $this->replaceTransTags($text);
         });
+
+        if ($template instanceof SmsTemplate) {
+            $result = array_map([CustomerSmsText::class, 'clean'], $result);
+        }
 
         return $result;
     }
@@ -50,8 +64,14 @@ abstract class TemplateBuilder
         if ($template instanceof EmailTemplate)
             $placeholders =  array_merge($placeholders, $this->_placeholdersEmail());
 
-        if ($template instanceof SmsTemplate)
-            $placeholders =  array_merge($placeholders, $this->_placeholdersSMS());
+        if ($template instanceof SmsTemplate) {
+            $placeholders = array_merge($placeholders, $this->_placeholdersSMS());
+
+            // MotoTrack: IMEI / protocol / SIM placeholders are not offered for SMS templates
+            $placeholders = array_filter($placeholders, function ($key) {
+                return !preg_match('/' . CustomerSmsText::BLOCKED . '/i', $key);
+            }, ARRAY_FILTER_USE_KEY);
+        }
 
         $placeholders['[trans:translation_key]'] = 'Translation of "translation_key"';
 

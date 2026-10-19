@@ -17,7 +17,7 @@
 </style>
 @php $__mtLogo = Appearance::assetFileExists('logo') ? Appearance::getAssetFileUrl('logo') : (Appearance::assetFileExists('favicon') ? Appearance::getAssetFileUrl('favicon') : ''); @endphp
 <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie_light.min.js"></script>
-<script src="{{ asset('assets/js/mt-car-loader.js') }}?v=2"></script>
+<script src="{{ asset('assets/js/mt-car-loader.js') }}?v=3"></script>
 <script>
 (function () {
     var el = document.getElementById('mtPageLoader');

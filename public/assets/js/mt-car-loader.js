@@ -95,3 +95,89 @@
         cleanLogo(logoUrl, function (l) { if (logoDone) return; logoDone = true; clearTimeout(logoTimer); logo = l; start(); });
     };
 })();
+
+/**
+ * Small inline loader (tables / modals / panels): the app's own loader.add() shows a spinning icon.
+ * Replace that icon with a small running car. Falls back to the old spinner if Lottie is missing.
+ */
+(function () {
+    var me = document.currentScript && document.currentScript.src;
+    var JSON_URL = me ? me.replace(/mt-car-loader\.js.*$/, 'running-car.json') : '/assets/js/running-car.json';
+    var jsonPromise = null;
+
+    function carJson() {
+        if (!jsonPromise) {
+            jsonPromise = fetch(JSON_URL, { credentials: 'same-origin' })
+                .then(function (r) { return r.json(); })
+                .catch(function () { jsonPromise = null; return null; });
+        }
+        return jsonPromise;
+    }
+
+    function injectCss() {
+        if (document.getElementById('mtMiniCarCss')) return;
+        var st = document.createElement('style');
+        st.id = 'mtMiniCarCss';
+        st.textContent =
+            '.loading .inner .mt-mini-car{width:min(130px,80%);aspect-ratio:400/225;margin:0 auto;}' +
+            '.loading .inner .mt-mini-car svg{display:block;}' +
+            '.loading.mt-has-car .inner > i.loader{display:none!important;}';
+        document.head.appendChild(st);
+    }
+
+    function mount($loading) {
+        if (!window.lottie || !$loading || !$loading.length) return;
+        var inner = $loading.find('.inner')[0];
+        if (!inner || inner.querySelector('.mt-mini-car')) return;
+
+        injectCss();
+        var box = document.createElement('div');
+        box.className = 'mt-mini-car';
+        inner.appendChild(box);
+
+        carJson().then(function (data) {
+            if (!data || !document.body.contains(box)) { if (box.parentNode) box.parentNode.removeChild(box); return; }
+            try {
+                box.__mtAnim = lottie.loadAnimation({
+                    container: box, renderer: 'svg', loop: true, autoplay: true,
+                    animationData: JSON.parse(JSON.stringify(data))   // lottie changes the data it gets
+                });
+                $loading.addClass('mt-has-car');
+            } catch (e) { if (box.parentNode) box.parentNode.removeChild(box); }
+        });
+    }
+
+    function patch() {
+        var L = window.loader;
+        if (!L || typeof L.add !== 'function' || !window.jQuery) return false;
+        if (L.__mtCar) return true;
+
+        var origAdd = L.add, origRemove = L.remove;
+
+        L.add = function () {
+            var $el = origAdd.apply(this, arguments);
+            try { mount($el); } catch (e) {}
+            return $el;
+        };
+
+        L.remove = function (t, e) {
+            try {
+                var $l = e || jQuery('.loading', jQuery(t));
+                jQuery($l).find('.mt-mini-car').each(function () { if (this.__mtAnim) this.__mtAnim.destroy(); });
+            } catch (x) {}
+            return origRemove.apply(this, arguments);
+        };
+
+        L.__mtCar = true;
+        return true;
+    }
+
+    // core.js may load after this file: keep trying for a while
+    if (!patch()) {
+        var tries = 0, timer = setInterval(function () {
+            if (patch() || ++tries > 200) clearInterval(timer);
+        }, 100);
+        document.addEventListener('DOMContentLoaded', patch);
+        window.addEventListener('load', patch);
+    }
+})();

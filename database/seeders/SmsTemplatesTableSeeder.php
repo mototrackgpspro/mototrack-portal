@@ -54,13 +54,13 @@ class SmsTemplatesTableSeeder extends Seeder {
         SmsTemplate::updateOrCreate(['name' => 'expiring_device'], [
             'name'  => 'expiring_device',
             'title' => 'Device expiration',
-            'note'  => 'Hello,\r\n\r\nDevice [device.name] (IMEI: [device.imei]) is expiring in [days] days',
+            'note'  => 'Hello,\r\n\r\nDevice [device.name] is expiring in [days] days',
         ]);
 
         SmsTemplate::updateOrCreate(['name' => 'expired_device'], [
             'name'  => 'expired_device',
             'title' => 'Device expired',
-            'note'  => 'Hello,\r\n\r\nDevice [device.name] (IMEI: [device.imei]) expired before [days] days',
+            'note'  => 'Hello,\r\n\r\nDevice [device.name] expired before [days] days',
         ]);
 	}
 

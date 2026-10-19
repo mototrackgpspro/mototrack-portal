@@ -717,9 +717,6 @@
                         +   (p.plate && p.plate !== p.device ? row('Plate', esc(p.plate)) : '')
                         +   row('IMEI', esc(p.imei))
                         +   row('<i class="fa fa-power-off pc-red"></i> Power cut', esc(p.time))
-                        +   row('<i class="fa fa-plug pc-green"></i> Power on', p.restored
-                                ? '<span class="pc-ok">' + esc(p.restored_at) + '</span>'
-                                : '<span class="pc-pill pc-pill-cut">Still cut</span>')
                         +   (p.duration ? row(p.restored ? 'Cut for' : 'Cut since', esc(p.duration) + (p.restored ? '' : ' ago')) : '')
                         +   row('Address', p.address ? esc(p.address) : '<span class="pc-muted">Not available</span>')
                         +   row('Location', ll)

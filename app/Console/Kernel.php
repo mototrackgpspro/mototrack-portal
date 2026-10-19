@@ -84,6 +84,12 @@ class Kernel extends ConsoleKernel {
             ->everyMinute()
             ->withoutOverlapping();
 
+        // MotoTrack: GPS device activation SMS are queued on the "send" queue. Without a worker for
+        // that queue they are never sent, so make sure it is processed even if supervisor has none.
+        $schedule->command('queue:work redis --queue=send --tries=1 --stop-when-empty')
+            ->everyMinute()
+            ->withoutOverlapping();
+
         $schedule
             ->exec('systemctl restart supervisord')
             ->hourlyAt(3);

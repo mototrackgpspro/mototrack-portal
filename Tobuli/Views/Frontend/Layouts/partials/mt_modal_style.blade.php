@@ -38,15 +38,16 @@
     .mt-modal .modal-body small,.mt-modal .modal-body .help-block{color:var(--mt-muted);font-size:12px}
     .mt-modal .modal-body .alert{border-radius:8px}
 
-    /* multi-select lists (users, devices...) open inside the page flow instead of floating
-       over the fields below, so nothing overlaps; the card simply grows while the list is open */
-    .mt-modal .modal-body .bootstrap-select select[multiple] ~ .dropdown-menu,
-    .mt-modal .modal-body .bootstrap-select.multiexpand > .dropdown-menu{
-        position:static!important; float:none!important; width:100%!important; min-width:0!important;
-        top:auto!important; left:auto!important; transform:none!important;
-        margin:6px 0 0!important; box-shadow:none!important; border:1px solid var(--mt-line)!important; border-radius:8px!important;
+    /* always-open multi-select lists (users, devices...): their wrapper also has the .form-control class,
+       so it must NOT get the fixed 40px input height above, otherwise the list spills over the fields below */
+    .mt-modal .modal-body .bootstrap-select.form-control.multiexpand,
+    .mt-modal .modal-body .bootstrap-select.form-control:has(> select[multiple]){
+        height:auto!important; padding:0!important; border:0!important; box-shadow:none!important; background:transparent!important;
     }
-    .mt-modal .modal-body .bootstrap-select.dropup select[multiple] ~ .dropdown-menu{ margin:0 0 6px!important; }
+    .mt-modal .modal-body .bootstrap-select.form-control.multiexpand > .dropdown-menu{
+        position:relative!important; float:none!important; width:100%!important; margin:0!important;
+        border:1px solid var(--mt-line)!important; border-radius:8px!important; box-shadow:none!important; overflow:hidden;
+    }
 
     /* card section (used by the redesigned modals) */
     .mt-modal .mt-section{border:1px solid var(--mt-line);border-radius:12px;padding:16px 18px 4px;margin-bottom:16px;background:#fff}

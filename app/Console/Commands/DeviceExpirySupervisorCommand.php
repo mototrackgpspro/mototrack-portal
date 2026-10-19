@@ -97,7 +97,7 @@ class DeviceExpirySupervisorCommand extends Command
 
                 if (Cache::has($cacheKey)) { $this->debug("$utag -> SKIP: already sent today"); continue; }
 
-                $body = $this->expiryMessage($device, $expiryDay, $daysLeft);
+                $body = \Tobuli\Helpers\SMS\CustomerSmsText::clean($this->expiryMessage($device, $expiryDay, $daysLeft));
 
                 if ($this->option('dry-run')) {
                     $this->debug("$utag -> WOULD SEND to {$user->phone_number} via " . $this->gatewayLabel($user));
@@ -204,7 +204,7 @@ class DeviceExpirySupervisorCommand extends Command
                 $cacheKey = "device_expired_sms:{$device->id}:{$user->id}:" . $expiryDay->format('Y-m-d');
                 if (Cache::has($cacheKey)) { $this->debug("$utag -> expired SMS SKIP: already sent"); continue; }
 
-                $body = $this->expiredMessage($device, $expiryDay);
+                $body = \Tobuli\Helpers\SMS\CustomerSmsText::clean($this->expiredMessage($device, $expiryDay));
 
                 if ($this->option('dry-run')) {
                     $this->debug("$utag -> WOULD SEND expired SMS to {$user->phone_number}: {$body}");

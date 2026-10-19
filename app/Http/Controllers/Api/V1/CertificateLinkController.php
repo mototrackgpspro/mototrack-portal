@@ -19,8 +19,25 @@ use App\Http\Controllers\Controller;
  */
 class CertificateLinkController extends Controller
 {
+    /**
+     * Turned off for now: every tap on View / Download in the app shows MESSAGE below instead of the certificate.
+     * To turn the certificates back on later, set this to true and upload this file (no app update needed).
+     */
+    const ENABLED = false;
+
+    /**
+     * The text the app shows while the certificates are turned off. Do not use the words "not found" or "404"
+     * here: the app replaces a message with those words by its own "not available yet" text.
+     */
+    const MESSAGE = 'Certificates will be available soon. Please contact MotoTrack support if you need one now.';
+
     public function index()
     {
+        if (!self::ENABLED) {
+            // HTTP 200 with status 0: the app shows "message" as it is
+            return response()->json(['status' => 0, 'message' => self::MESSAGE], 200);
+        }
+
         $deviceId = request()->input('device_id') ?: request()->input('vehicle_id');
 
         if (empty($deviceId) || !is_numeric($deviceId)) {

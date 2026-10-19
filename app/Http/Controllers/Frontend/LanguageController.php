@@ -12,8 +12,11 @@ class LanguageController extends Controller
             return $language['title'];
         });
 
-        $languages = array_filter($languages, function ($language) {
-            return $language['active'];
+        // MotoTrack: only English (UK) and Bengali are offered in the "Choose language" list
+        $allowed = ['uk', 'bn'];
+
+        $languages = array_filter($languages, function ($language) use ($allowed) {
+            return $language['active'] && in_array($language['key'], $allowed);
         });
 
         return View::make('front::Languages.index', compact('languages'));
