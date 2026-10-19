@@ -53,101 +53,11 @@
                     </div>
                 </div>
 
-                <div class="col-xs-6">
-                    <div class="form-group">
-                        {!! Form::label('template_color', trans('validation.attributes.template_color'), ['class' => 'col-xs-12 control-label"']) !!}
-                        <div class="col-xs-12">
-                            {!! Form::select('template_color', config('tobuli.template_colors'), Appearance::getSetting('template_color'), ['class' => 'form-control']) !!}
-                        </div>
-                    </div>
-                </div>
+                
             </div>
 
         </div>
-        <div class="ms-card">
-        <div class="ms-section"><span class="ms-ico"><i class="fa fa-sign-in"></i></span><div><b>Login Page</b><small>Logo, background image and colours of the sign-in page</small></div></div>
 
-            <div class="row">
-                <div class="col-xs-6">
-                    <div class="form-group">
-                        {!! Form::label(null, trans('validation.attributes.login_page_logo'), ['class' => 'col-xs-12 control-label"']) !!}
-                        <div class="col-xs-12">
-                            <div class="form-image">
-                                <div class="form-image-controls">
-                                    <label for="login_page_logo" class="btn btn-default"><i class="icon upload"></i></label>
-                                    {{--
-                                    <button class="btn btn-default"><i class="icon delete"></i></button>
-                                    --}}
-                                </div>
-                                @if (Appearance::getAssetFilePath('logo-main'))
-                                <img src="{{ Appearance::getAssetFileUrl('logo-main') }}" alt="Logo" class="img-responsive" id="img-login-page-logo">
-                                @endif
-                                <img src="{{ asset('assets/images/no-image.jpg') }}" class="no-image img-responsive">
-                                {!! Form::file('login_page_logo', ['class' => 'hidden', 'accept' => 'image/*', 'id' => 'login_page_logo', 'onChange' => 'readImage(this, "#img-login-page-logo")']) !!}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-xs-6">
-                    <div class="form-group">
-                        {!! Form::label(null, trans('validation.attributes.background'), ['class' => 'col-xs-12 control-label"']) !!}
-                        <div class="col-xs-12">
-                            <div class="form-image">
-                                <div class="form-image-controls">
-                                    <label for="background" class="btn btn-default"><i class="icon upload"></i></label>
-                                    {{--
-                                    <button class="btn btn-default"><i class="icon delete"></i></button>
-                                    --}}
-                                </div>
-                                @if (Appearance::getAssetFilePath('background'))
-                                <img src="{{ Appearance::getAssetFileUrl('background') }}" alt="Logo" class="img-responsive" id="img-backgroud">
-                                @endif
-                                <img src="{{ asset('assets/images/no-image.jpg') }}" class="no-image img-responsive">
-                                {!! Form::file('background', ['class' => 'hidden', 'accept' => 'image/*', 'id' => 'background', 'onChange' => 'readImage(this, "#img-backgroud")']) !!}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-xs-6">
-                    <div class="form-group">
-                        {!! Form::label('login_page_text_color', trans('validation.attributes.login_page_text_color'), ['class' => 'col-xs-12 control-label"']) !!}
-                        <div class="col-xs-12">
-                            {!! Form::text('login_page_text_color', Appearance::getSetting('login_page_text_color'), ['class' => 'form-control colorpicker']) !!}
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-xs-6">
-                    <div class="form-group">
-                        {!! Form::label('login_page_background_color', trans('validation.attributes.login_page_background_color'), ['class' => 'col-xs-12 control-label"']) !!}
-                        <div class="col-xs-12">
-                            {!! Form::text('login_page_background_color', Appearance::getSetting('login_page_background_color'), ['class' => 'form-control colorpicker']) !!}
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-xs-6">
-                    <div class="form-group">
-                        {!! Form::label('login_page_panel_background_color', trans('validation.attributes.login_page_panel_background_color'), ['class' => 'col-xs-12 control-label"']) !!}
-                        <div class="col-xs-12">
-                            {!! Form::text('login_page_panel_background_color', Appearance::getSetting('login_page_panel_background_color'), ['class' => 'form-control colorpicker']) !!}
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-xs-6">
-                    <div class="form-group">
-                        {!! Form::label('login_page_panel_transparency', trans('validation.attributes.login_page_panel_transparency'), ['class' => 'col-xs-12 control-label"']) !!}
-                        <div class="col-xs-12">
-                            {!! Form::selectRange('login_page_panel_transparency', 0, 100, Appearance::getSetting('login_page_panel_transparency'), ['class' => 'form-control']) !!}
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-        </div>
         <div class="ms-card">
         <div class="ms-section"><span class="ms-ico"><i class="fa fa-font"></i></span><div><b>Texts &amp; App Links</b><small>Welcome text, footer text and mobile app store links</small></div></div>
             <div class="form-group">

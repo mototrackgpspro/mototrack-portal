@@ -11,7 +11,9 @@ class VerifyCsrfToken extends BaseVerifier
      *
      * @var bool
      */
-    protected $addHttpCookie = true;
+    // MotoTrack: off - the front-end sends the token from <meta name="csrf-token">, and the
+    // XSRF-TOKEN cookie only identifies the site as Laravel
+    protected $addHttpCookie = false;
 
     protected $except = [
         'payments/*/webhook',

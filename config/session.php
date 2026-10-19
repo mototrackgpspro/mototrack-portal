@@ -111,7 +111,8 @@ return [
 	|
 	*/
 
-	'cookie' => 'laravel_session',
+	// MotoTrack: neutral name so the site is not identified as Laravel by its cookie
+	'cookie' => env('SESSION_COOKIE', 'mt_sid'),
 
 	/*
 	|--------------------------------------------------------------------------
