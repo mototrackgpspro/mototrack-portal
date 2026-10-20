@@ -47,7 +47,7 @@ function getNavigation() {
     #Objects
     if (Auth::User()->can('view', new \Tobuli\Entities\Device())) {
         $items[] = [
-            'title' => '<i class="icon device"></i> ' . '<span class="text">' . trans('admin.objects') . ' (' . Arr::get($stats, 'online_devices', 0) . '/' . Arr::get($stats, 'total_devices', 0) . ')</span>',
+            'title' => '<i class="icon device"></i> ' . '<span class="text">' . 'Devices' . ' (' . Arr::get($stats, 'online_devices', 0) . '/' . Arr::get($stats, 'total_devices', 0) . ')</span>',
             'route' => 'admin.objects.index',
             'childs' => []
         ];
@@ -330,7 +330,7 @@ function getNavigation() {
             ];
 
             $items['setup']['childs'][] = [
-                'title' => '<span class="text">' .  trans('admin.device_plans') . '</span>',
+                'title' => '<span class="text">' .  'Monthly Plans' . '</span>',
                 'route' => 'admin.device_plan.index',
                 'childs' => []
             ];

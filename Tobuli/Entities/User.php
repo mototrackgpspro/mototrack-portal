@@ -144,6 +144,11 @@ class User extends AbstractEntity implements
         }
 
         static::saving(function ($user) {
+            // MotoTrack: every account (new or edited) always uses Bangladesh time, UTC +6:00
+            if ($bdTimezoneId = self::bdTimezoneId()) {
+                $user->timezone_id = $bdTimezoneId;
+            }
+
             if ($user->isDirty('password')) {
                 while(self::where([
                     'api_hash' => $hash = Hash::make("{$user->email}:{$user->password}")
@@ -238,6 +243,23 @@ class User extends AbstractEntity implements
     public function setExpirationDateAttribute($value)
     {
         $this->attributes['subscription_expiration'] = $value;
+    }
+
+    /** MotoTrack: id of the "UTC +6:00" (Bangladesh) timezone row, looked up once per request. */
+    public static function bdTimezoneId(): ?int
+    {
+        static $id = false;
+
+        if ($id === false) {
+            try {
+                $id = Timezone::where('zone', '+6hours')->value('id');
+                $id = $id ? (int) $id : null;
+            } catch (\Throwable $e) {
+                $id = null;
+            }
+        }
+
+        return $id;
     }
 
     //to keep existing functionality
