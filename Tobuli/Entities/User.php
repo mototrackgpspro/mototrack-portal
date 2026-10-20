@@ -144,7 +144,9 @@ class User extends AbstractEntity implements
         }
 
         static::saving(function ($user) {
-            // MotoTrack: every account (new or edited) always uses Bangladesh time, UTC +6:00
+            // MotoTrack: all times are STORED in Bangladesh time (server, PHP, MySQL and Traccar all run on
+            // Asia/Dhaka), so every account uses "UTC 00:00" = show the stored time as it is, no conversion.
+            // A +6:00 account would add Bangladesh time twice. Applied to new and edited accounts.
             if ($bdTimezoneId = self::bdTimezoneId()) {
                 $user->timezone_id = $bdTimezoneId;
             }
@@ -245,14 +247,14 @@ class User extends AbstractEntity implements
         $this->attributes['subscription_expiration'] = $value;
     }
 
-    /** MotoTrack: id of the "UTC +6:00" (Bangladesh) timezone row, looked up once per request. */
+    /** MotoTrack: id of the "UTC 00:00" timezone row (no conversion - times are stored in Bangladesh time). */
     public static function bdTimezoneId(): ?int
     {
         static $id = false;
 
         if ($id === false) {
             try {
-                $id = Timezone::where('zone', '+6hours')->value('id');
+                $id = Timezone::where('zone', '+0hours')->value('id');
                 $id = $id ? (int) $id : null;
             } catch (\Throwable $e) {
                 $id = null;

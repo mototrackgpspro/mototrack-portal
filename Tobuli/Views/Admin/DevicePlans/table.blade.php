@@ -5,6 +5,7 @@
             {!! tableHeader('validation.attributes.title') !!}
             {!! tableHeader('validation.attributes.price') !!}
             {!! tableHeader('validation.attributes.duration_value') !!}
+            <th>Offer</th>
             {!! tableHeader('validation.attributes.active') !!}
             {!! tableHeader('admin.actions', 'style="text-align: right;"') !!}
         </tr>
@@ -15,8 +16,20 @@
             @foreach ($items as $item)
                 <tr>
                     <td>{!! $item->title !!}</td>
-                    <td>{!! $item->price !!}</td>
+                    <td>
+                        {{ $item->price }}
+                        @if ($item->hasDiscount())
+                            <small style="text-decoration:line-through;color:#98a2b3;margin-left:4px">{{ $item->regular_price }}</small>
+                        @endif
+                    </td>
                     <td>{!! $item->duration_text !!}</td>
+                    <td>
+                        @if ($item->offer_text)
+                            <span class="label label-success">{{ $item->offer_text }}</span>
+                        @else
+                            -
+                        @endif
+                    </td>
                     <td>{!! trans('admin.'.($item->active ? 'yes' : 'no')) !!}</td>
                     <td class="actions">
                         <div class="btn-group dropdown droparrow" data-position="fixed">
@@ -45,7 +58,7 @@
             @endforeach
         @else
             <tr class="">
-                <td class="no-data" colspan="5">
+                <td class="no-data" colspan="6">
                     {!! trans('admin.no_data') !!}
                 </td>
             </tr>

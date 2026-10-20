@@ -6,7 +6,9 @@ use Tobuli\Traits\Orderable;
 
 class DevicePlan extends AbstractEntity
 {
-    use Orderable;
+    use Orderable {
+        calculateExpirationDate as baseCalculateExpirationDate;
+    }
 
     protected static DevicePlanTemplate $templateBuilder;
 
@@ -20,7 +22,62 @@ class DevicePlan extends AbstractEntity
         'description',
         'active',
         'template',
+        // MotoTrack offers
+        'regular_price',     // price before discount (what the customer would normally pay)
+        'discount_percent',  // e.g. 10 = 10 % off; `price` is the amount the customer really pays
+        'bonus_value',       // free months given with this plan, e.g. Yearly Plan + 1 free month
     ];
+
+    /** MotoTrack: number of free months given with this plan (0 = none). */
+    public function getFreeMonthsAttribute(): int
+    {
+        return max(0, (int) ($this->attributes['bonus_value'] ?? 0));
+    }
+
+    /**
+     * MotoTrack: plan duration + free months, e.g. Yearly Plan (1 year) + 1 free month = 13 months.
+     * Used whenever a subscription is activated or extended (web, app, payment links, admin).
+     */
+    public function calculateExpirationDate($startDate)
+    {
+        $expiration = \Carbon\Carbon::parse($this->baseCalculateExpirationDate($startDate));
+
+        if ($this->free_months > 0) {
+            $expiration->addMonths($this->free_months);
+        }
+
+        return $expiration->toDateTimeString();
+    }
+
+    /** MotoTrack: works out `price` from the regular price and the discount, for the admin form. */
+    public static function priceAfterDiscount($regularPrice, $discountPercent): float
+    {
+        $regularPrice = max(0, (float) $regularPrice);
+        $discountPercent = min(100, max(0, (float) $discountPercent));
+
+        return round($regularPrice * (100 - $discountPercent) / 100, 2);
+    }
+
+    public function hasDiscount(): bool
+    {
+        return (float) $this->discount_percent > 0 && (float) $this->regular_price > (float) $this->price;
+    }
+
+    /** "10% off · 1 month free", or null when the plan has no offer */
+    public function getOfferTextAttribute(): ?string
+    {
+        $parts = [];
+
+        if ($this->hasDiscount()) {
+            $parts[] = rtrim(rtrim(number_format((float) $this->discount_percent, 2, '.', ''), '0'), '.') . '% off';
+        }
+
+        if ($this->free_months > 0) {
+            $parts[] = $this->free_months . ($this->free_months === 1 ? ' month free' : ' months free');
+        }
+
+        return $parts ? implode(' · ', $parts) : null;
+    }
 
     public function deviceTypes()
     {

@@ -17,6 +17,11 @@ class DevicePlansController extends Controller
                     'id'              => (int) $plan->id,
                     'title'           => $plan->title,
                     'price'           => $plan->price,
+                    // MotoTrack offers (price above is already after the discount)
+                    'regular_price'    => $plan->regular_price !== null ? (float) $plan->regular_price : (float) $plan->price,
+                    'discount_percent' => (float) $plan->discount_percent,
+                    'free_months'      => $plan->free_months,
+                    'offer_text'       => $plan->offer_text,
                     'duration_type'   => $plan->duration_type,
                     'duration_value'  => $plan->duration_value,
                     'duration_text'   => $plan->duration_text,

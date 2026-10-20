@@ -142,7 +142,7 @@ class VehiclesController extends Controller
         $hours = (int) request('hours', 3);
         $hours = max(1, min($hours ?: 3, 24));
 
-        $key = 'vehicles:recent-activity:v4:' . $this->user->id . ':' . $hours;
+        $key = 'vehicles:recent-activity:v5:' . $this->user->id . ':' . $hours;
 
         // TEMPORARY: ?debug=1 shows what the server sees for each vehicle (no cache). Remove after checking.
         if (request('debug')) {
@@ -228,7 +228,7 @@ class VehiclesController extends Controller
 
             $minSpeed = max(1, (float) $device->min_moving_speed);
             $last = $device->positions()
-                ->where('time', '>=', gmdate('Y-m-d H:i:s', $sinceStamp - $offset))
+                ->where('time', '>=', date('Y-m-d H:i:s', $sinceStamp - $offset)) // stored in Bangladesh time
                 ->where('speed', '>=', $minSpeed)
                 ->max('time');
 

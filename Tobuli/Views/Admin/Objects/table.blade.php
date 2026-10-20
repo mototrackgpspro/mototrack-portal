@@ -187,7 +187,7 @@
                         <div class="btn-group dropdown droparrow" data-position="fixed">
                             <i class="btn icon edit" data-toggle="dropdown" aria-haspopup="true"
                                aria-expanded="true"></i>
-                            <ul class="dropdown-menu" style="max-height:70vh;overflow-y:auto">
+                            <ul class="dropdown-menu mt-actions-menu">
                                 @if( Auth::User()->perm('devices', 'edit') )
                                     <li>
                                         <a href="javascript:" data-modal="devices_edit"
@@ -368,5 +368,79 @@
         if (!window.__expCountdownTimer) {
             window.__expCountdownTimer = setInterval(tick, 60000);
         }
+    })();
+</script>
+
+{{-- MotoTrack: keep the Actions menu fully on screen. The page's own code puts the menu at a fixed position
+     below the button; for rows near the bottom it then runs off the screen. After it is shown we place it
+     ourselves: below the button if it fits, otherwise above it, otherwise on the bigger side with scrolling. --}}
+<script>
+    (function () {
+        if (window.__mtActionsMenuFix2) {
+            return;
+        }
+        window.__mtActionsMenuFix2 = true;
+
+        var GAP = 8;
+
+        function set(el, prop, value) {
+            el.style.setProperty(prop, value, 'important');
+        }
+
+        function place(group) {
+            var toggle = group.querySelector('[data-toggle="dropdown"]');
+            var menu = group.querySelector('.dropdown-menu');
+            if (!toggle || !menu || !group.classList.contains('open')) {
+                return;
+            }
+
+            group.classList.remove('up');
+            set(menu, 'max-height', 'none');
+            set(menu, 'overflow-y', 'auto');
+
+            var viewH = window.innerHeight;
+            var t = toggle.getBoundingClientRect();
+            var height = menu.scrollHeight;
+            var width = menu.offsetWidth;
+            var below = viewH - t.bottom - GAP;
+            var above = t.top - GAP;
+            var top;
+
+            if (height <= below) {
+                top = t.bottom + 2;
+            } else if (height <= above) {
+                top = t.top - height - 2;
+            } else if (above > below) {
+                top = GAP;
+                set(menu, 'max-height', (above - 2) + 'px');
+            } else {
+                top = t.bottom + 2;
+                set(menu, 'max-height', below + 'px');
+            }
+
+            set(menu, 'position', 'fixed');
+            set(menu, 'top', top + 'px');
+            set(menu, 'bottom', 'auto');
+            set(menu, 'right', 'auto');
+            set(menu, 'margin', '0');
+            set(menu, 'left', Math.max(GAP, Math.min(t.right - width, window.innerWidth - width - GAP)) + 'px');
+        }
+
+        function later(group) {
+            [0, 50, 150].forEach(function (ms) {
+                setTimeout(function () { place(group); }, ms);
+            });
+        }
+
+        $(document).on('shown.bs.dropdown', 'td.actions .btn-group', function () {
+            later(this);
+        });
+        $(document).on('click', 'td.actions [data-toggle="dropdown"]', function () {
+            later(this.closest('.btn-group'));
+        });
+        // close an open menu when the page or the table scrolls, so it never floats away from its row
+        $(window).on('scroll', function () {
+            $('td.actions .btn-group.open [data-toggle="dropdown"]').dropdown('toggle');
+        });
     })();
 </script>

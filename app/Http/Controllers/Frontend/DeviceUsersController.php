@@ -21,6 +21,11 @@ class DeviceUsersController extends Controller
 
     public function index(Request $request)
     {
+        // MotoTrack: new device form - the admin is ticked by default
+        if ($this->user->isAdmin()) {
+            $this->usersLoader->setPreselectedIds([$this->user->id]);
+        }
+
         $items = $this->usersLoader->get();
 
         return response()->json($items);

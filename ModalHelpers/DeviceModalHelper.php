@@ -278,6 +278,11 @@ class DeviceModalHelper extends ModalHelper
 
         $device = $this->deviceService->create($this->data);
 
+        // MotoTrack: the admin who adds a device always keeps it (other users are optional)
+        if (!$this->api && $this->user->isAdmin()) {
+            $device->users()->syncWithoutDetaching([$this->user->id]);
+        }
+
         if ($this->data['configure_device'] ?? false) {
             $this->configureDevice($device);
         }
@@ -450,7 +455,7 @@ class DeviceModalHelper extends ModalHelper
             $table = $traccar->getTable();
             $connection = $traccar->getConnectionName();
             $schema = \Schema::connection($connection);
-            $baseline = gmdate('Y-m-d H:i:s', time() - 600);
+            $baseline = date('Y-m-d H:i:s', time() - 600); // Bangladesh time, like every stored time
 
             $update = [];
 

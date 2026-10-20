@@ -30,6 +30,7 @@ class DevicePlanController extends BaseController
 
     public function store()
     {
+        $this->applyOffer();
         AdminDevicePlanValidator::validate('create', $this->data);
         $item = DevicePlan::create($this->data);
 
@@ -59,6 +60,7 @@ class DevicePlanController extends BaseController
 
     public function update()
     {
+        $this->applyOffer();
         AdminDevicePlanValidator::validate('update', $this->data);
         $item = DevicePlan::find($this->data['id']);
         $item->update($this->data);
@@ -98,6 +100,27 @@ class DevicePlanController extends BaseController
         settings('main_settings.group_device_plans', ! $status);
 
         return response()->json(['status' => 1]);
+    }
+
+    /**
+     * MotoTrack: the form sends the regular price and discount %.
+     * `price` (what the customer pays everywhere: web, app, payment links) = regular price - discount.
+     */
+    private function applyOffer(): void
+    {
+        if (array_key_exists('regular_price', $this->data) && $this->data['regular_price'] !== '' && $this->data['regular_price'] !== null) {
+            $discount = $this->data['discount_percent'] ?? 0;
+            $discount = ($discount === '' || $discount === null) ? 0 : min(100, max(0, (float) $discount));
+
+            $this->data['regular_price']    = round((float) $this->data['regular_price'], 2);
+            $this->data['discount_percent'] = $discount;
+            $this->data['price']            = DevicePlan::priceAfterDiscount($this->data['regular_price'], $discount);
+        }
+
+        if (array_key_exists('bonus_value', $this->data)) {
+            $this->data['bonus_value'] = max(0, (int) $this->data['bonus_value']); // free months
+            $this->data['bonus_type']  = 'months';
+        }
     }
 
     private function getReplacers(DevicePlan $item): array

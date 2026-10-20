@@ -67,8 +67,8 @@ class CustomerVehicleTransformer extends BaseTransformer {
 
     /**
      * Unix seconds of a date-time that Traccar wrote (traccar_devices.time, moved_at, engine_changed_at, positions.time).
-     * Traccar always writes UTC, but this app runs in Asia/Dhaka, so a plain strtotime() would read it as Bangladesh
-     * time and come out 6 hours early. null for an empty or broken value (0000-00-00 ...).
+     * All times are stored in Bangladesh time, like the server clock. null for an empty or broken value (0000-00-00 ...).
+     * (The name is kept so existing callers do not change.)
      */
     public static function utcStamp($value)
     {
@@ -76,7 +76,9 @@ class CustomerVehicleTransformer extends BaseTransformer {
             return null;
         }
 
-        $stamp = strtotime($value . ' UTC');
+        // MotoTrack: all times are now stored in Bangladesh time (Traccar decoder.timezone removed),
+        // the same clock PHP runs on, so a plain strtotime() gives the true unix time.
+        $stamp = strtotime((string) $value);
 
         return $stamp ?: null;
     }

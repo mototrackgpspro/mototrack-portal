@@ -130,6 +130,7 @@ class ClientsController extends BaseController
                     $query->where('devices.imei', 'LIKE', '%' . $input['search_device'] . '%');
                 });
             })
+            ->orderByRaw('users.group_id = 1 DESC') // MotoTrack: admin accounts always first
             ->toPaginator($input['limit'], $sort['sort_by'], $sort['sort']);
 
         $section = $this->section;

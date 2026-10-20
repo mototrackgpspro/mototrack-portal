@@ -17,6 +17,9 @@ class UsersLoader extends EnityLoader
 
     protected $orderStored = true;
 
+    /** MotoTrack: user ids shown as ticked by default (the admin, when a new device is added) */
+    protected $preselectedIds = [];
+
     public function __construct(User $user)
     {
         $this->user = $user;
@@ -62,7 +65,32 @@ class UsersLoader extends EnityLoader
 
     protected function scopeOrderDefault($query)
     {
-        // users without email go last instead of first
-        return $query->orderByRaw('users.email IS NULL')->orderBy('users.email', 'asc');
+        // MotoTrack: admin accounts first, then users without email go last instead of first
+        return $query->orderByRaw('users.group_id = 1 DESC')
+            ->orderByRaw('users.email IS NULL')
+            ->orderBy('users.email', 'asc');
+    }
+
+    /** MotoTrack: tick these users by default (unless the person changed them in the list). */
+    public function setPreselectedIds(array $ids): self
+    {
+        $this->preselectedIds = array_map('intval', $ids);
+
+        return $this;
+    }
+
+    protected function applySelected(\Illuminate\Pagination\LengthAwarePaginator $items)
+    {
+        if ($this->preselectedIds) {
+            $items->setCollection($items->getCollection()->transform(function ($item) {
+                if (in_array((int) $item->id, $this->preselectedIds, true)) {
+                    $item->selected = true;
+                }
+
+                return $item;
+            }));
+        }
+
+        parent::applySelected($items);
     }
 }
