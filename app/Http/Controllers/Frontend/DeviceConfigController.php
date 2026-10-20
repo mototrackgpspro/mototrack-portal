@@ -132,6 +132,128 @@ class DeviceConfigController extends Controller
         }
     }
 
+    /**
+     * MotoTrack: "SMS command" window opened from the Devices table Actions menu.
+     * The command list is in config/mt_sms_commands.php.
+     */
+    public function smsCommand($deviceId, $command = null)
+    {
+        if (! $this->canConfigure()) {
+            throw new PermissionException(['id' => trans('front.dont_have_permission')]);
+        }
+
+        $device = Device::find($deviceId);
+        $this->checkException('devices', 'show', $device);
+        $this->requireSimNumber($device);
+
+        $options = [];
+        $map = [];
+
+        foreach (config('mt_sms_commands', []) as $group => $items) {
+            foreach ($items as $key => $item) {
+                $options[$group][$key] = $item['label'];
+                $map[$key] = [
+                    'commands' => $item['commands'],
+                    'note'     => $item['note'] ?? '',
+                    'danger'   => ! empty($item['danger']),
+                ];
+            }
+        }
+
+        if (! isset($map[$command])) {
+            $command = key($map);
+        }
+
+        return view('front::DeviceConfig.sms_command', [
+            'device'  => $device,
+            'options' => $options,
+            'map'     => $map,
+            'command' => $command,
+        ]);
+    }
+
+    public function sendSmsCommand()
+    {
+        if (! $this->canConfigure()) {
+            throw new PermissionException(['id' => trans('front.dont_have_permission')]);
+        }
+
+        $device = Device::find($this->data['device_id'] ?? null);
+        $this->checkException('devices', 'show', $device);
+        $this->requireSimNumber($device);
+
+        $item = $this->findSmsCommand($this->data['command'] ?? null);
+
+        if (! $item) {
+            throw new ValidationException(['command' => 'Choose a command.']);
+        }
+
+        try {
+            $smsSenderService = $this->loadSmsSender();
+        } catch (ValidationException $e) {
+            throw new ValidationException([
+                'command' => 'No SMS gateway is set up, so the command cannot be sent. Turn it on in Setup -> SMS gateway.',
+            ]);
+        }
+
+        $this->configService
+            ->setSmsManager($smsSenderService)
+            ->configureDevice($device->sim_number, [], $item['commands'], [
+                'device' => $device,
+                'config' => (object) ['id' => null, 'brand' => 'SMS command:', 'model' => $item['label']],
+                'user'   => Auth::user(),
+                'source' => 'Devices list',
+            ]);
+
+        return ['status' => 2, 'log_id' => $this->configService->getLastLogId()];
+    }
+
+    /**
+     * MotoTrack: sending result of an SMS command (read by the SMS command window every 2 seconds).
+     * status: queued -> sending -> sent | partial | failed
+     */
+    public function smsCommandStatus($logId)
+    {
+        if (! $this->canConfigure()) {
+            throw new PermissionException(['id' => trans('front.dont_have_permission')]);
+        }
+
+        $log = \DB::table(\Tobuli\Services\DeviceActivationLog::TABLE)->find($logId);
+
+        if (! $log || (! $this->user->isAdmin() && (int) $log->user_id !== (int) $this->user->id)) {
+            return response()->json(['status' => 0, 'error' => 'Not found'], 404);
+        }
+
+        return [
+            'status'   => 1,
+            'state'    => $log->status,
+            'commands' => json_decode($log->commands, true) ?: [],
+            'results'  => json_decode((string) $log->results, true) ?: [],
+            'error'    => $log->error,
+            'sent_at'  => $log->sent_at,
+        ];
+    }
+
+    private function findSmsCommand($key)
+    {
+        foreach (config('mt_sms_commands', []) as $items) {
+            if ($key && isset($items[$key])) {
+                return $items[$key];
+            }
+        }
+
+        return null;
+    }
+
+    private function requireSimNumber($device)
+    {
+        if (trim((string) $device->sim_number) === '') {
+            throw new ValidationException([
+                'sim_number' => 'This device has no SIM number. Add the SIM number in Edit first.',
+            ]);
+        }
+    }
+
     public function getApnData($id)
     {
         $item = ApnConfig::find($id, ['apn_name', 'apn_username', 'apn_password']);

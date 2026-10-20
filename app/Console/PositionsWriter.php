@@ -151,11 +151,18 @@ class PositionsWriter
         $data['speed'] = floatval($data['speed']) * 1.852;
 
         if ($data['ack']) {
-            if ( ! empty($data['deviceTime'])) {
-                $data['device_time'] = date('Y-m-d H:i:s', $data['deviceTime'] / 1000);
-            }
-            else {
-                $data['device_time'] = null;
+            // MotoTrack: a packet without a GPS fix (heartbeat, GT06 info/ICCID packet after login or RESET#)
+            // has no real GPS time - Traccar fills in the server "now", which this server turns into LOCAL time
+            // (app timezone Asia/Dhaka) while GPS fixes are stored in UTC. That pushed the device time ~6 h
+            // into the future and every following real GPS fix was treated as old history (not shown on map).
+            // Keep the device's last GPS time instead; a brand-new device starts from UTC "now".
+            $previous = $this->device->getDeviceTime();
+            $utcNow   = gmdate('Y-m-d H:i:s');
+
+            if ($previous && strtotime($previous) <= strtotime($utcNow) + 600) {
+                $data['device_time'] = $previous;
+            } else {
+                $data['device_time'] = $utcNow;
             }
         } else {
             $data['device_time'] = date('Y-m-d H:i:s', $data['fixTime'] / 1000);

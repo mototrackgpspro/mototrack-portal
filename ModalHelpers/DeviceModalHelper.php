@@ -420,9 +420,62 @@ class DeviceModalHelper extends ModalHelper
             ]);
         }
 
+        $oldImei = trim((string) $item->imei);
+
         $this->deviceService->update($item, $this->data);
 
+        // MotoTrack: a different tracker was put on this device -> start its times clean
+        if (array_key_exists('imei', $this->data) && trim((string) $this->data['imei']) !== '' && trim((string) $this->data['imei']) !== $oldImei) {
+            $this->resetTrackerTimes($item);
+        }
+
         return ['status' => 1, 'id' => $item->id];
+    }
+
+    /**
+     * MotoTrack: when the IMEI changes (tracker replaced), the "latest time" saved from the old tracker
+     * can be wrong (e.g. local time instead of UTC = hours in the future). GPSWox only shows a new GPS fix
+     * when it is newer than that time, so the new tracker's positions would be ignored and the map
+     * would not update. Reset the times to 10 minutes ago (UTC) so the next fix becomes the current one.
+     * The last location is kept (same vehicle).
+     */
+    private function resetTrackerTimes(Device $item): void
+    {
+        try {
+            if (! $item->traccar_device_id) {
+                return;
+            }
+
+            $traccar = $item->traccar()->getRelated();
+            $table = $traccar->getTable();
+            $connection = $traccar->getConnectionName();
+            $schema = \Schema::connection($connection);
+            $baseline = gmdate('Y-m-d H:i:s', time() - 600);
+
+            $update = [];
+
+            foreach (['time', 'device_time'] as $column) {
+                if ($schema->hasColumn($table, $column)) {
+                    $update[$column] = $baseline;
+                }
+            }
+
+            // other "last ... at" times: only fix the ones that are in the future
+            $optional = ['moved_at', 'stoped_at', 'move_begin_at', 'stop_begin_at', 'parked_end_at',
+                'engine_on_at', 'engine_off_at', 'engine_changed_at'];
+
+            foreach ($optional as $column) {
+                if ($schema->hasColumn($table, $column)) {
+                    $update[$column] = \DB::raw('IF(`' . $column . '` > \'' . $baseline . '\', \'' . $baseline . '\', `' . $column . '`)');
+                }
+            }
+
+            if ($update) {
+                \DB::connection($connection)->table($table)->where('id', $item->traccar_device_id)->update($update);
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('MotoTrack resetTrackerTimes device ' . $item->id . ': ' . $e->getMessage());
+        }
     }
 
     public function resetAppUuid(int $id): array

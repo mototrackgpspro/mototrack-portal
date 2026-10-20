@@ -187,7 +187,7 @@
                         <div class="btn-group dropdown droparrow" data-position="fixed">
                             <i class="btn icon edit" data-toggle="dropdown" aria-haspopup="true"
                                aria-expanded="true"></i>
-                            <ul class="dropdown-menu">
+                            <ul class="dropdown-menu" style="max-height:70vh;overflow-y:auto">
                                 @if( Auth::User()->perm('devices', 'edit') )
                                     <li>
                                         <a href="javascript:" data-modal="devices_edit"
@@ -203,6 +203,29 @@
                                             Activation command
                                         </a>
                                     </li>
+                                    {{-- MotoTrack: GT06 SMS commands (list in config/mt_sms_commands.php) --}}
+                                    <li role="separator" class="divider"></li>
+                                    <li class="dropdown-header">SMS commands</li>
+                                    @foreach(config('mt_sms_commands', []) as $smsGroup)
+                                        @foreach($smsGroup as $smsKey => $smsItem)
+                                            @if(! empty($smsItem['menu']))
+                                                <li>
+                                                    <a href="javascript:" data-modal="device_sms_command"
+                                                       data-url="{{ route('device_config.sms_command', [$item->id, $smsKey]) }}"
+                                                       @if(! empty($smsItem['danger'])) style="color:#e11d2e" @endif>
+                                                        {{ $smsItem['label'] }}
+                                                    </a>
+                                                </li>
+                                            @endif
+                                        @endforeach
+                                    @endforeach
+                                    <li>
+                                        <a href="javascript:" data-modal="device_sms_command"
+                                           data-url="{{ route('device_config.sms_command', [$item->id]) }}">
+                                            All SMS commands...
+                                        </a>
+                                    </li>
+                                    <li role="separator" class="divider"></li>
                                 @endif
                                 @if( Auth::User()->perm('devices', 'edit') && $item->active )
                                     <li>

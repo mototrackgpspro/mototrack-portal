@@ -15,6 +15,7 @@ class DeviceConfigService
     private $fieldValidationRules;
     private $defaultData;
     private $smsManager;
+    private $lastLogId; // MotoTrack: activation history row of the last send
 
     public function __construct()
     {
@@ -70,6 +71,8 @@ class DeviceConfigService
             'apn_name' => $data['apn_name'] ?? null,
         ]);
 
+        $this->lastLogId = $logId;
+
         dispatch(new SendConfigurationCommands(
             $this->smsManager,
             $phoneNumber,
@@ -78,6 +81,12 @@ class DeviceConfigService
         ));
 
         return true;
+    }
+
+    /** MotoTrack: id of the activation history row created by the last configureDevice() call */
+    public function getLastLogId()
+    {
+        return $this->lastLogId;
     }
 
     private function mergeDefaultData($data)
