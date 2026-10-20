@@ -165,6 +165,7 @@ class PositionsWriter
             }
         } else {
             $data['device_time'] = date('Y-m-d H:i:s', $data['fixTime'] / 1000);
+            $data['device_time'] = $this->fixClockOffset($data['device_time'], $data['imei']);
         }
 
         if (is_null($data['device_time']))
@@ -251,6 +252,71 @@ class PositionsWriter
         }
 
         return $data;
+    }
+
+    /**
+     * MotoTrack: some trackers send their GPS time with a wrong time zone setting, exactly 6 hours behind
+     * (or ahead of) the real time. Such packets would be treated as old history (never shown as the current
+     * location, device shows "Not connected") or as future time.
+     *
+     * A NEW GPS time that is 6 hours (+/- 15 min) away from the moment it arrives shows the tracker's offset.
+     * The offset is remembered for that IMEI, so later packets are corrected too - also while the vehicle is
+     * parked and the tracker keeps repeating its last (older) GPS time. When the tracker later sends the
+     * right time again (within 15 min of now), the remembered offset is removed.
+     */
+    protected function fixClockOffset($time, $imei = null)
+    {
+        $stamp = strtotime($time);
+
+        if (! $stamp || ! $imei) {
+            return $time;
+        }
+
+        $key = 'mt.clock_offset.' . $imei;
+        $gap = time() - $stamp; // > 0: the tracker time is behind the real time
+
+        // a parked tracker repeats its last GPS time; only a NEW GPS time can show the offset
+        // (otherwise a correct tracker parked for 6 hours would be taken for a wrong one)
+        $lastKey = 'mt.clock_last_fix.' . $imei;
+        $isNewFix = \Illuminate\Support\Facades\Cache::get($lastKey) !== $time;
+
+        if ($isNewFix) {
+            \Illuminate\Support\Facades\Cache::put($lastKey, $time, 86400);
+        }
+
+        foreach ([6, -6] as $hours) {
+            if ($isNewFix && abs($gap - $hours * 3600) <= 900) {
+                if ((int) \Illuminate\Support\Facades\Cache::get($key, 0) !== $hours) {
+                    \Illuminate\Support\Facades\Cache::forever($key, $hours);
+                }
+
+                return $this->shiftClock($stamp, $hours, $time, $imei);
+            }
+        }
+
+        // the tracker sends the right time: forget an offset learned before
+        if ($isNewFix && abs($gap) <= 900) {
+            \Illuminate\Support\Facades\Cache::forget($key);
+
+            return $time;
+        }
+
+        // older or repeated GPS time of a tracker whose offset is known
+        $hours = (int) \Illuminate\Support\Facades\Cache::get($key, 0);
+
+        if ($hours && $stamp + $hours * 3600 <= time() + 900) {
+            return $this->shiftClock($stamp, $hours, $time, $imei);
+        }
+
+        return $time;
+    }
+
+    protected function shiftClock($stamp, $hours, $time, $imei)
+    {
+        $fixed = date('Y-m-d H:i:s', $stamp + $hours * 3600);
+        $this->line("Clock offset fixed ({$hours}h) for {$imei}: {$time} -> {$fixed}");
+
+        return $fixed;
     }
 
     protected function isHistory($time = null)

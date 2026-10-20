@@ -373,13 +373,18 @@
 
 {{-- MotoTrack: keep the Actions menu fully on screen. The page's own code puts the menu at a fixed position
      below the button; for rows near the bottom it then runs off the screen. After it is shown we place it
-     ourselves: below the button if it fits, otherwise above it, otherwise on the bigger side with scrolling. --}}
+     ourselves: below the button if it fits, otherwise above it, otherwise on the bigger side with a scroll bar.
+     An open menu is found by being visible (works whatever class the dropdown uses), and the final place is
+     measured and corrected, so it also works inside scrolled / transformed table containers. --}}
+<style>
+    .mt-actions-menu { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+</style>
 <script>
     (function () {
-        if (window.__mtActionsMenuFix2) {
+        if (window.__mtActionsMenuFix3) {
             return;
         }
-        window.__mtActionsMenuFix2 = true;
+        window.__mtActionsMenuFix3 = true;
 
         var GAP = 8;
 
@@ -387,60 +392,96 @@
             el.style.setProperty(prop, value, 'important');
         }
 
+        function isOpen(group, menu) {
+            if (group.classList.contains('open') || group.classList.contains('show') || menu.classList.contains('show')) {
+                return true;
+            }
+            var r = menu.getBoundingClientRect();
+            return r.height > 0 && window.getComputedStyle(menu).display !== 'none';
+        }
+
         function place(group) {
+            if (!group) {
+                return;
+            }
             var toggle = group.querySelector('[data-toggle="dropdown"]');
             var menu = group.querySelector('.dropdown-menu');
-            if (!toggle || !menu || !group.classList.contains('open')) {
+            if (!toggle || !menu || !isOpen(group, menu)) {
                 return;
             }
 
             group.classList.remove('up');
             set(menu, 'max-height', 'none');
             set(menu, 'overflow-y', 'auto');
+            set(menu, 'position', 'fixed');
+            set(menu, 'bottom', 'auto');
+            set(menu, 'right', 'auto');
+            set(menu, 'margin', '0');
 
             var viewH = window.innerHeight;
+            var viewW = window.innerWidth;
             var t = toggle.getBoundingClientRect();
             var height = menu.scrollHeight;
             var width = menu.offsetWidth;
             var below = viewH - t.bottom - GAP;
             var above = t.top - GAP;
-            var top;
+            var top, maxH = null;
 
             if (height <= below) {
                 top = t.bottom + 2;
             } else if (height <= above) {
                 top = t.top - height - 2;
             } else if (above > below) {
-                top = GAP;
-                set(menu, 'max-height', (above - 2) + 'px');
+                maxH = Math.max(120, above - 2);
+                top = Math.max(GAP, t.top - maxH - 2);
             } else {
                 top = t.bottom + 2;
-                set(menu, 'max-height', below + 'px');
+                maxH = Math.max(120, below);
             }
 
-            set(menu, 'position', 'fixed');
+            if (maxH !== null) {
+                set(menu, 'max-height', maxH + 'px');
+            }
+
+            var left = Math.max(GAP, Math.min(t.right - width, viewW - width - GAP));
             set(menu, 'top', top + 'px');
-            set(menu, 'bottom', 'auto');
-            set(menu, 'right', 'auto');
-            set(menu, 'margin', '0');
-            set(menu, 'left', Math.max(GAP, Math.min(t.right - width, window.innerWidth - width - GAP)) + 'px');
+            set(menu, 'left', left + 'px');
+
+            // a parent with transform / filter moves "fixed" elements: measure and correct
+            var r = menu.getBoundingClientRect();
+            var dy = top - r.top, dx = left - r.left;
+            if (Math.abs(dy) > 1 || Math.abs(dx) > 1) {
+                set(menu, 'top', (top + dy) + 'px');
+                set(menu, 'left', (left + dx) + 'px');
+            }
+
+            // last safety: never let the bottom leave the screen
+            r = menu.getBoundingClientRect();
+            if (r.bottom > viewH - GAP) {
+                set(menu, 'max-height', Math.max(120, viewH - GAP - r.top) + 'px');
+            }
         }
 
         function later(group) {
-            [0, 50, 150].forEach(function (ms) {
+            [0, 30, 100, 250].forEach(function (ms) {
                 setTimeout(function () { place(group); }, ms);
             });
         }
 
-        $(document).on('shown.bs.dropdown', 'td.actions .btn-group', function () {
+        $(document).on('shown.bs.dropdown show.bs.dropdown', 'td.actions .btn-group, td.actions .dropdown', function () {
             later(this);
         });
         $(document).on('click', 'td.actions [data-toggle="dropdown"]', function () {
-            later(this.closest('.btn-group'));
+            later(this.closest('.btn-group, .dropdown'));
         });
-        // close an open menu when the page or the table scrolls, so it never floats away from its row
+        // close an open menu when the page scrolls, so it never floats away from its row
         $(window).on('scroll', function () {
-            $('td.actions .btn-group.open [data-toggle="dropdown"]').dropdown('toggle');
+            $('td.actions .btn-group').each(function () {
+                var menu = this.querySelector('.dropdown-menu');
+                if (menu && isOpen(this, menu)) {
+                    $(this).find('[data-toggle="dropdown"]').dropdown('toggle');
+                }
+            });
         });
     })();
 </script>
