@@ -67,7 +67,7 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
                 return response()->json(['status' => 0, 'message' => 'missing unique_txn_id'], 422);
             }
 
-            $subscription = Subscription::where('gateway_id', $txn)->first();
+            $subscription = Subscription::where('gateway', 'dgepay')->where('gateway_id', $txn)->first();
 
             if (!$subscription || !$subscription->order) {
                 return response()->json(['status' => 0, 'message' => 'not found'], 404);
@@ -96,15 +96,71 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
             return true;
         }
 
-        $remote = $this->checkTransactionStatus($txn);
-
-        if ($remote === null || !$this->isSuccessStatus($remote)) {
+        if (!$this->isPaidAtDgepay($subscription)) {
             return false;
         }
 
         $this->processPaid($subscription, $txn);
 
         return true;
+    }
+
+    /**
+     * True only when DGePay itself (check_transaction_status, server to server) says the payment succeeded and,
+     * when DGePay reports the paid amount, that amount covers every order of the payment.
+     * What the browser redirect or the IPN body says is never trusted on its own.
+     *
+     * @param bool|null $checked set to false when DGePay could not be asked (try again later)
+     */
+    private function isPaidAtDgepay(Subscription $subscription, &$checked = null): bool
+    {
+        $txn = $subscription->gateway_id;
+        $remote = $this->checkTransaction($txn);
+        $checked = $remote !== null;
+
+        if ($remote === null || !$this->isSuccessStatus($remote['status'])) {
+            return false;
+        }
+
+        $expected = $this->expectedAmount($txn);
+
+        if ($remote['amount'] !== null && $expected > 0 && $remote['amount'] + 0.01 < $expected) {
+            \Log::error('DgepayGateway: paid amount is lower than the order total - devices NOT renewed', [
+                'unique_txn_id' => $txn,
+                'paid_amount'   => $remote['amount'],
+                'order_total'   => $expected,
+            ]);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /** Total of all orders of one payment (main + linked devices), as created at checkout. */
+    private function expectedAmount($txn): float
+    {
+        $total = 0;
+
+        foreach ($this->paymentSubscriptions($txn) as $s) {
+            if ($s->order) {
+                $total += $this->orderAmount($s->order);
+            }
+        }
+
+        return round($total, 2);
+    }
+
+    /** Paid amount in DGePay's status answer, or null when it is not there. */
+    private function paidAmount(array $info)
+    {
+        foreach (['amount', 'paid_amount', 'transaction_amount', 'total_amount', 'txn_amount', 'payable_amount'] as $key) {
+            if (isset($info[$key]) && is_numeric($info[$key])) {
+                return (float) $info[$key];
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -123,7 +179,7 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
             return null;
         }
 
-        $subscription = Subscription::where('gateway_id', $txn)->with('order')->first();
+        $subscription = Subscription::where('gateway', 'dgepay')->where('gateway_id', $txn)->with('order')->first();
 
         return ($subscription && $subscription->order) ? $subscription : null;
     }
@@ -144,9 +200,10 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
     }
 
     /**
-     * Asks DGePay for the real status of a transaction. Returns the status code, or null if it could not be checked.
+     * Asks DGePay for the real status of a transaction.
+     * Returns ['status' => code, 'amount' => paid amount or null], or null if it could not be checked.
      */
-    private function checkTransactionStatus($txn)
+    private function checkTransaction($txn)
     {
         try {
             $token = $this->authenticate();
@@ -186,10 +243,14 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
                 return null;
             }
 
-            return $data['data']['status_code']
-                ?? $data['data']['status']
-                ?? $data['data']['message']
-                ?? null;
+            $info = (isset($data['data']) && is_array($data['data'])) ? $data['data'] : [];
+            $status = $info['status_code'] ?? $info['status'] ?? $info['message'] ?? null;
+
+            if ($status === null) {
+                return null;
+            }
+
+            return ['status' => $status, 'amount' => $this->paidAmount($info)];
         } catch (Exception $e) {
             \Log::error('DgepayGateway: status check failed', ['unique_txn_id' => $txn, 'error' => $e->getMessage()]);
 
@@ -202,35 +263,67 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
      */
     private function processPaid($subscription, $unique_txn_id)
     {
-        $lock = \Cache::lock('dgepay_txn_' . $unique_txn_id, 60);
+        $lock = \Cache::lock('dgepay_txn_' . $unique_txn_id, 120);
 
         if (!$lock->get()) {
-            return; // another request (callback / IPN / reconcile) is processing it
+            return; // another request (callback / IPN / status check / reconcile) is processing it
         }
 
         try {
             $subscription = $subscription->fresh();
 
-            if ($subscription->order->isPaid()) {
-                $this->activateLinkedSubscriptions($unique_txn_id);
-                return;
-            }
+            // each order is renewed at most once (see activateOrderOnce), whatever runs at the same time
+            $activated = $this->activateOrderOnce($subscription);
+            $activated = $this->activateLinkedSubscriptions($unique_txn_id) || $activated;
 
-            try {
-                $this->activateSubscription($unique_txn_id);
-                $this->applyExtraPeriods($subscription->fresh());
-            } catch (Exception $e) {
-                \Log::error('DgepayGateway: device activation failed', [
-                    'gateway_id' => $unique_txn_id,
-                    'error'      => $e->getMessage(),
-                ]);
+            if ($activated) {
+                $this->logRenewals($unique_txn_id);
+                $this->sendPaymentSms($subscription);
             }
-
-            $this->activateLinkedSubscriptions($unique_txn_id);
-            $this->logRenewals($unique_txn_id);
-            $this->sendPaymentSms($subscription);
         } finally {
             $lock->release();
+        }
+    }
+
+    /**
+     * Renews the device of one order exactly once.
+     * The order is claimed with one atomic UPDATE (paid_at from NULL to now) inside a database transaction, so
+     * two requests arriving together (DGePay IPN + app status check + reconcile) can never renew the same device
+     * twice. If the renewal fails, everything is rolled back (the order stays unpaid) and the next IPN /
+     * reconcile tries again. Returns true when this call renewed the device.
+     */
+    private function activateOrderOnce($subscription): bool
+    {
+        if (!$subscription || !$subscription->order_id) {
+            return false;
+        }
+
+        try {
+            return \DB::transaction(function () use ($subscription) {
+                $claimed = Order::where('id', $subscription->order_id)
+                    ->whereNull('paid_at')
+                    ->update(['paid_at' => date('Y-m-d H:i:s')]);
+
+                if (!$claimed) {
+                    return false; // already paid: renewed by another request
+                }
+
+                $subscription = $subscription->fresh(['order']);
+
+                $this->cancelSiblings($subscription);
+                $subscription->activateEntity(); // device: active = 1, new expiry date, plan
+                $this->applyExtraPeriods($subscription->fresh());
+
+                return true;
+            });
+        } catch (\Throwable $e) {
+            \Log::error('DgepayGateway: device activation failed (order left unpaid, will be retried)', [
+                'gateway_id' => $subscription->gateway_id,
+                'order_id'   => $subscription->order_id,
+                'error'      => $e->getMessage(),
+            ]);
+
+            return false;
         }
     }
 
@@ -355,10 +448,71 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
     }
 
     /**
+     * MotoTrack (mobile app): same as checkoutMultiple(), but returns the DGePay page address instead of a
+     * redirect. The orders and subscriptions are created on the server BEFORE the customer pays, so the
+     * payment is recorded and the devices renewed by the IPN / reconcile exactly like a web payment,
+     * even if the app is closed after paying.
+     *
+     * @param Order[] $orders
+     * @return array ['transaction_id' => string, 'payment_url' => string, 'amount' => float]
+     */
+    public function startMultiple(array $orders, $user, $redirectUrl = null): array
+    {
+        $orders = array_values($orders);
+
+        if (empty($orders)) {
+            $this->handleException(new Exception('No orders to pay'));
+        }
+
+        $main = $orders[0];
+        $unique_txn_id = "MOTO-" . $main->id . "-" . uniqid();
+
+        $amount = 0;
+
+        foreach ($orders as $i => $order) {
+            $this->storeSubscription($user, $order, $i === 0 ? $unique_txn_id : $unique_txn_id . '-D' . $i);
+            $amount += $this->orderAmount($order);
+        }
+
+        $amount = round($amount, 2);
+
+        $payload = [
+            "amount"          => $amount,
+            "customer_token"  => null,
+            "note"            => $main->plan->title ?? "Payment",
+            "payee_information" => [
+                "dial_code"    => "+880",
+                "phone_number" => "",
+            ],
+            "payment_method"  => null,
+            "redirect_url"    => $redirectUrl ?: route('payments.pay_callback', ['gateway' => 'dgepay']),
+            "ipn_redirect_url" => route('payments.webhook', ['gateway' => 'dgepay']),
+            "unique_txn_id"   => $unique_txn_id,
+            "meta_data"       => [
+                "custom_field_1" => (string) $main->id,
+                "custom_field_2" => $main->plan_type,
+                "custom_field_3" => "mobile_app",
+            ],
+        ];
+
+        return [
+            'transaction_id' => $unique_txn_id,
+            'payment_url'    => $this->requestPaymentUrl($payload),
+            'amount'         => $amount,
+        ];
+    }
+
+    /**
      * Sends the payment request to DGePay and redirects the customer to the DGePay page.
      * (Same request as checkout(), used by checkoutMultiple().)
      */
     private function initiatePayment(array $payload)
+    {
+        return Redirect::away($this->requestPaymentUrl($payload));
+    }
+
+    /** Sends the initiate_payment request to DGePay and returns the payment page address. */
+    private function requestPaymentUrl(array $payload): string
     {
         $token = $this->authenticate();
 
@@ -401,7 +555,19 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
             $this->handleException(new Exception('DGePay did not return payment URL. Response: ' . $resp['body']));
         }
 
-        return Redirect::away($paymentUrl);
+        return $paymentUrl;
+    }
+
+    /** MotoTrack (mobile app): the main + linked subscriptions of a payment, for the result screen. */
+    public function paymentSubscriptions($unique_txn_id)
+    {
+        $main = Subscription::where('gateway', 'dgepay')->where('gateway_id', $unique_txn_id)->with('order')->first();
+
+        if (!$main) {
+            return collect();
+        }
+
+        return collect([$main])->concat($this->linkedSubscriptions($unique_txn_id));
     }
 
     /**
@@ -412,33 +578,30 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
     {
         $like = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $unique_txn_id) . '-D%';
 
-        return Subscription::where('gateway_id', 'like', $like)->with('order')->get();
+        return Subscription::where('gateway', 'dgepay')->where('gateway_id', 'like', $like)->with('order')->get();
     }
 
     /**
-     * Activates the devices linked to a multi-device payment. Safe to call more than once:
-     * already paid orders are skipped.
+     * Activates the devices linked to a multi-device payment. Safe to call more than once and at the same
+     * time from several requests: every order is renewed only once (activateOrderOnce).
+     * Returns true when at least one device was renewed by this call.
      */
-    private function activateLinkedSubscriptions($unique_txn_id)
+    private function activateLinkedSubscriptions($unique_txn_id): bool
     {
+        $any = false;
+
         foreach ($this->linkedSubscriptions($unique_txn_id) as $linked) {
             if (!$linked->order || $linked->order->isPaid()) {
                 continue;
             }
 
-            try {
-                $this->cancelSiblings($linked);
-                $linked->activateEntity();
-                $this->applyExtraPeriods($linked->fresh());
-
+            if ($this->activateOrderOnce($linked)) {
+                $any = true;
                 \Log::info('DgepayGateway: linked device activated', ['gateway_id' => $linked->gateway_id]);
-            } catch (Exception $e) {
-                \Log::error('DgepayGateway: linked device activation failed', [
-                    'gateway_id' => $linked->gateway_id,
-                    'error'      => $e->getMessage(),
-                ]);
             }
         }
+
+        return $any;
     }
 
     /**
@@ -568,7 +731,7 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
             $this->handleException(new Exception('DGePay callback missing unique_txn_id'));
         }
 
-        $subscription = Subscription::where('gateway_id', $unique_txn_id)->first();
+        $subscription = Subscription::where('gateway', 'dgepay')->where('gateway_id', $unique_txn_id)->first();
 
         if (!$subscription || !$subscription->order) {
             $this->handleException(new Exception('DGePay subscription not found'));
@@ -581,19 +744,21 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
             return $this->successRedirect($subscription, $unique_txn_id);
         }
 
-        // DGePay is the source of truth: confirm with check_transaction_status,
-        // fall back to the (encrypted) callback status if the check is unavailable
-        $remote = $this->checkTransactionStatus($unique_txn_id);
-        $paid = $remote !== null ? $this->isSuccessStatus($remote) : $this->isSuccessStatus($status);
-
-        if (!$paid) {
-            \Log::warning('DgepayGateway: payment not successful', [
-                'unique_txn_id' => $unique_txn_id,
-                'status'        => $status,
-                'remote_status' => $remote,
+        // DGePay is the only source of truth (check_transaction_status, server to server). The status inside the
+        // browser redirect is never trusted: it could be replayed or changed. If DGePay cannot be asked right
+        // now, the IPN or `dgepay:reconcile` renews the devices a few minutes later.
+        if (!$this->isPaidAtDgepay($subscription, $checked)) {
+            \Log::warning('DgepayGateway: payment not confirmed by DGePay', [
+                'unique_txn_id'   => $unique_txn_id,
+                'redirect_status' => $status,
+                'dgepay_reached'  => $checked,
             ]);
 
-            return Redirect::route('payments.cancel')->with('message', trans('front.payment_canceled'));
+            $message = $checked
+                ? trans('front.payment_canceled')
+                : 'We could not confirm your payment right now. If you paid, your device will be renewed automatically within a few minutes.';
+
+            return Redirect::route('payments.cancel')->with('message', $message);
         }
 
         $this->processPaid($subscription, $unique_txn_id);
@@ -620,7 +785,7 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
     private function logRenewals($unique_txn_id)
     {
         try {
-            $subscriptions = Subscription::where('gateway_id', $unique_txn_id)->with('order')->get()
+            $subscriptions = Subscription::where('gateway', 'dgepay')->where('gateway_id', $unique_txn_id)->with('order')->get()
                 ->concat($this->linkedSubscriptions($unique_txn_id));
 
             $devices = [];

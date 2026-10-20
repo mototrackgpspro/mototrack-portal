@@ -73,12 +73,20 @@ class DeviceConfigService
 
         $this->lastLogId = $logId;
 
-        dispatch(new SendConfigurationCommands(
+        $job = new SendConfigurationCommands(
             $this->smsManager,
             $phoneNumber,
             $prepared,
             $logId
-        ));
+        );
+
+        if (! empty($context['send_now'])) {
+            // MotoTrack: send straight away, without waiting for the queue worker.
+            // It runs right after the page has answered, so the user does not wait for the SMS delays.
+            dispatch($job)->afterResponse();
+        } else {
+            dispatch($job);
+        }
 
         return true;
     }

@@ -20,6 +20,14 @@ class IpnController extends Controller
      * Accepts one device (`device_id`) or several devices (`device_ids` array) paid with ONE
      * DGePay transaction. The transaction is verified with DGePay first; only if it succeeded
      * is the device plan (`plan_id`) activated on every listed device.
+     *
+     * MotoTrack: only for the older app versions (before 2.0.2) that started DGePay themselves
+     * ("MOTO-APP-..." ids). App 2.0.2+, the web portal and payment links are confirmed by the server
+     * itself (DgepayGateway). Safety rules:
+     *  - a payment started on the server can never be confirmed here (it would renew twice)
+     *  - one request per transaction at a time (double taps / retries cannot renew twice)
+     *  - the paid amount must come from DGePay and cover the amount of the request
+     *  - a transaction can be used only once, for the devices it was first used for
      */
     public function confirm(Request $request)
     {
@@ -101,8 +109,42 @@ class IpnController extends Controller
             $periods = 1;
         }
 
-        $transactionId = $request->input('transaction_id');
+        $transactionId = trim((string) $request->input('transaction_id'));
 
+        if (strpos($transactionId, 'MOTO-APP-') !== 0 || $this->isServerPayment($transactionId)) {
+            \Log::warning('IpnController: transaction refused (not an app-started payment)', [
+                'transaction_id' => $transactionId,
+                'user_id'        => $this->user->id,
+            ]);
+
+            return Response::json([
+                'status'  => 0,
+                'message' => 'This payment is confirmed automatically by the server. Please refresh the app in a minute.',
+            ], 409);
+        }
+
+        // one request per transaction at a time
+        $lock = \Cache::lock('ipn_txn_' . $transactionId, 120);
+
+        if (!$lock->get()) {
+            return Response::json([
+                'status'  => 0,
+                'message' => 'This payment is already being confirmed. Please wait a moment and refresh.',
+            ], 409);
+        }
+
+        try {
+            return $this->confirmTransaction($request, $transactionId, $plan, $devices, $deviceIds, $multiple, $amount, $periodPrice, $periods);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * The part of confirm() that runs while the transaction is locked.
+     */
+    private function confirmTransaction(Request $request, $transactionId, $plan, $devices, array $deviceIds, $multiple, $amount, $periodPrice, $periods)
+    {
         // devices already activated with this transaction (a transaction can be used only once)
         $paidDeviceIds = Order::where('entity_type', 'device')
             ->whereNotNull('paid_at')
@@ -140,10 +182,23 @@ class IpnController extends Controller
             return Response::json(['status' => 0, 'message' => 'Transaction not completed. Status: ' . ($statusResult['status'] ?? 'unknown')]);
         }
 
-        // if the gateway reports the paid amount, it must cover the amount the app sent
+        // the paid amount must come from DGePay (the app's amount is never trusted on its own)
         $paidAmount = $this->extractPaidAmount($statusResult['response'] ?? []);
 
-        if ($paidAmount !== null && $paidAmount + 0.01 < $amount) {
+        if ($paidAmount === null) {
+            \Log::error('IpnController: DGePay did not report the paid amount - devices NOT renewed', [
+                'transaction_id' => $transactionId,
+                'request_amount' => $amount,
+                'dgepay_keys'    => is_array($statusResult['response'] ?? null) ? array_keys($statusResult['response']) : null,
+            ]);
+
+            return Response::json([
+                'status'  => 0,
+                'message' => 'We could not verify the paid amount. Your payment is safe - please contact MotoTrack support with transaction ID ' . $transactionId . '.',
+            ], 422);
+        }
+
+        if ($paidAmount + 0.01 < $amount) {
             \Log::warning('IpnController: paid amount lower than requested amount', [
                 'transaction_id' => $transactionId,
                 'paid_amount'    => $paidAmount,
@@ -167,8 +222,12 @@ class IpnController extends Controller
 
         foreach ($pendingIds as $deviceId) {
             $device = $devices->get($deviceId);
+            $order = null;
 
             try {
+                // all or nothing per device: a failed renewal leaves no paid order behind
+                \DB::beginTransaction();
+
                 $order = Order::create([
                     'user_id'     => $this->user->id,
                     'plan_id'     => $plan->id,
@@ -197,6 +256,8 @@ class IpnController extends Controller
 
                 $device->update(['active' => true]);
 
+                \DB::commit();
+
                 $subscription->refresh();
                 $device->refresh();
 
@@ -211,6 +272,8 @@ class IpnController extends Controller
                     'device_expiration' => $device->expiration_date,
                 ];
             } catch (\Exception $e) {
+                \DB::rollBack();
+
                 \Log::error('IpnController: activateEntity failed', [
                     'error'          => $e->getMessage(),
                     'transaction_id' => $transactionId,
@@ -357,6 +420,21 @@ class IpnController extends Controller
     }
 
     /**
+     * True when the transaction belongs to a payment started on the server (web portal, payment link,
+     * app 2.0.2+). Those are renewed by DgepayGateway and must never be confirmed here as well.
+     */
+    private function isServerPayment($transactionId)
+    {
+        $like = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $transactionId) . '-D%';
+
+        return Subscription::where('gateway', 'dgepay')
+            ->where(function ($q) use ($transactionId, $like) {
+                $q->where('gateway_id', $transactionId)->orWhere('gateway_id', 'like', $like);
+            })
+            ->exists();
+    }
+
+    /**
      * Paid amount from the DGePay status response, or null if the response doesn't contain it.
      */
     private function extractPaidAmount($data)
@@ -364,7 +442,7 @@ class IpnController extends Controller
         if (!is_array($data))
             return null;
 
-        foreach (['amount', 'paid_amount', 'transaction_amount', 'total_amount', 'txn_amount'] as $key) {
+        foreach (['amount', 'paid_amount', 'transaction_amount', 'total_amount', 'txn_amount', 'payable_amount'] as $key) {
             if (isset($data[$key]) && is_numeric($data[$key]))
                 return (float) $data[$key];
         }

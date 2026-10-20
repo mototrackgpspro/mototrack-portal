@@ -628,6 +628,7 @@ class DeviceModalHelper extends ModalHelper
             ->setSmsManager($smsSenderService)
             ->configureDevice($device->sim_number, $apnData, $config->commands, [
                 'device' => $device, 'config' => $config, 'user' => $this->user, 'source' => 'Add device',
+                'send_now' => true, // MotoTrack: activation SMS goes out immediately, not via the queue
             ])
         ) {
             return ['status' => 2];

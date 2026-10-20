@@ -1,0 +1,940 @@
+<?php
+
+namespace Tobuli\Helpers\Payments\Gateways;
+
+use App\Exceptions\PaymentsConfigurationException;
+use App\Exceptions\PaymentsIssueException;
+use Exception;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Redirect;
+use Tobuli\Entities\Order;
+use Tobuli\Entities\Subscription;
+
+class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
+{
+    private $config;
+
+    public function __construct()
+    {
+        $this->config = config('dgepay');
+
+        parent::__construct();
+    }
+
+    public function pay($user, Order $order)
+    {
+        return $this->checkout($order);
+    }
+
+    public function payCallback(Request $request)
+    {
+        return $this->handleCallback($request);
+    }
+
+    public function subscribe($user, Order $order)
+    {
+        return $this->checkout($order);
+    }
+
+    public function subscribeCallback(Request $request)
+    {
+        return $this->handleCallback($request);
+    }
+
+    /**
+     * IPN: DGePay POSTs the result server-side (works even if the customer closes the browser).
+     * The payment is always verified with check_transaction_status before activating.
+     */
+    public function webhook(Request $request)
+    {
+        try {
+            $data = null;
+
+            if ($request->filled('data')) {
+                $decrypted = $this->decryptPayload($request->input('data'));
+                $data = $decrypted ? json_decode($decrypted, true) : null;
+            }
+
+            if (!$data) {
+                $data = $request->json()->all() ?: $request->all();
+            }
+
+            $txn = $data['unique_txn_id'] ?? null;
+
+            \Log::info('DgepayGateway: IPN received', ['unique_txn_id' => $txn, 'status' => $data['status'] ?? null]);
+
+            if (!$txn) {
+                return response()->json(['status' => 0, 'message' => 'missing unique_txn_id'], 422);
+            }
+
+            $subscription = Subscription::where('gateway_id', $txn)->first();
+
+            if (!$subscription || !$subscription->order) {
+                return response()->json(['status' => 0, 'message' => 'not found'], 404);
+            }
+
+            $this->reconcile($subscription);
+
+            return response()->json(['status' => 1]);
+        } catch (Exception $e) {
+            \Log::error('DgepayGateway: IPN failed', ['error' => $e->getMessage()]);
+
+            return response()->json(['status' => 0], 500);
+        }
+    }
+
+    /**
+     * Checks a pending DGePay payment with check_transaction_status and activates it if paid.
+     * Used by the IPN and by `php artisan dgepay:reconcile`. Returns true when the order is paid.
+     */
+    public function reconcile(Subscription $subscription): bool
+    {
+        $txn = $subscription->gateway_id;
+
+        if ($subscription->order->isPaid()) {
+            $this->activateLinkedSubscriptions($txn);
+            return true;
+        }
+
+        $remote = $this->checkTransactionStatus($txn);
+
+        if ($remote === null || !$this->isSuccessStatus($remote)) {
+            return false;
+        }
+
+        $this->processPaid($subscription, $txn);
+
+        return true;
+    }
+
+    /**
+     * Subscription referenced by a DGePay browser redirect (?data=...), or null if missing / invalid.
+     */
+    public function subscriptionFromCallback(Request $request)
+    {
+        $encrypted = $request->input('data');
+        $decrypted = $encrypted ? $this->decryptPayload($encrypted) : false;
+        $data = $decrypted ? json_decode($decrypted, true) : null;
+        $txn = $data['unique_txn_id'] ?? null;
+
+        \Log::info('DgepayGateway: payment link return', ['unique_txn_id' => $txn, 'status' => $data['status'] ?? null]);
+
+        if (!$txn) {
+            return null;
+        }
+
+        $subscription = Subscription::where('gateway_id', $txn)->with('order')->first();
+
+        return ($subscription && $subscription->order) ? $subscription : null;
+    }
+
+    /**
+     * DGePay status: 1 Pending, 2 Approved, 3 Success, 4 Failed, 5 Rejected, 6 Refunded.
+     * Older/other responses may send text ("success", "TRANSACTION SUCCESS", ...).
+     */
+    private function isSuccessStatus($status): bool
+    {
+        if (is_numeric($status)) {
+            return in_array((int) $status, [2, 3], true);
+        }
+
+        $status = strtolower(trim((string) $status));
+
+        return in_array($status, ['success', 'successful', 'completed', 'approved', 'paid', 'transaction success'], true);
+    }
+
+    /**
+     * Asks DGePay for the real status of a transaction. Returns the status code, or null if it could not be checked.
+     */
+    private function checkTransactionStatus($txn)
+    {
+        try {
+            $token = $this->authenticate();
+
+            if (!$token) {
+                return null;
+            }
+
+            $payload = ['unique_txn_id' => $txn];
+            $signature = $this->generateSignature($this->buildChecksumString($payload));
+            $body = $this->encryptPayload(json_encode($payload, JSON_UNESCAPED_SLASHES));
+
+            $resp = $this->httpPost(rtrim($this->config['base_url'], '/') . '/payment_gateway/check_transaction_status', [
+                'Authorization: Bearer ' . $token,
+                'Signature: ' . $signature,
+                'Content-Type: text/plain',
+            ], $body);
+
+            \Log::info('DgepayGateway: check_transaction_status', [
+                'unique_txn_id' => $txn,
+                'http'          => $resp['status'],
+                'body'          => $resp['body'],
+            ]);
+
+            if ($resp['status'] < 200 || $resp['status'] >= 300) {
+                return null;
+            }
+
+            $data = json_decode($resp['body'], true);
+
+            if (!is_array($data)) {
+                $decrypted = $this->decryptPayload($resp['body']);
+                $data = $decrypted ? json_decode($decrypted, true) : null;
+            }
+
+            if (!is_array($data)) {
+                return null;
+            }
+
+            return $data['data']['status_code']
+                ?? $data['data']['status']
+                ?? $data['data']['message']
+                ?? null;
+        } catch (Exception $e) {
+            \Log::error('DgepayGateway: status check failed', ['unique_txn_id' => $txn, 'error' => $e->getMessage()]);
+
+            return null;
+        }
+    }
+
+    /**
+     * Activates the paid device(s), extends extra periods, logs and sends the SMS. Runs once per payment.
+     */
+    private function processPaid($subscription, $unique_txn_id)
+    {
+        $lock = \Cache::lock('dgepay_txn_' . $unique_txn_id, 60);
+
+        if (!$lock->get()) {
+            return; // another request (callback / IPN / reconcile) is processing it
+        }
+
+        try {
+            $subscription = $subscription->fresh();
+
+            if ($subscription->order->isPaid()) {
+                $this->activateLinkedSubscriptions($unique_txn_id);
+                return;
+            }
+
+            try {
+                $this->activateSubscription($unique_txn_id);
+                $this->applyExtraPeriods($subscription->fresh());
+            } catch (Exception $e) {
+                \Log::error('DgepayGateway: device activation failed', [
+                    'gateway_id' => $unique_txn_id,
+                    'error'      => $e->getMessage(),
+                ]);
+            }
+
+            $this->activateLinkedSubscriptions($unique_txn_id);
+            $this->logRenewals($unique_txn_id);
+            $this->sendPaymentSms($subscription);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    public function checkout(Order $order, $redirectUrl = null)
+    {
+        $unique_txn_id = "MOTO-" . $order->id . "-" . uniqid();
+
+        $this->storeSubscription($order->user, $order, $unique_txn_id);
+
+        $payload = [
+            "amount"          => (float) $order->getPrice(),
+            "customer_token"  => null,
+            "note"            => $order->plan->title ?? "Payment",
+            "payee_information" => [
+                "dial_code"    => "+880",
+                "phone_number" => "",
+            ],
+            "payment_method"  => null,
+            "redirect_url"    => $redirectUrl ?: route('payments.pay_callback', ['gateway' => 'dgepay']),
+            "ipn_redirect_url" => route('payments.webhook', ['gateway' => 'dgepay']),
+            "unique_txn_id"   => $unique_txn_id,
+            "meta_data"       => [
+                "custom_field_1" => (string) $order->id,
+                "custom_field_2" => $order->plan_type,
+                "custom_field_3" => (string) $order->entity_id,
+            ],
+        ];
+
+        $token = $this->authenticate();
+
+        if (!$token) {
+            $this->handleException(new Exception('DGePay authentication failed. Check client_id/secret_key in .env'));
+        }
+
+        $jsonBody = json_encode($payload, JSON_UNESCAPED_SLASHES);
+        $checksumString = $this->buildChecksumString($payload);
+        $signature = $this->generateSignature($checksumString);
+        $encryptedBody = $this->encryptPayload($jsonBody);
+
+        $url = rtrim($this->config['base_url'], '/') . "/payment_gateway/initiate_payment";
+        $headers = [
+            "Authorization: Bearer " . $token,
+            "Signature: " . $signature,
+            "Content-Type: text/plain",
+        ];
+
+        $resp = $this->httpPost($url, $headers, $encryptedBody);
+
+        \Log::info('DgepayGateway: initiate_payment response', [
+            'status' => $resp['status'],
+            'body'   => $resp['body'],
+            'curl'   => $resp['curl_err'],
+        ]);
+
+        if ($resp['status'] < 200 || $resp['status'] >= 300) {
+            $this->handleException(new Exception('DGePay initiate payment failed: ' . $resp['body']));
+        }
+
+        $respData = json_decode($resp['body'], true);
+        $paymentUrl = $respData['redirect_url']
+            ?? $respData['payment_url']
+            ?? $respData['data']['webview_url']
+            ?? $respData['data']['redirect_url']
+            ?? null;
+
+        if (!$paymentUrl) {
+            $this->handleException(new Exception('DGePay did not return payment URL. Response: ' . $resp['body']));
+        }
+
+        return Redirect::away($paymentUrl);
+    }
+
+    /**
+     * One DGePay payment for several device orders (customer "Pay for Devices" page).
+     *
+     * The first order's subscription gets the transaction id that is sent to DGePay;
+     * the other orders are linked to it as "<txn>-D1", "<txn>-D2", ... and are activated
+     * together with it in handleCallback() when DGePay confirms the payment.
+     *
+     * @param Order[] $orders
+     */
+    public function checkoutMultiple(array $orders, $user)
+    {
+        $orders = array_values($orders);
+
+        if (empty($orders)) {
+            $this->handleException(new Exception('No orders to pay'));
+        }
+
+        $main = $orders[0];
+        $unique_txn_id = "MOTO-" . $main->id . "-" . uniqid();   // same format as checkout()
+
+        $amount = 0;
+
+        foreach ($orders as $i => $order) {
+            $this->storeSubscription($user, $order, $i === 0 ? $unique_txn_id : $unique_txn_id . '-D' . $i);
+            $amount += $this->orderAmount($order);
+        }
+
+        $amount = round($amount, 2);
+
+        $payload = [
+            "amount"          => $amount,
+            "customer_token"  => null,
+            "note"            => $main->plan->title ?? "Payment",
+            "payee_information" => [
+                "dial_code"    => "+880",
+                "phone_number" => "",
+            ],
+            "payment_method"  => null,
+            "redirect_url"    => route('payments.pay_callback', ['gateway' => 'dgepay']),
+            "ipn_redirect_url" => route('payments.webhook', ['gateway' => 'dgepay']),
+            "unique_txn_id"   => $unique_txn_id,
+            "meta_data"       => [
+                "custom_field_1" => (string) $main->id,
+                "custom_field_2" => $main->plan_type,
+                "custom_field_3" => (string) $main->entity_id,
+            ],
+        ];
+
+        return $this->initiatePayment($payload);
+    }
+
+    /**
+     * Sends the payment request to DGePay and redirects the customer to the DGePay page.
+     * (Same request as checkout(), used by checkoutMultiple().)
+     */
+    private function initiatePayment(array $payload)
+    {
+        $token = $this->authenticate();
+
+        if (!$token) {
+            $this->handleException(new Exception('DGePay authentication failed. Check client_id/secret_key in .env'));
+        }
+
+        $jsonBody = json_encode($payload, JSON_UNESCAPED_SLASHES);
+        $checksumString = $this->buildChecksumString($payload);
+        $signature = $this->generateSignature($checksumString);
+        $encryptedBody = $this->encryptPayload($jsonBody);
+
+        $url = rtrim($this->config['base_url'], '/') . "/payment_gateway/initiate_payment";
+        $headers = [
+            "Authorization: Bearer " . $token,
+            "Signature: " . $signature,
+            "Content-Type: text/plain",
+        ];
+
+        $resp = $this->httpPost($url, $headers, $encryptedBody);
+
+        \Log::info('DgepayGateway: initiate_payment (multiple) response', [
+            'status' => $resp['status'],
+            'body'   => $resp['body'],
+            'curl'   => $resp['curl_err'],
+        ]);
+
+        if ($resp['status'] < 200 || $resp['status'] >= 300) {
+            $this->handleException(new Exception('DGePay initiate payment failed: ' . $resp['body']));
+        }
+
+        $respData = json_decode($resp['body'], true);
+        $paymentUrl = $respData['redirect_url']
+            ?? $respData['payment_url']
+            ?? $respData['data']['webview_url']
+            ?? $respData['data']['redirect_url']
+            ?? null;
+
+        if (!$paymentUrl) {
+            $this->handleException(new Exception('DGePay did not return payment URL. Response: ' . $resp['body']));
+        }
+
+        return Redirect::away($paymentUrl);
+    }
+
+    /**
+     * Subscriptions linked to a multi-device payment ("<txn>-D1", "<txn>-D2", ...).
+     * Empty for normal single-device payments.
+     */
+    private function linkedSubscriptions($unique_txn_id)
+    {
+        $like = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $unique_txn_id) . '-D%';
+
+        return Subscription::where('gateway_id', 'like', $like)->with('order')->get();
+    }
+
+    /**
+     * Activates the devices linked to a multi-device payment. Safe to call more than once:
+     * already paid orders are skipped.
+     */
+    private function activateLinkedSubscriptions($unique_txn_id)
+    {
+        foreach ($this->linkedSubscriptions($unique_txn_id) as $linked) {
+            if (!$linked->order || $linked->order->isPaid()) {
+                continue;
+            }
+
+            try {
+                $this->cancelSiblings($linked);
+                $linked->activateEntity();
+                $this->applyExtraPeriods($linked->fresh());
+
+                \Log::info('DgepayGateway: linked device activated', ['gateway_id' => $linked->gateway_id]);
+            } catch (Exception $e) {
+                \Log::error('DgepayGateway: linked device activation failed', [
+                    'gateway_id' => $linked->gateway_id,
+                    'error'      => $e->getMessage(),
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Amount of an order: the stored order price (plan price x quantity),
+     * falling back to the plan price for older orders without a price.
+     */
+    private function orderAmount(Order $order)
+    {
+        $price = (float) $order->price;
+
+        return $price > 0 ? $price : (float) $order->getPrice();
+    }
+
+    /**
+     * How many plan periods an order pays for (order price / plan price), 1 for normal orders.
+     */
+    private function orderPeriods(Order $order)
+    {
+        $plan = $order->plan;
+        $planPrice = $plan ? (float) $plan->price : 0;
+
+        if ($planPrice <= 0 || (float) $order->price <= 0) {
+            return 1;
+        }
+
+        $ratio = (float) $order->price / $planPrice;
+        $periods = (int) round($ratio);
+
+        // only whole multiples of the plan price (orders from the "Pay for Devices" quantity box)
+        if ($periods < 2 || abs($ratio - $periods) > 0.001) {
+            return 1;
+        }
+
+        return min(12, $periods);
+    }
+
+    /**
+     * After the normal activation (1 period), extend the device by the remaining periods.
+     * Does nothing for normal single-period payments.
+     */
+    private function applyExtraPeriods($subscription)
+    {
+        try {
+            if (!$subscription || !$subscription->order) {
+                return;
+            }
+
+
+            $order   = $subscription->order;
+            $plan    = $order->plan;
+            $entity  = $order->entity;
+            $periods = $this->orderPeriods($order);
+
+            if ($periods <= 1 || !$plan || !$entity || empty($subscription->expiration_date)) {
+                return;
+            }
+
+            $expiration = \Carbon\Carbon::parse($subscription->expiration_date);
+
+            for ($i = 1; $i < $periods; $i++) {
+                $expiration = \Carbon\Carbon::parse($plan->calculateExpirationDate($expiration));
+            }
+
+            $expiration = $expiration->toDateTimeString();
+
+            $entity->update(['expiration_date' => $expiration]);
+            $subscription->update(['expiration_date' => $expiration]);
+        } catch (Exception $e) {
+            \Log::error('DgepayGateway: extra periods failed', [
+                'subscription_id' => $subscription->id ?? null,
+                'error'           => $e->getMessage(),
+            ]);
+        }
+    }
+
+    public function isConfigCorrect(Request $request)
+    {
+        $config = $request->only(['client_id', 'api_key', 'secret_key', 'base_url']);
+        $token = $this->authenticateWith($config);
+
+        if (!$token) {
+            throw new PaymentsConfigurationException('DGePay authentication failed. Check credentials.');
+        }
+
+        return true;
+    }
+
+    public function isSubscriptionActive($subscription)
+    {
+        return $subscription->active && $subscription->expiration_date && date('Y-m-d') <= $subscription->expiration_date;
+    }
+
+    public function cancelSubscription($subscription)
+    {
+        return true;
+    }
+
+    private function handleCallback(Request $request)
+    {
+        $encryptedData = $request->input('data');
+
+        if (empty($encryptedData)) {
+            return Redirect::route('payments.cancel')->with('message', trans('front.payment_canceled'));
+        }
+
+        $decrypted = $this->decryptPayload($encryptedData);
+
+        if (!$decrypted) {
+            $this->handleException(new Exception('DGePay callback decryption failed'));
+        }
+
+        $callbackData = json_decode($decrypted, true);
+
+        if (!$callbackData) {
+            $this->handleException(new Exception('DGePay callback data is not valid JSON'));
+        }
+
+        $unique_txn_id = $callbackData['unique_txn_id'] ?? null;
+        $status = $callbackData['status'] ?? null;
+
+        \Log::info('DgepayGateway: callback received', [
+            'unique_txn_id' => $unique_txn_id,
+            'status'        => $status,
+        ]);
+
+        if (!$unique_txn_id) {
+            $this->handleException(new Exception('DGePay callback missing unique_txn_id'));
+        }
+
+        $subscription = Subscription::where('gateway_id', $unique_txn_id)->first();
+
+        if (!$subscription || !$subscription->order) {
+            $this->handleException(new Exception('DGePay subscription not found'));
+        }
+
+        if ($subscription->order->isPaid()) {
+            // multi-device payment: make sure the linked devices were activated too
+            $this->activateLinkedSubscriptions($unique_txn_id);
+
+            return $this->successRedirect($subscription, $unique_txn_id);
+        }
+
+        // DGePay is the source of truth: confirm with check_transaction_status,
+        // fall back to the (encrypted) callback status if the check is unavailable
+        $remote = $this->checkTransactionStatus($unique_txn_id);
+        $paid = $remote !== null ? $this->isSuccessStatus($remote) : $this->isSuccessStatus($status);
+
+        if (!$paid) {
+            \Log::warning('DgepayGateway: payment not successful', [
+                'unique_txn_id' => $unique_txn_id,
+                'status'        => $status,
+                'remote_status' => $remote,
+            ]);
+
+            return Redirect::route('payments.cancel')->with('message', trans('front.payment_canceled'));
+        }
+
+        $this->processPaid($subscription, $unique_txn_id);
+
+        return $this->successRedirect($subscription, $unique_txn_id);
+    }
+
+    /**
+     * Device plan payments go to the summary page that lists every renewed device;
+     * other payments keep the normal success page.
+     */
+    private function successRedirect($subscription, $unique_txn_id)
+    {
+        if ($subscription->order && $subscription->order->plan_type === 'device_plan') {
+            return Redirect::route('payments.devices.success', ['txn' => $unique_txn_id]);
+        }
+
+        return Redirect::route('payments.success');
+    }
+
+    /**
+     * Writes the result of a payment to the log: every device with its new expiry date.
+     */
+    private function logRenewals($unique_txn_id)
+    {
+        try {
+            $subscriptions = Subscription::where('gateway_id', $unique_txn_id)->with('order')->get()
+                ->concat($this->linkedSubscriptions($unique_txn_id));
+
+            $devices = [];
+
+            foreach ($subscriptions as $s) {
+                $order  = $s->fresh() ? $s->fresh()->order : null;
+                $entity = $order ? $order->entity : null;
+
+                $devices[] = [
+                    'device_id'  => $order->entity_id ?? null,
+                    'device'     => $entity->name ?? null,
+                    'paid'       => $order ? $order->isPaid() : false,
+                    'expiration' => $entity->expiration_date ?? null,
+                ];
+            }
+
+            \Log::info('DgepayGateway: payment completed', [
+                'unique_txn_id' => $unique_txn_id,
+                'devices'       => $devices,
+            ]);
+        } catch (Exception $e) {
+            \Log::error('DgepayGateway: renewal log failed', ['error' => $e->getMessage()]);
+        }
+    }
+
+    private function authenticate()
+    {
+        return $this->authenticateWith($this->config);
+    }
+
+    private function authenticateWith($config)
+    {
+        $base_url = rtrim($config['base_url'], '/') . "/payment_gateway/authenticate";
+
+        $client_id  = $config['client_id'];
+        $secret_key = $config['secret_key'];
+        $api_key    = $config['api_key'];
+
+        $basicAuth = base64_encode($client_id . ':' . $secret_key);
+
+        $ch = curl_init($base_url);
+
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 12,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_HTTPHEADER     => [
+                'Authorization: Basic ' . $basicAuth,
+                'Content-Type: application/json',
+                'Accept: application/json',
+            ],
+        ]);
+
+        $auth_res = curl_exec($ch);
+
+        if ($auth_res === false) {
+            \Log::error('DgepayGateway: auth curl failed', [
+                'error' => curl_error($ch),
+                'errno' => curl_errno($ch),
+            ]);
+            curl_close($ch);
+            return null;
+        }
+
+        $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+        curl_close($ch);
+
+        \Log::info('DgepayGateway: authenticate response', [
+            'http_code' => $http_code,
+            'response'  => $auth_res,
+        ]);
+
+        if ($http_code < 200 || $http_code >= 300) {
+            return null;
+        }
+
+        $data = json_decode($auth_res, true);
+
+        return $data['token']
+            ?? $data['access_token']
+            ?? $data['data']['access_token']
+            ?? $data['data']['token']
+            ?? null;
+    }
+
+    private function buildChecksumString($payload)
+    {
+        $parts = [];
+
+        $build = function ($obj) use (&$parts, &$build) {
+            if (!is_array($obj)) {
+                return;
+            }
+
+            $keys = array_keys($obj);
+            sort($keys, SORT_STRING);
+
+            foreach ($keys as $key) {
+                $value = $obj[$key];
+                $parts[] = $key;
+
+                if (is_null($value)) {
+                    $parts[] = "null";
+                } elseif (is_array($value) && array_keys($value) !== range(0, count($value) - 1)) {
+                    $build($value);
+                } else {
+                    if ($key === 'amount') {
+                        $stringValue = is_numeric($value) && intval($value) == $value
+                            ? $value . ".0"
+                            : (string) $value;
+                    } else {
+                        $stringValue = (string) $value;
+                    }
+
+                    $stringValue = preg_replace('/\s+/', '', $stringValue);
+                    $stringValue = str_replace(':', '', $stringValue);
+
+                    $parts[] = $stringValue;
+                }
+            }
+        };
+
+        $build($payload);
+
+        return implode('', $parts);
+    }
+
+    private function generateSignature($checksumString)
+    {
+        $raw = hash_hmac('sha256', $checksumString, $this->config['api_key'], true);
+
+        return base64_encode($raw);
+    }
+
+    private function encryptPayload($jsonBody)
+    {
+        $key16 = substr($this->config['secret_key'], 0, 16);
+        $encrypted = openssl_encrypt($jsonBody, 'AES-128-ECB', $key16, OPENSSL_RAW_DATA);
+
+        return base64_encode($encrypted);
+    }
+
+    private function decryptPayload($encryptedBase64)
+    {
+        if (empty($this->config['secret_key']) || empty($encryptedBase64)) {
+            return false;
+        }
+
+        $key16 = substr($this->config['secret_key'], 0, 16);
+        $encryptedData = trim($encryptedBase64);
+        $encryptedData = str_replace(' ', '+', $encryptedData);
+        $encryptedData = preg_replace('/\s+/', '', $encryptedData);
+
+        $padding = strlen($encryptedData) % 4;
+        if ($padding > 0) {
+            $encryptedData .= str_repeat('=', 4 - $padding);
+        }
+
+        $encrypted = base64_decode($encryptedData, true);
+
+        if ($encrypted === false) {
+            return false;
+        }
+
+        return openssl_decrypt($encrypted, 'AES-128-ECB', $key16, OPENSSL_RAW_DATA);
+    }
+
+    private function httpPost($url, $headers = [], $body = null)
+    {
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+
+        if (!empty($headers)) {
+            curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        }
+
+        if ($body !== null) {
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
+        }
+
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
+
+        $responseBody = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlError = curl_error($ch);
+        curl_close($ch);
+
+        return [
+            'status'   => $httpCode,
+            'body'     => $responseBody,
+            'curl_err' => $curlError,
+        ];
+    }
+
+    /**
+     * MotoTrack: customer SMS after a successful payment - confirms the vehicle is active again.
+     *
+     * Sent through the customer's own SMS gateway when they have one, otherwise through the
+     * system SMS gateway (Setup -> SMS gateway).
+     * The old code called the global sendSMS() helper, which silently does nothing for normal
+     * customers (they have no "SMS gateway" permission) and never uses the system gateway -
+     * so customers never received this SMS after paying.
+     * The text never contains the IMEI, protocol or other technical data.
+     */
+    private function sendPaymentSms($subscription)
+    {
+        try {
+            $subscription = $subscription->fresh(['order', 'user']) ?: $subscription;
+            $user = $subscription->user;
+
+            if (!$user || trim((string) $user->phone_number) === '') {
+                \Log::warning('DgepayGateway: payment SMS skipped - customer has no phone number', [
+                    'gateway_id' => $subscription->gateway_id ?? null,
+                ]);
+                return;
+            }
+
+            $body    = $this->paymentSmsText($subscription);
+            $manager = new \Tobuli\Helpers\SMS\SMSGatewayManager();
+
+            if ($user->canSendSMS()) {
+                $manager->loadSender($user)->send($user->phone_number, $body);
+            } else {
+                $system = settings('sms_gateway');
+
+                if (empty($system) || empty($system['enabled'])) {
+                    \Log::warning('DgepayGateway: payment SMS not sent - system SMS gateway is not enabled (Setup -> SMS gateway)', [
+                        'gateway_id' => $subscription->gateway_id,
+                        'user_id'    => $user->id,
+                    ]);
+                    return;
+                }
+
+                $manager->loadSender($user, $system)->send($user->phone_number, $body);
+            }
+
+            \Log::info('DgepayGateway: payment SMS sent', [
+                'gateway_id' => $subscription->gateway_id,
+                'user_id'    => $user->id,
+            ]);
+        } catch (\Throwable $e) {
+            \Log::error('DgepayGateway: SMS send failed', [
+                'error'           => $e->getMessage(),
+                'subscription_id' => $subscription->id ?? null,
+            ]);
+        }
+    }
+
+    /**
+     * "MotoTrack: Payment of Tk 500 received. Bogura LA 15-4717 is active until 18 Nov 2026.
+     *  Ref: MOTO-123-6712ab34cd56f. Thank you."
+     */
+    private function paymentSmsText($subscription): string
+    {
+        $txnId  = $subscription->gateway_id;
+        $orders = collect([$subscription->order])
+            ->concat($this->linkedSubscriptions($txnId)->map(function ($l) { return $l->order; }))
+            ->filter();
+
+        $amount = 0;
+        $devices = collect();
+
+        foreach ($orders as $order) {
+            $amount += $this->orderAmount($order);
+
+            if ($order->entity_type === 'device' && $order->entity_id) {
+                $device = \Tobuli\Entities\Device::find($order->entity_id);
+                if ($device) $devices->push($device);
+            }
+        }
+
+        $amountText = rtrim(rtrim(number_format(round($amount, 2), 2, '.', ''), '0'), '.');
+        $text = "MotoTrack: Payment of Tk {$amountText} received. ";
+
+        if ($devices->count() === 1) {
+            $device  = $devices->first();
+            $vehicle = trim((string) $device->name);
+            $plate   = trim((string) $device->plate_number);
+
+            if ($plate !== '' && strcasecmp($plate, $vehicle) !== 0) {
+                $vehicle .= " ({$plate})";
+            }
+
+            $until = $this->smsExpiryDate($device->expiration_date);
+            $text .= "{$vehicle} is active" . ($until ? " until {$until}" : '') . '. ';
+        } elseif ($devices->count() > 1) {
+            $text .= $devices->count() . ' vehicles are active again. ';
+        } else {
+            $text .= 'Your plan is active. ';
+        }
+
+        $text .= "Ref: {$txnId}. Thank you.";
+
+        return \Tobuli\Helpers\SMS\CustomerSmsText::clean($text);
+    }
+
+    /** Expiry date for the SMS in Bangladesh time, e.g. "18 Nov 2026" (null when unlimited). */
+    private function smsExpiryDate($expiration): ?string
+    {
+        if (empty($expiration) || strpos((string) $expiration, '0000-00-00') === 0) {
+            return null;
+        }
+
+        try {
+            return \Carbon\Carbon::parse($expiration, config('app.timezone'))
+                ->setTimezone('Asia/Dhaka')
+                ->format('d M Y');
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+}

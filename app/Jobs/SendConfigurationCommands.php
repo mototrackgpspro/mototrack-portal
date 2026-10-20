@@ -37,6 +37,11 @@ class SendConfigurationCommands extends Job implements ShouldQueue
      */
     public function handle()
     {
+        // MotoTrack: when sent immediately (not by the queue worker) the SMS delays must not hit the
+        // web request time limit, and the sending must finish even though the page has already answered
+        @set_time_limit(300);
+        @ignore_user_abort(true);
+
         $status = 1;
         $results = [];
         $firstError = null;

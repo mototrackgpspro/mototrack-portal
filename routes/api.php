@@ -259,6 +259,10 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         # IPN - Mobile payment confirmation
         Route::post('ipn', ['as' => 'api.ipn.confirm', 'uses' => 'V1\IpnController@confirm']);
 
+        # MotoTrack: app payments started on the server (recorded like web payments)
+        Route::post('payments/checkout', ['as' => 'api.payments.checkout', 'uses' => 'V1\AppPaymentsController@checkout']);
+        Route::get('payments/status', ['as' => 'api.payments.status', 'uses' => 'V1\AppPaymentsController@status']);
+
         Route::group(['namespace' => 'Frontend'], function () {
             Route::get('devices/{device_id}/alerts', ['uses' => 'DeviceAlertsController@index']);
             Route::post('devices/{device_id}/alerts/{alert_id}/time_period', ['uses' => 'DeviceAlertsController@updateTimePeriod']);
