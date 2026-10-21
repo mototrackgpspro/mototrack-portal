@@ -36,7 +36,8 @@ class PlaybackModalHelper extends ModalHelper
         $from = Formatter::time()->reverse($this->data['from_date'] . ' ' . $this->data['from_time']);
         $to   = Formatter::time()->reverse($this->data['to_date'] . ' ' . $this->data['to_time']);
 
-        // The range is picked in local time (Bangladesh, config app.timezone); positions are stored in UTC.
+        // The range is picked in Bangladesh time, and the positions are stored in Bangladesh time too (the database
+        // and Traccar run on Asia/Dhaka), so the range is compared as it is. (The names say "utc" for history only.)
         $utcFrom = $this->toUtc($this->data['from_date'], Arr::get($this->data, 'from_time'), false);
         $utcTo   = $this->toUtc($this->data['to_date'], Arr::get($this->data, 'to_time'), true);
 
@@ -48,12 +49,19 @@ class PlaybackModalHelper extends ModalHelper
         $limit = (int) Arr::get($this->data, 'limit', self::DEFAULT_LIMIT);
         $limit = max(1, min($limit, self::MAX_LIMIT));
 
+        // A tracker whose clock is set to local time (GMT+6 from the factory) stores every position hours "in the
+        // future". Find how far ahead it is, read that much further, and put every point back at its true time.
+        $aheadSeconds = $this->clockAheadSeconds($device, $utcFrom, $utcTo);
+        $queryTo = $aheadSeconds > 0
+            ? date('Y-m-d H:i:s', strtotime($utcTo) + $aheadSeconds)
+            : $utcTo;
+
         try {
-            // From the local start to the local end (default 12:00 AM - 11:59 PM), both turned into UTC like the
-            // positions. (Comparing UTC dates instead cut off 12:00 AM - 5:59 AM and added the next morning.)
+            // From the local start to the local end (default 12:00 AM - 11:59 PM), in Bangladesh time like the
+            // stored positions.
             $query = $device->positions()
                 ->where('time', '>=', $utcFrom)
-                ->where('time', '<=', $utcTo)
+                ->where('time', '<=', $queryTo)
                 ->orderBy('time', 'asc')
                 ->orderBy('id', 'asc');
 
@@ -73,6 +81,15 @@ class PlaybackModalHelper extends ModalHelper
             'max_lng' => null,
         ];
 
+        // Engine on/off for every point: the vehicle's own Engine sensor (the same setting the web panel uses for
+        // "Engine on / off"), or the tracker's raw ignition / ACC flag when the vehicle has no engine sensor.
+        $engineSensor = null;
+        try {
+            $engineSensor = $device->getEngineSensor();
+        } catch (\Throwable $e) {
+            $engineSensor = null;
+        }
+
         foreach ($rows as $position) {
             $lat = $position->latitude;
             $lng = $position->longitude;
@@ -80,23 +97,29 @@ class PlaybackModalHelper extends ModalHelper
             if ($skipInvalid && $this->isEmptyPoint($lat, $lng))
                 continue;
 
+            // the true moment of the point (UTC), and only the points inside the asked range
+            $time = $this->trueTime($position, $aheadSeconds);
+
+            if ($time < $utcFrom || $time > $utcTo)
+                continue;
+
             $other = parseXMLToArray($position->other);
 
             $points[] = [
                 'id'        => (int) $position->id,
-                'time'      => Formatter::time()->human($position->time),
-                'raw_time'  => Formatter::time()->convert($position->time),
+                'time'      => Formatter::time()->human($time),
+                'raw_time'  => Formatter::time()->convert($time),
                 // kept as it was: the web Playback page converts it with its own offset
-                'timestamp' => strtotime($position->time),
-                // the true moment (positions.time is UTC; PHP runs in Asia/Dhaka, so plain strtotime is 6 hours early).
-                // The mobile app uses this one.
-                'utc_timestamp' => strtotime($position->time . ' UTC'),
+                'timestamp' => strtotime($time),
+                // the true moment: positions.time is Bangladesh time, the same clock PHP runs on, so a plain
+                // strtotime() is right (reading it as UTC made playback 6 hours late). The mobile app uses this one.
+                'utc_timestamp' => strtotime($time),
                 'lat'       => $lat,
                 'lng'       => $lng,
                 'speed'     => (int) Formatter::speed()->format($device->getSpeed($position)),
                 'altitude'  => is_null($position->altitude) ? null : (float) $position->altitude,
                 'course'    => is_null($position->course) ? null : (int) $position->course,
-                'ignition'  => $this->parseIgnition($other),
+                'ignition'  => $this->engineState($engineSensor, $position, $other),
                 'valid'     => (bool) $position->valid,
             ];
 
@@ -104,6 +127,13 @@ class PlaybackModalHelper extends ModalHelper
             $bounds['max_lat'] = is_null($bounds['max_lat']) ? (float) $lat : max($bounds['max_lat'], (float) $lat);
             $bounds['min_lng'] = is_null($bounds['min_lng']) ? (float) $lng : min($bounds['min_lng'], (float) $lng);
             $bounds['max_lng'] = is_null($bounds['max_lng']) ? (float) $lng : max($bounds['max_lng'], (float) $lng);
+        }
+
+        // in true time order (a clock corrected part way through the range would otherwise jump back)
+        if ($aheadSeconds > 0) {
+            usort($points, function ($a, $b) {
+                return $a['utc_timestamp'] <=> $b['utc_timestamp'] ?: $a['id'] <=> $b['id'];
+            });
         }
 
         $count = count($points);
@@ -130,13 +160,15 @@ class PlaybackModalHelper extends ModalHelper
             'duration'    => $duration,
             'bounds'      => $bounds,
             'speed_factor' => $count > 1 ? round($duration / ($count - 1), 2) : 0,
+            // > 0 when the tracker's clock runs ahead (its times were corrected by this many seconds)
+            'clock_ahead_seconds' => $aheadSeconds,
             'points'      => $points,
         ];
     }
 
     /**
-     * A local date + time (as picked in the app or the web page) as a UTC 'Y-m-d H:i:s' text, to compare with
-     * positions.time. An end time without seconds runs to the end of that minute (23:59 -> 23:59:59).
+     * A local date + time (as picked in the app or the web page) as a 'Y-m-d H:i:s' text in Bangladesh time, to
+     * compare with positions.time (stored in Bangladesh time). The name is kept from when positions were UTC. An end time without seconds runs to the end of that minute (23:59 -> 23:59:59).
      * An empty time is the start (00:00) or the end (23:59) of the day.
      */
     private function toUtc($date, $time, $isEnd)
@@ -154,9 +186,72 @@ class PlaybackModalHelper extends ModalHelper
         if ($isEnd && ! preg_match('/\d{1,2}:\d{2}:\d{2}/', $time))
             $local->modify('+59 seconds');
 
-        $local->setTimezone(new \DateTimeZone('UTC'));
-
         return $local->format('Y-m-d H:i:s');
+    }
+
+    /**
+     * How many seconds the tracker's clock runs ahead, 0 when it is right.
+     * A point can never be received before it happened, so `time` later than `server_time` (when the server got it)
+     * means a wrong clock. The usual cause is a tracker set to GMT+6, so the answer is rounded to whole half hours
+     * and the most common value of the latest points is used (one clock for the whole range).
+     */
+    private function clockAheadSeconds($device, $utcFrom, $utcTo)
+    {
+        try {
+            $latestTo = date('Y-m-d H:i:s', strtotime($utcTo) + 14 * 3600);
+
+            $rows = $device->positions()
+                ->where('time', '>=', $utcFrom)
+                ->where('time', '<=', $latestTo)
+                ->whereNotNull('server_time')
+                ->orderBy('id', 'desc')
+                ->limit(50)
+                ->get(['time', 'server_time']);
+        } catch (\Throwable $e) {
+            return 0;
+        }
+
+        $counts = [];
+
+        foreach ($rows as $row) {
+            $ahead = $this->secondsAhead($row);
+
+            if ($ahead > 0)
+                $counts[$ahead] = ($counts[$ahead] ?? 0) + 1;
+        }
+
+        // only when most of the latest points agree (a few odd points are not a wrong clock)
+        if (!$counts || max($counts) * 2 < count($rows))
+            return 0;
+
+        arsort($counts);
+
+        return (int) array_key_first($counts);
+    }
+
+    /** Seconds a position's `time` is ahead of when it was received, rounded to half hours; 0 when not ahead. */
+    private function secondsAhead($position)
+    {
+        if (empty($position->server_time) || empty($position->time))
+            return 0;
+
+        // both are Bangladesh time (Traccar and the database run on Asia/Dhaka)
+        $ahead = strtotime($position->time) - strtotime($position->server_time);
+
+        // up to 10 minutes is normal clock drift / network time
+        if ($ahead <= 600)
+            return 0;
+
+        return (int) (round($ahead / 1800) * 1800);
+    }
+
+    /** The true time of a position ('Y-m-d H:i:s', Bangladesh time like the stored positions). */
+    private function trueTime($position, $aheadSeconds)
+    {
+        if ($aheadSeconds <= 0 || $this->secondsAhead($position) <= 0)
+            return $position->time;
+
+        return date('Y-m-d H:i:s', strtotime($position->time) - $aheadSeconds);
     }
 
     private function isEmptyPoint($lat, $lng)
@@ -165,6 +260,26 @@ class PlaybackModalHelper extends ModalHelper
             return true;
 
         return ((float) $lat == 0 && (float) $lng == 0);
+    }
+
+    /**
+     * Engine on (true) / off (false) at one position, or null when it is not known.
+     */
+    private function engineState($engineSensor, $position, $other)
+    {
+        if ($engineSensor) {
+            try {
+                // false = only this position's own data, never the sensor's last known value
+                $value = $engineSensor->getValue($position->other, false);
+
+                if (!is_null($value) && $value !== '' && $value !== '-')
+                    return $this->isTrue($value);
+            } catch (\Throwable $e) {
+                // fall back to the raw flag below
+            }
+        }
+
+        return $this->parseIgnition($other);
     }
 
     private function parseIgnition($other)

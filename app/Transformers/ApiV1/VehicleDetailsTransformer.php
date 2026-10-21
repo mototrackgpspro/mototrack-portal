@@ -79,7 +79,9 @@ class VehicleDetailsTransformer extends BaseTransformer {
             'object_owner'        => $device->object_owner,
             'comment'             => $device->comment,
             'additional_notes'    => $device->additional_notes,
-            'expiration_date'     => $device->expiration_date ? Formatter::time()->human($device->expiration_date) : null,
+            // MotoTrack: same value as the web Devices list and the payment report, "2026-11-20 16:03:55"
+            // (Bangladesh time, as stored); null = no expiry. Not the account's display format, the app reads it.
+            'expiration_date'     => $device->expiration_date ?: null,
             'group_id'            => intval($device->pivot->group_id ?? 0),
 
             // map icon

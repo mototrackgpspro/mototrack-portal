@@ -228,6 +228,55 @@ class DeviceModalHelper extends ModalHelper
         );
     }
 
+    /**
+     * MotoTrack: web device form rules.
+     *  - IMEI: exactly 15 digits (spaces removed).
+     *  - SIM number: exactly 11 digits, starting with 01 (spaces / dashes removed, +880 / 880 changed to 0).
+     * For a new device both are checked; for an edited device only the field that was changed.
+     * The API (mobile app) is not changed.
+     */
+    protected function checkImeiAndSim($item = null): void
+    {
+        if ($this->api) {
+            return;
+        }
+
+        $errors = [];
+
+        if (array_key_exists('imei', $this->data) && $this->data['imei'] !== null) {
+            $imei = preg_replace('/\s+/', '', (string) $this->data['imei']);
+            $this->data['imei'] = $imei;
+
+            $changed = ! $item || $imei !== trim((string) $item->imei);
+
+            if ($changed && ! preg_match('/^\d{15}$/', $imei)) {
+                $errors['imei'] = 'IMEI must be exactly 15 digits (now ' . strlen($imei) . ').';
+            }
+        }
+
+        if (array_key_exists('sim_number', $this->data) && trim((string) $this->data['sim_number']) !== '') {
+            $sim = preg_replace('/[\s\-()]+/', '', (string) $this->data['sim_number']);
+
+            if (strpos($sim, '+880') === 0) {
+                $sim = '0' . substr($sim, 4);
+            } elseif (strpos($sim, '880') === 0 && strlen($sim) === 13) {
+                $sim = '0' . substr($sim, 3);
+            }
+
+            $this->data['sim_number'] = $sim;
+
+            $changed = ! $item || $sim !== trim((string) $item->sim_number);
+
+            if ($changed && ! preg_match('/^01\d{9}$/', $sim)) {
+                $errors['sim_number'] = 'SIM number must be exactly 11 digits, like 01XXXXXXXXX.';
+            }
+        }
+
+        if ($errors) {
+            throw new ValidationException($errors);
+        }
+    }
+
     public function create()
     {
         $this->checkException('devices', 'store');
@@ -252,6 +301,9 @@ class DeviceModalHelper extends ModalHelper
 
         $this->setAbleUsers();
         $this->usersReachedLimit();
+
+        // MotoTrack: IMEI exactly 15 digits, SIM number exactly 11 digits (01XXXXXXXXX)
+        $this->checkImeiAndSim();
 
         DeviceFormValidator::validate('create', $this->data);
 
@@ -412,6 +464,10 @@ class DeviceModalHelper extends ModalHelper
         $this->setAbleUsers($item);
 
         $this->usersReachedLimit($item);
+
+        // MotoTrack: IMEI exactly 15 digits, SIM number exactly 11 digits - checked when they are changed,
+        // so older devices with a different ID can still be edited
+        $this->checkImeiAndSim($item);
 
         DeviceFormValidator::validate('update', $this->data, $item->id);
 

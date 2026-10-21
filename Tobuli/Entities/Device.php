@@ -224,6 +224,15 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
             if ($device->isDirty('active')) {
                 event($device->active ? new DeviceEnabled($device) : new DeviceDisabled($device));
             }
+
+            // MotoTrack: a new expiry date (plan payment, admin edit) also moves the customer's account date
+            if ($device->isDirty('expiration_date') && ! $device->wasRecentlyCreated) {
+                try {
+                    User::syncExpirationFromDevice($device->id);
+                } catch (\Throwable $e) {
+                    \Log::warning('Account expiration sync failed: ' . $e->getMessage(), ['device_id' => $device->id]);
+                }
+            }
         });
 
         static::deleted(function ($device) {

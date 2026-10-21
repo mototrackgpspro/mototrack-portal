@@ -69,7 +69,7 @@
                         </label>
                         <div class="mt-input-icon">
                             <i class="fa fa-barcode"></i>
-                            {!!Form::text('imei', $item->imei, ['class' => 'form-control', 'placeholder' => trans('front.imei_placeholder')] + ( ! Auth::user()->can('edit', $item, 'imei') ? ['disabled' => 'disabled'] : []) )!!}
+                            {!!Form::text('imei', $item->imei, ['class' => 'form-control', 'placeholder' => '15-digit IMEI', 'inputmode' => 'numeric', 'autocomplete' => 'off', 'oninput' => "this.value = this.value.replace(/\\D/g, '').slice(0, 15)"] + ( ! Auth::user()->can('edit', $item, 'imei') ? ['disabled' => 'disabled'] : []) )!!}
                         </div>
                     </div>
                 </div>
@@ -83,7 +83,7 @@
                         {!! Form::label('sim_number', trans('validation.attributes.sim_number') . ' <span class="mt-required">*</span>', [], false) !!}
                         <div class="mt-input-icon">
                             <i class="fa fa-mobile"></i>
-                            {!!Form::text('sim_number', $item->sim_number, ['class' => 'form-control', 'placeholder' => '01XXXXXXXXX'] + ( ! Auth::user()->can('edit', $item, 'sim_number') ? ['disabled' => 'disabled'] : []))!!}
+                            {!!Form::text('sim_number', $item->sim_number, ['class' => 'form-control', 'placeholder' => '01XXXXXXXXX (11 digits)', 'inputmode' => 'numeric', 'autocomplete' => 'off', 'oninput' => "var v = this.value.replace(/\\D/g, ''); if (v.indexOf('880') === 0) { v = '0' + v.slice(3); } this.value = v.slice(0, 11)"] + ( ! Auth::user()->can('edit', $item, 'sim_number') ? ['disabled' => 'disabled'] : []))!!}
                         </div>
                     </div>
                 </div>

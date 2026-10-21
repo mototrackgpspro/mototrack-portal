@@ -73,7 +73,7 @@
                         </label>
                         <div class="mt-input-icon">
                             <i class="fa fa-barcode"></i>
-                            {!!Form::text('imei', null, ['class' => 'form-control', 'placeholder' => trans('front.imei_placeholder')] )!!}
+                            {!!Form::text('imei', null, ['class' => 'form-control', 'placeholder' => '15-digit IMEI', 'inputmode' => 'numeric', 'autocomplete' => 'off', 'oninput' => "this.value = this.value.replace(/\\D/g, '').slice(0, 15)"] )!!}
                         </div>
                     </div>
                 </div>
@@ -87,7 +87,7 @@
                         {!! Form::label('sim_number', trans('validation.attributes.sim_number') . ' <span class="mt-required">*</span>', [], false) !!}
                         <div class="mt-input-icon">
                             <i class="fa fa-mobile"></i>
-                            {!!Form::text('sim_number', null, ['class' => 'form-control', 'placeholder' => '01XXXXXXXXX'])!!}
+                            {!!Form::text('sim_number', null, ['class' => 'form-control', 'placeholder' => '01XXXXXXXXX (11 digits)', 'inputmode' => 'numeric', 'autocomplete' => 'off', 'oninput' => "var v = this.value.replace(/\\D/g, ''); if (v.indexOf('880') === 0) { v = '0' + v.slice(3); } this.value = v.slice(0, 11)"])!!}
                         </div>
                     </div>
                 </div>

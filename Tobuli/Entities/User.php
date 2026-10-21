@@ -247,6 +247,67 @@ class User extends AbstractEntity implements
         $this->attributes['subscription_expiration'] = $value;
     }
 
+    /**
+     * MotoTrack: the account's expiration date is also the expiry date of the account's devices.
+     * Called after an admin sets / changes the date in the user form (also for a new account).
+     * Not for admins (they see every device). Written with a plain query, so the device "saved" hook
+     * (which copies device dates back to the account) is not triggered again.
+     */
+    public function applyExpirationToDevices(): int
+    {
+        if ((int) $this->group_id === 1) {
+            return 0;
+        }
+
+        $date = $this->subscription_expiration;
+
+        if (empty($date) || strpos((string) $date, '0000-00-00') === 0) {
+            return 0;
+        }
+
+        $deviceIds = DB::table('user_device_pivot')->where('user_id', $this->id)->pluck('device_id')->all();
+
+        if (! $deviceIds) {
+            return 0;
+        }
+
+        return DB::table('devices')->whereIn('id', $deviceIds)->update(['expiration_date' => $date]);
+    }
+
+    /**
+     * MotoTrack: when a device's expiry date changes (plan bought on the web or in the app, admin edit),
+     * the expiration date of its customer accounts follows: it becomes the latest expiry date of that
+     * account's devices. Accounts without an expiration date (unlimited) and admins are not changed.
+     */
+    public static function syncExpirationFromDevice($deviceId): void
+    {
+        $userIds = DB::table('user_device_pivot')->where('device_id', $deviceId)->pluck('user_id')->all();
+
+        if (! $userIds) {
+            return;
+        }
+
+        $users = DB::table('users')
+            ->whereIn('id', $userIds)
+            ->where('group_id', '!=', 1)
+            ->whereNotNull('subscription_expiration')
+            ->where('subscription_expiration', '!=', '0000-00-00 00:00:00')
+            ->get(['id', 'subscription_expiration']);
+
+        foreach ($users as $user) {
+            $latest = DB::table('devices')
+                ->join('user_device_pivot', 'user_device_pivot.device_id', '=', 'devices.id')
+                ->where('user_device_pivot.user_id', $user->id)
+                ->whereNotNull('devices.expiration_date')
+                ->where('devices.expiration_date', '>', '1971-01-01 00:00:00')
+                ->max('devices.expiration_date');
+
+            if ($latest && $latest != $user->subscription_expiration) {
+                DB::table('users')->where('id', $user->id)->update(['subscription_expiration' => $latest]);
+            }
+        }
+    }
+
     /** MotoTrack: id of the "UTC 00:00" timezone row (no conversion - times are stored in Bangladesh time). */
     public static function bdTimezoneId(): ?int
     {

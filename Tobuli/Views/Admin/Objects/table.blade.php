@@ -183,98 +183,41 @@
                     </td>
 
 
-                    <td class="actions">
-                        <div class="btn-group dropdown droparrow" data-position="fixed">
-                            <i class="btn icon edit" data-toggle="dropdown" aria-haspopup="true"
-                               aria-expanded="true"></i>
-                            <ul class="dropdown-menu mt-actions-menu">
-                                @if( Auth::User()->perm('devices', 'edit') )
-                                    <li>
-                                        <a href="javascript:" data-modal="devices_edit"
-                                           data-url="{{ route("devices.edit", [$item->id, 1]) }}">
-                                            {{ trans('global.edit') }}
-                                        </a>
-                                    </li>
+                    {{-- MotoTrack: every action as an icon button in the row (no dropdown); hover shows the name --}}
+                    <td class="actions mt-row-actions">
+                        <div class="mt-act-row">
+                            @if( Auth::User()->perm('devices', 'edit') )
+                                <a href="javascript:" class="mt-act" title="{{ trans('global.edit') }}" data-modal="devices_edit"
+                                   data-url="{{ route("devices.edit", [$item->id, 1]) }}"><i class="fa fa-pencil"></i></a>
+                            @endif
+                            @if( Auth::User()->isAdmin() || Auth::User()->able('configure_device') )
+                                <a href="javascript:" class="mt-act" title="Activation command" data-modal="device_config"
+                                   data-url="{{ route('device_config.index', ['device_id' => $item->id]) }}"><i class="fa fa-bolt"></i></a>
+                                <a href="javascript:" class="mt-act" title="SMS commands" data-modal="device_sms_command"
+                                   data-url="{{ route('device_config.sms_command', [$item->id]) }}"><i class="fa fa-commenting-o"></i></a>
+                            @endif
+                            @if( Auth::User()->perm('devices', 'view') )
+                                <a href="{{ route('devices.follow_map', [$item->id]) }}" class="mt-act" title="{{ trans('front.follow') }}"
+                                   onClick="dialogWindow(event, '{{$item->name}}');"><i class="fa fa-crosshairs"></i></a>
+                                <a href="javascript:" class="mt-act" title="{{ trans('front.positions_backups') }}"
+                                   data-modal="device_positions_backups"
+                                   data-url="{{ route('admin.objects.positions_backups.index', $item->id) }}"><i class="fa fa-history"></i></a>
+                                {{-- certificate: admin always, every other user only with the "device_certificate" permission --}}
+                                @if( Auth::User()->isAdmin() || Auth::User()->perm('device_certificate', 'view') )
+                                    <a href="{{ route('admin.objects.certificate', ['id' => $item->id]) }}" class="mt-act" title="Generate Certificate"><i class="fa fa-certificate"></i></a>
                                 @endif
-                                @if( Auth::User()->isAdmin() || Auth::User()->able('configure_device') )
-                                    <li>
-                                        <a href="javascript:" data-modal="device_config"
-                                           data-url="{{ route('device_config.index', ['device_id' => $item->id]) }}">
-                                            Activation command
-                                        </a>
-                                    </li>
-                                    {{-- MotoTrack: GT06 SMS commands (list in config/mt_sms_commands.php) --}}
-                                    <li role="separator" class="divider"></li>
-                                    <li class="dropdown-header">SMS commands</li>
-                                    @foreach(config('mt_sms_commands', []) as $smsGroup)
-                                        @foreach($smsGroup as $smsKey => $smsItem)
-                                            @if(! empty($smsItem['menu']))
-                                                <li>
-                                                    <a href="javascript:" data-modal="device_sms_command"
-                                                       data-url="{{ route('device_config.sms_command', [$item->id, $smsKey]) }}"
-                                                       @if(! empty($smsItem['danger'])) style="color:#e11d2e" @endif>
-                                                        {{ $smsItem['label'] }}
-                                                    </a>
-                                                </li>
-                                            @endif
-                                        @endforeach
-                                    @endforeach
-                                    <li>
-                                        <a href="javascript:" data-modal="device_sms_command"
-                                           data-url="{{ route('device_config.sms_command', [$item->id]) }}">
-                                            All SMS commands...
-                                        </a>
-                                    </li>
-                                    <li role="separator" class="divider"></li>
-                                @endif
-                                @if( Auth::User()->perm('devices', 'edit') && $item->active )
-                                    <li>
-                                        <a href="javascript:" data-modal="device_deactivate"
-                                           data-url="{{ route('admin.objects.deactivate_modal', ['id' => $item->id]) }}">
-                                            {{ trans('admin.inactivate_selected') }}
-                                        </a>
-                                    </li>
-                                @endif
-                                @if( Auth::User()->perm('devices', 'view') )
-                                    {{-- certificate: admin always, every other user only with the "device_certificate" permission --}}
-                                    @if( Auth::User()->isAdmin() || Auth::User()->perm('device_certificate', 'view') )
-                                        <li>
-                                            <a href="{{ route('admin.objects.certificate', ['id' => $item->id]) }}">
-                                                Generate Certificate
-                                            </a>
-                                        </li>
-                                    @endif
-                                    <li>
-                                        <a href="{{ route('devices.follow_map', [$item->id]) }}" onClick="dialogWindow(event, '{{$item->name}}');" >
-                                            {{ trans('front.follow') }}
-                                        </a>
-                                    </li>
-                                @endif
-                                @if(Auth::User()->perm('devices', 'view'))
-                                    <li>
-                                        <a href="javascript:"
-                                           data-modal="device_positions_backups"
-                                           data-url="{{ route('admin.objects.positions_backups.index', $item->id) }}">
-                                            {{ trans('front.positions_backups') }}
-                                        </a>
-                                    </li>
-                                @endif
-                                @if( Auth::User()->perm('devices', 'edit') && $item->app_uuid )
-                                    <li>
-                                        <a href="{{ route("devices.do_reset_app_uuid", $item->id) }}">
-                                            {{ trans('front.reset_app_uuid') }}
-                                        </a>
-                                    </li>
-                                @endif
-                                @if( Auth::User()->perm('devices', 'remove') )
-                                    <li>
-                                        <a href="javascript:" data-modal="devices_delete"
-                                           data-url="{{ route("devices.do_destroy", ['id' => $item->id]) }}">
-                                            {{ trans('global.delete') }}
-                                        </a>
-                                    </li>
-                                @endif
-                            </ul>
+                            @endif
+                            @if( Auth::User()->perm('devices', 'edit') && $item->app_uuid )
+                                <a href="{{ route("devices.do_reset_app_uuid", $item->id) }}" class="mt-act" title="{{ trans('front.reset_app_uuid') }}"><i class="fa fa-refresh"></i></a>
+                            @endif
+                            @if( Auth::User()->perm('devices', 'edit') && $item->active )
+                                <a href="javascript:" class="mt-act mt-act-warn" title="{{ trans('admin.inactivate_selected') }}" data-modal="device_deactivate"
+                                   data-url="{{ route('admin.objects.deactivate_modal', ['id' => $item->id]) }}"><i class="fa fa-ban"></i></a>
+                            @endif
+                            @if( Auth::User()->perm('devices', 'remove') )
+                                <a href="javascript:" class="mt-act mt-act-danger" title="{{ trans('global.delete') }}" data-modal="devices_delete"
+                                   data-url="{{ route("devices.do_destroy", ['id' => $item->id]) }}"><i class="fa fa-trash-o"></i></a>
+                            @endif
                         </div>
                     </td>
                 </tr>
@@ -371,117 +314,20 @@
     })();
 </script>
 
-{{-- MotoTrack: keep the Actions menu fully on screen. The page's own code puts the menu at a fixed position
-     below the button; for rows near the bottom it then runs off the screen. After it is shown we place it
-     ourselves: below the button if it fits, otherwise above it, otherwise on the bigger side with a scroll bar.
-     An open menu is found by being visible (works whatever class the dropdown uses), and the final place is
-     measured and corrected, so it also works inside scrolled / transformed table containers. --}}
 <style>
-    .mt-actions-menu { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+    /* MotoTrack: row action icon buttons */
+    td.mt-row-actions { white-space: nowrap; width: 1%; }
+    .mt-act-row { display: inline-flex; align-items: center; gap: 4px; }
+    .mt-act {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 30px; height: 30px; border-radius: 8px;
+        border: 1px solid #e4e7ec; background: #fff; color: #475467;
+        font-size: 14px; text-decoration: none !important;
+        transition: background .15s, color .15s, border-color .15s;
+    }
+    .mt-act:hover, .mt-act:focus { background: #fff1f2; border-color: #fecdd3; color: #e11d2e; }
+    .mt-act-warn { color: #b54708; }
+    .mt-act-warn:hover { background: #fffaeb; border-color: #fedf89; color: #b54708; }
+    .mt-act-danger { color: #e11d2e; }
+    .mt-act-danger:hover { background: #e11d2e; border-color: #e11d2e; color: #fff; }
 </style>
-<script>
-    (function () {
-        if (window.__mtActionsMenuFix3) {
-            return;
-        }
-        window.__mtActionsMenuFix3 = true;
-
-        var GAP = 8;
-
-        function set(el, prop, value) {
-            el.style.setProperty(prop, value, 'important');
-        }
-
-        function isOpen(group, menu) {
-            if (group.classList.contains('open') || group.classList.contains('show') || menu.classList.contains('show')) {
-                return true;
-            }
-            var r = menu.getBoundingClientRect();
-            return r.height > 0 && window.getComputedStyle(menu).display !== 'none';
-        }
-
-        function place(group) {
-            if (!group) {
-                return;
-            }
-            var toggle = group.querySelector('[data-toggle="dropdown"]');
-            var menu = group.querySelector('.dropdown-menu');
-            if (!toggle || !menu || !isOpen(group, menu)) {
-                return;
-            }
-
-            group.classList.remove('up');
-            set(menu, 'max-height', 'none');
-            set(menu, 'overflow-y', 'auto');
-            set(menu, 'position', 'fixed');
-            set(menu, 'bottom', 'auto');
-            set(menu, 'right', 'auto');
-            set(menu, 'margin', '0');
-
-            var viewH = window.innerHeight;
-            var viewW = window.innerWidth;
-            var t = toggle.getBoundingClientRect();
-            var height = menu.scrollHeight;
-            var width = menu.offsetWidth;
-            var below = viewH - t.bottom - GAP;
-            var above = t.top - GAP;
-            var top, maxH = null;
-
-            if (height <= below) {
-                top = t.bottom + 2;
-            } else if (height <= above) {
-                top = t.top - height - 2;
-            } else if (above > below) {
-                maxH = Math.max(120, above - 2);
-                top = Math.max(GAP, t.top - maxH - 2);
-            } else {
-                top = t.bottom + 2;
-                maxH = Math.max(120, below);
-            }
-
-            if (maxH !== null) {
-                set(menu, 'max-height', maxH + 'px');
-            }
-
-            var left = Math.max(GAP, Math.min(t.right - width, viewW - width - GAP));
-            set(menu, 'top', top + 'px');
-            set(menu, 'left', left + 'px');
-
-            // a parent with transform / filter moves "fixed" elements: measure and correct
-            var r = menu.getBoundingClientRect();
-            var dy = top - r.top, dx = left - r.left;
-            if (Math.abs(dy) > 1 || Math.abs(dx) > 1) {
-                set(menu, 'top', (top + dy) + 'px');
-                set(menu, 'left', (left + dx) + 'px');
-            }
-
-            // last safety: never let the bottom leave the screen
-            r = menu.getBoundingClientRect();
-            if (r.bottom > viewH - GAP) {
-                set(menu, 'max-height', Math.max(120, viewH - GAP - r.top) + 'px');
-            }
-        }
-
-        function later(group) {
-            [0, 30, 100, 250].forEach(function (ms) {
-                setTimeout(function () { place(group); }, ms);
-            });
-        }
-
-        $(document).on('shown.bs.dropdown show.bs.dropdown', 'td.actions .btn-group, td.actions .dropdown', function () {
-            later(this);
-        });
-        $(document).on('click', 'td.actions [data-toggle="dropdown"]', function () {
-            later(this.closest('.btn-group, .dropdown'));
-        });
-        // close an open menu when the page scrolls, so it never floats away from its row
-        $(window).on('scroll', function () {
-            $('td.actions .btn-group').each(function () {
-                var menu = this.querySelector('.dropdown-menu');
-                if (menu && isOpen(this, menu)) {
-                    $(this).find('[data-toggle="dropdown"]').dropdown('toggle');
-                }
-            });
-        });
-    })();
-</script>

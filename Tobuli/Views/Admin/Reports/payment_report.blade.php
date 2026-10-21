@@ -233,23 +233,9 @@
                 <label>Search</label>
                 <div class="pr-input">
                     <i class="fa fa-search"></i>
-                    <input type="text" name="search_phrase" value="{{ $search }}" placeholder="Device, plate or email">
+                    <input type="text" name="search_phrase" value="{{ $search }}" placeholder="Device, plate, phone, email or transaction">
                 </div>
             </div>
-            <div class="pr-field">
-                <label>Status</label>
-                <div class="pr-input">
-                    <i class="fa fa-filter"></i>
-                    <select name="status">
-                        <option value="all" {{ $status == 'all' ? 'selected' : '' }}>All Status</option>
-                        <option value="paid" {{ $status == 'paid' ? 'selected' : '' }}>Paid</option>
-                        <option value="due" {{ $status == 'due' ? 'selected' : '' }}>Due</option>
-                        <option value="expired" {{ $status == 'expired' ? 'selected' : '' }}>Expired</option>
-                        <option value="expiring_soon" {{ $status == 'expiring_soon' ? 'selected' : '' }}>Expiring Soon</option>
-                    </select>
-                </div>
-            </div>
-
             <div class="pr-btns">
                 <button type="button" class="pr-abtn print" id="prPrint"><i class="fa fa-print"></i> Print</button>
                 <div class="pr-dd dropdown">
@@ -282,10 +268,10 @@
                 </div>
             </div>
             <div class="pr-sum due">
-                <div class="pr-sum-icon"><i class="fa fa-history"></i></div>
+                <div class="pr-sum-icon"><i class="fa fa-check"></i></div>
                 <div>
-                    <div class="pr-sum-label">Total Due Amount</div>
-                    <div class="pr-sum-value">{{ $currency }} {{ number_format($totalDueAmount, 2) }}</div>
+                    <div class="pr-sum-label">Payments</div>
+                    <div class="pr-sum-value">{{ number_format($paymentsCount) }}</div>
                 </div>
             </div>
         </div>
@@ -299,13 +285,14 @@
                 <thead>
                 <tr>
                     <th>Sl.</th>
+                    <th>Paid On</th>
                     <th>Customer</th>
                     <th>Device</th>
                     <th>Plate No</th>
-                    <th>Status</th>
-                    <th>Payment Date</th>
-                    <th>Expiration Date</th>
-                    <th>Last Payment</th>
+                    <th>Plan</th>
+                    <th>Valid Until</th>
+                    <th>Method</th>
+                    <th>Transaction ID</th>
                     <th class="num">Amount</th>
                 </tr>
                 </thead>
@@ -315,34 +302,27 @@
                 @forelse ($items as $row)
                     <tr>
                         <td>{{ $si++ }}</td>
+                        <td style="white-space:nowrap">{{ $row['paid_at'] }}</td>
                         <td>{{ $row['customer_name'] }}</td>
                         <td>{{ $row['name'] }}</td>
                         <td>{{ $row['plate_number'] ?: '-' }}</td>
-                        <td>
-                            <span class="status-badge status-{{ $row['payment_status'] }}">
-                                {{ ucfirst(str_replace('_', ' ', $row['payment_status'])) }}
-                            </span>
-                        </td>
-                        <td>{{ $row['payment_date'] }}</td>
-                        <td>{{ $row['expiration_date'] }}</td>
-                        <td>{{ $row['last_payment'] }}</td>
-                        <td class="num">{{ $row['amount'] !== '-' ? $currency . ' ' . $row['amount'] : '-' }}</td>
+                        <td>{{ $row['plan'] }}</td>
+                        <td style="white-space:nowrap">{{ $row['valid_until'] }}</td>
+                        <td><span class="status-badge status-paid">{{ $row['method'] }}</span></td>
+                        <td style="font-size:12px">{{ $row['transaction'] }}</td>
+                        <td class="num" style="white-space:nowrap">{{ $currency }} {{ $row['amount'] }}</td>
                     </tr>
                 @empty
                     <tr>
-                        <td class="no-data" colspan="9">{!! trans('admin.no_data') !!}</td>
+                        <td class="no-data" colspan="10">{!! trans('admin.no_data') !!}</td>
                     </tr>
                 @endforelse
                 </tbody>
 
                 <tfoot>
                 <tr>
-                    <td colspan="8">Total Paid Amount</td>
-                    <td class="num">{{ $currency }} {{ number_format($totalPaidAmount, 2) }}</td>
-                </tr>
-                <tr>
-                    <td colspan="8">Total Due Amount</td>
-                    <td class="num">{{ $currency }} {{ number_format($totalDueAmount, 2) }}</td>
+                    <td colspan="9">Total Paid Amount ({{ number_format($paymentsCount) }} payments)</td>
+                    <td class="num" style="white-space:nowrap">{{ $currency }} {{ number_format($totalPaidAmount, 2) }}</td>
                 </tr>
                 </tfoot>
             </table>

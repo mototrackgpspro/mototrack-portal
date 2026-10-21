@@ -135,6 +135,8 @@ class DeviceFullTransformer extends BaseTransformer {
                 'total_distance'     => $entity->getTotalDistance(),
                 'inaccuracy'         => is_null($inaccuracy) ? null : intval($inaccuracy),
                 'sim_expiration_date'=> $sim_expiration_date ? Formatter::time()->human($sim_expiration_date) : null,
+                // MotoTrack: device subscription expiry, same value as the web Devices list (null = no expiry)
+                'expiration_date'    => $entity->expiration_date ?: null,
                 'device_data'        => $device_data,
             ];
     }

@@ -285,6 +285,11 @@ class ClientsController extends BaseController
 
             $this->syncDevices($user, $input);
 
+            // MotoTrack: the new account's expiration date is also the expiry date of its devices
+            if ($fresh = $user->fresh()) {
+                $fresh->applyExpirationToDevices();
+            }
+
             if (isset($input['client'])) {
                 $this->userClientService->setUser($user)->update($input['client']);
             }
@@ -403,6 +408,9 @@ class ClientsController extends BaseController
 
         $this->checkException('users', 'update', $item);
 
+        // MotoTrack: to see below whether the expiration date was changed
+        $oldExpiration = $item->subscription_expiration;
+
         if (config('app.server') == 'demo' && $item->isGod() && ! $this->user->isGod()) {
             return Response::json(['errors' => ['id' => "Can't edit main admin account."]]);
         }
@@ -516,6 +524,12 @@ class ClientsController extends BaseController
             $this->userService->update($item, $input);
 
             $this->syncDevices($item, $input);
+
+            // MotoTrack: a changed account expiration date becomes the expiry date of the account's devices
+            $fresh = $item->fresh();
+            if ($fresh && $fresh->subscription_expiration != $oldExpiration) {
+                $fresh->applyExpirationToDevices();
+            }
 
             if (isset($input['client'])) {
                 $this->userClientService->setUser($item)->update($input['client']);

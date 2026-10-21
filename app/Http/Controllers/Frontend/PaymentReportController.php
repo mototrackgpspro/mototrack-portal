@@ -6,28 +6,34 @@ use App\Http\Controllers\Controller;
 use Carbon\Carbon;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
-use Tobuli\Entities\Device;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * MotoTrack: Payment report = the payments that were actually made (paid device plan orders), one row per payment.
+ *  - Unpaid / due devices are not listed.
+ *  - A device shared with several users is listed once per payment (by the customer who paid), not once per user.
+ *  - Date filter (All / Today / Yesterday / Last 7 days / Custom) uses the date the payment was made.
+ *  - "Valid until" is the expiry date that payment gave the device.
+ * All times are stored in Bangladesh time, so no conversion is needed.
+ */
 class PaymentReportController extends Controller
 {
     public function index()
     {
         $search = trim(request('search_phrase', ''));
-        $status = request('status', 'all');
-        $month  = request('month', '');
         $limit  = (int) request('limit', 25);
 
         if ($limit < 1 || $limit > 1000)
             $limit = 25;
 
-        $now = Carbon::now();
-
         // ---- date range (Today / Yesterday / Last 7 Days / Custom); "all" = no date filter ----
         $range      = request('range', 'all');
         $customerId = (int) request('customer_id', 0);
 
-        $today = Carbon::parse(\Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d'));
+        if (!in_array($range, ['all', 'today', 'yesterday', 'last7', 'custom']))
+            $range = 'all';
+
+        $today = Carbon::today();
 
         switch ($range) {
             case 'today':
@@ -55,144 +61,107 @@ class PaymentReportController extends Controller
                 $toTime   = $this->timeParam('to_time', '23:59');
         }
 
-        if (!in_array($range, ['all', 'today', 'yesterday', 'last7', 'custom']))
-            $range = 'all';
-
         $rangeFrom = $fromDate->format('Y-m-d') . ' ' . $fromTime . ':00';
         $rangeTo   = $toDate->format('Y-m-d') . ' ' . $toTime . ':59';
 
-        $latestPaidOrders = DB::table('orders')
-            ->select('entity_id', DB::raw('MAX(id) as latest_paid_order_id'))
-            ->where('entity_type', 'device')
-            ->whereNotNull('paid_at')
-            ->groupBy('entity_id');
+        // the subscription of each order: payment gateway, transaction id and the expiry date it gave
+        $latestSubscriptions = DB::table('subscriptions')
+            ->select('order_id', DB::raw('MAX(id) as subscription_id'))
+            ->groupBy('order_id');
 
-        $latestOrders = DB::table('orders')
-            ->select('entity_id', DB::raw('MAX(id) as latest_order_id'))
-            ->where('entity_type', 'device')
-            ->groupBy('entity_id');
-
-        $devicesQuery = Device::query()
-            ->join('user_device_pivot', 'devices.id', '=', 'user_device_pivot.device_id')
-            ->leftJoin('users', 'users.id', '=', 'user_device_pivot.user_id')
+        $query = DB::table('orders')
+            ->join('devices', 'devices.id', '=', 'orders.entity_id')
+            ->leftJoin('users', 'users.id', '=', 'orders.user_id')
             ->leftJoin('clients', 'clients.id', '=', 'users.client_id')
-            ->leftJoinSub($latestPaidOrders, 'lpo', function ($join) {
-                $join->on('devices.id', '=', 'lpo.entity_id');
+            ->leftJoin('device_plans', 'device_plans.id', '=', 'orders.plan_id')
+            ->leftJoinSub($latestSubscriptions, 'ls', function ($join) {
+                $join->on('ls.order_id', '=', 'orders.id');
             })
-            ->leftJoin('orders as paid_order', 'paid_order.id', '=', 'lpo.latest_paid_order_id')
-            ->leftJoinSub($latestOrders, 'lo', function ($join) {
-                $join->on('devices.id', '=', 'lo.entity_id');
-            })
-            ->leftJoin('orders as latest_order', 'latest_order.id', '=', 'lo.latest_order_id')
+            ->leftJoin('subscriptions', 'subscriptions.id', '=', 'ls.subscription_id')
+            ->where('orders.entity_type', 'device')
+            ->whereNotNull('orders.paid_at')
             ->select(
-                'devices.id',
+                'orders.id as order_id',
+                'orders.paid_at',
+                'orders.price',
+                'devices.id as device_id',
                 'devices.name',
                 'devices.plate_number',
-                'devices.expiration_date',
+                'devices.expiration_date as device_expiration',
                 'users.id as user_id',
                 'users.email as user_email',
-                DB::raw("CONCAT(COALESCE(clients.first_name, ''), ' ', COALESCE(clients.last_name, '')) AS customer_name"),
-                'paid_order.paid_at',
-                'latest_order.price',
-                'latest_order.created_at as order_date'
-            )
-            ->groupBy('devices.id', 'devices.name', 'devices.plate_number', 'devices.expiration_date', 'users.id', 'users.email');
+                'users.phone_number as user_phone',
+                'device_plans.title as plan_title',
+                'subscriptions.gateway',
+                'subscriptions.gateway_id',
+                'subscriptions.expiration_date as valid_until',
+                DB::raw("TRIM(CONCAT(COALESCE(clients.first_name, ''), ' ', COALESCE(clients.last_name, ''))) AS customer_name")
+            );
 
         if ($search) {
-            $devicesQuery->where(function ($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('devices.name', 'LIKE', "%{$search}%")
                   ->orWhere('devices.plate_number', 'LIKE', "%{$search}%")
-                  ->orWhere('users.email', 'LIKE', "%{$search}%");
+                  ->orWhere('devices.imei', 'LIKE', "%{$search}%")
+                  ->orWhere('users.email', 'LIKE', "%{$search}%")
+                  ->orWhere('users.phone_number', 'LIKE', "%{$search}%")
+                  ->orWhere('subscriptions.gateway_id', 'LIKE', "%{$search}%");
             });
         }
 
-        if ($month && preg_match('/^\d{4}-\d{2}$/', $month)) {
-            $monthStart = Carbon::parse($month . '-01')->startOfMonth();
-            $monthEnd   = $monthStart->copy()->endOfMonth();
-
-            $devicesQuery->where(function ($q) use ($monthStart, $monthEnd) {
-                $q->where('latest_order.created_at', '>=', $monthStart)
-                  ->where('latest_order.created_at', '<=', $monthEnd)
-                  ->orWhereNull('latest_order.id');
-            });
-        }
-
-        // same rule as the month filter: devices whose latest order falls in the range, plus devices with no order yet
         if ($range !== 'all') {
-            $utcFrom = \Formatter::time()->reverse($rangeFrom);
-            $utcTo   = \Formatter::time()->reverse($rangeTo);
-
-            $devicesQuery->where(function ($q) use ($utcFrom, $utcTo) {
-                $q->where(function ($q) use ($utcFrom, $utcTo) {
-                    $q->where('latest_order.created_at', '>=', $utcFrom)
-                      ->where('latest_order.created_at', '<=', $utcTo);
-                })->orWhereNull('latest_order.id');
-            });
+            $query->whereBetween('orders.paid_at', [$rangeFrom, $rangeTo]);
         }
 
-        // admin sees everyone (and can pick a customer); other users see only their own devices
+        // admin sees every payment (and can pick a customer); other users see the payments for their own devices
         $isAdmin = $this->user->isAdmin();
+        $ownerId = $isAdmin ? $customerId : (int) $this->user->id;
 
         if (!$isAdmin) {
             $customerId = 0;
-            $devicesQuery->where('users.id', $this->user->id);
-        } elseif ($customerId) {
-            $devicesQuery->where('users.id', $customerId);
         }
 
-        $devicesQuery->orderBy('devices.name', 'asc');
+        if ($ownerId) {
+            $query->where(function ($q) use ($ownerId) {
+                $q->where('orders.user_id', $ownerId)
+                  ->orWhereExists(function ($sub) use ($ownerId) {
+                      $sub->select(DB::raw(1))
+                          ->from('user_device_pivot')
+                          ->whereColumn('user_device_pivot.device_id', 'devices.id')
+                          ->where('user_device_pivot.user_id', $ownerId);
+                  });
+            });
+        }
 
-        $allItems = $devicesQuery->get();
+        $query->orderBy('orders.paid_at', 'desc')->orderBy('orders.id', 'desc');
 
         $rows = [];
         $totalPaidAmount = 0;
-        $totalDueAmount  = 0;
 
-        foreach ($allItems as $row) {
-            $expirationDate = $row->expiration_date ? Carbon::parse($row->expiration_date) : null;
-            $isExpired      = $expirationDate && $expirationDate->lt($now);
-            $isExpiringSoon = $expirationDate && !$isExpired && $expirationDate->diffInDays($now) <= 30;
-            $isPaid         = !is_null($row->paid_at);
+        foreach ($query->get() as $row) {
+            $amount = (float) $row->price;
+            $totalPaidAmount += $amount;
 
-            if ($isExpired) {
-                $paymentStatus = 'expired';
-            } elseif ($isExpiringSoon) {
-                $paymentStatus = 'expiring_soon';
-            } elseif ($isPaid) {
-                $paymentStatus = 'paid';
-            } else {
-                $paymentStatus = 'due';
-            }
-
-            if ($status !== 'all' && $status !== $paymentStatus) {
-                continue;
-            }
-
-            $amount = $row->price ? (float) $row->price : 0;
-
-            if ($isPaid) {
-                $totalPaidAmount += $amount;
-            } else {
-                $totalDueAmount += $amount;
-            }
+            $validUntil = $row->valid_until ?: $row->device_expiration;
 
             $rows[] = [
-                'device_id'       => (int) $row->id,
-                'name'            => $row->name,
-                'plate_number'    => $row->plate_number,
-                'customer_name'   => trim($row->customer_name) ?: $row->user_email,
-                'user_id'         => (int) $row->user_id,
-                'expiration_date' => $expirationDate ? $expirationDate->format('Y-m-d') : '-',
-                'payment_date'    => $row->order_date ? Carbon::parse($row->order_date)->format('Y-m-d') : '-',
-                'payment_status'  => $paymentStatus,
-                'last_payment'    => $row->paid_at ? Carbon::parse($row->paid_at)->format('Y-m-d') : '-',
-                'amount'          => $amount ? number_format($amount, 2) : '-',
-                'is_expired'      => $isExpired,
-                'is_expiring_soon'=> $isExpiringSoon,
+                'order_id'      => (int) $row->order_id,
+                'device_id'     => (int) $row->device_id,
+                'name'          => $row->name,
+                'plate_number'  => $row->plate_number,
+                'customer_name' => $row->customer_name ?: ($row->user_email ?: ($row->user_phone ?: '-')),
+                'user_id'       => (int) $row->user_id,
+                'plan'          => $row->plan_title ?: '-',
+                'paid_at'       => Carbon::parse($row->paid_at)->format('Y-m-d h:i A'),
+                'valid_until'   => $this->dateOrDash($validUntil),
+                'method'        => $row->gateway ? ucfirst($row->gateway) : '-',
+                'transaction'   => $row->gateway_id ?: '-',
+                'amount'        => number_format($amount, 2),
             ];
         }
 
         $total       = count($rows);
+        $paymentsCount = $total;
         $currentPage = Paginator::resolveCurrentPage();
         $offset      = ($currentPage - 1) * $limit;
         $paginated   = array_slice($rows, $offset, $limit);
@@ -208,20 +177,22 @@ class PaymentReportController extends Controller
         // keep the filters on the pagination links
         $items->appends(request()->except('page'));
 
-        // customers that have devices (Customer dropdown, admin only)
+        // customers that made a payment (Customer dropdown, admin only)
         $customers = !$isAdmin ? collect() : DB::table('users')
-            ->join('user_device_pivot', 'users.id', '=', 'user_device_pivot.user_id')
+            ->join('orders', 'orders.user_id', '=', 'users.id')
             ->leftJoin('clients', 'clients.id', '=', 'users.client_id')
+            ->where('orders.entity_type', 'device')
+            ->whereNotNull('orders.paid_at')
             ->select(
                 'users.id',
                 'users.email',
+                'users.phone_number',
                 DB::raw("TRIM(CONCAT(COALESCE(clients.first_name, ''), ' ', COALESCE(clients.last_name, ''))) AS name")
             )
             ->distinct()
-            ->orderBy('users.email')
             ->get()
             ->map(function ($user) {
-                return ['id' => (int) $user->id, 'label' => $user->name ?: $user->email];
+                return ['id' => (int) $user->id, 'label' => $user->name ?: ($user->email ?: $user->phone_number)];
             })
             ->sortBy('label', SORT_NATURAL | SORT_FLAG_CASE)
             ->values();
@@ -239,24 +210,23 @@ class PaymentReportController extends Controller
             'to_time'     => $toTime,
         ];
 
-        $currency    = settings('currency.symbol') ?: '৳';
-        $generatedAt = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i');
-
-        $months = [];
-        $year   = Carbon::now()->year;
-        for ($number = 1; $number <= 12; $number++) {
-            $date = Carbon::create($year, $number, 1);
-            $months[] = [
-                'value' => $date->format('Y-m'),
-                'label' => $date->format('M Y'),
-            ];
-        }
+        // plans are charged in Bangladesh Taka (DGePay)
+        $currency    = '৳';
+        $generatedAt = date('d M Y h:i A');
 
         return view('admin::Reports.payment_report')->with(compact(
-            'items', 'months', 'month', 'status', 'search',
-            'totalPaidAmount', 'totalDueAmount',
+            'items', 'search', 'totalPaidAmount', 'paymentsCount',
             'customers', 'filter', 'currency', 'generatedAt', 'isAdmin'
         ));
+    }
+
+    private function dateOrDash($value): string
+    {
+        if (empty($value) || strpos((string) $value, '0000-00-00') === 0) {
+            return '-';
+        }
+
+        return Carbon::parse($value)->format('Y-m-d');
     }
 
     /**
