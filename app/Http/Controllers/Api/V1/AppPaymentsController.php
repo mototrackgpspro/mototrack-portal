@@ -52,7 +52,8 @@ class AppPaymentsController extends Controller
 
         $deviceIds = array_values(array_unique(array_map('intval', $input['device_ids'])));
 
-        $plan = DevicePlan::active()->find($input['plan_id']);
+        // MotoTrack: only plans assigned to this user can be bought
+        $plan = DevicePlan::active()->forUser($this->user)->find($input['plan_id']);
 
         if (!$plan) {
             return Response::json(['status' => 0, 'message' => 'Plan not found'], 404);

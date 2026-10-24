@@ -120,6 +120,13 @@
                     {!! Form::label('user_type', 'User type*:') !!}
                     {!! Form::select('user_type', ['' => '-- Select --', 'individual' => 'Individual', 'corporate' => 'Corporate'], $item->user_type, ['class' => 'form-control']) !!}
                 </div>
+
+                <div class="form-group">
+                    {!! Form::label('device_plan_ids', 'Device plans:') !!}
+                    {!! Form::hidden('device_plan_ids[]', '') !!}
+                    {!! Form::select('device_plan_ids[]', $device_plans, $user_device_plans, ['class' => 'form-control', 'id' => 'device_plan_ids', 'multiple' => 'multiple', 'data-live-search' => 'true', 'title' => '-- Select plans --']) !!}
+                    <small class="help-block">Only these plans are shown to the user in the app.</small>
+                </div>
             </div>
 
             {{-- Assignment --}}

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Response;
 use Illuminate\Support\Facades\View;
 use Tobuli\Entities\Company;
+use Tobuli\Entities\DevicePlan;
 use Tobuli\Entities\EmailTemplate;
 use Tobuli\Entities\MapIcon;
 use Tobuli\Entities\Region;
@@ -192,9 +193,13 @@ class ClientsController extends BaseController
                 ->prepend('-- ' . trans('admin.select') . ' --', '')
                 ->all();
 
+        $device_plans = $this->devicePlanOptions();
+        $user_device_plans = [];
+
         return View::make('admin::' . ucfirst($this->section) . '.create')->with(compact(
             'managers', 'maps', 'plans', 'objects_limit', 'grouped_permissions', 'devices', 'fields',
-            'settings', 'numeric_sensors', 'permission_values', 'companies', 'regions'
+            'settings', 'numeric_sensors', 'permission_values', 'companies', 'regions',
+            'device_plans', 'user_device_plans'
         ));
     }
 
@@ -236,6 +241,7 @@ class ClientsController extends BaseController
         $this->clientFormValidator->validate('create', $input);
         $this->assertUniqueContacts($input);
         $this->assertClientName($input, new \Tobuli\Entities\User());
+        $devicePlanIds = $this->devicePlanIdsFromInput($input);
         $input = $this->validateUserType($input);
         $this->validateLoginPeriods(new \Tobuli\Entities\User(), $input);
 
@@ -323,6 +329,10 @@ class ClientsController extends BaseController
 
             $this->writeLoginMethods($user, $input);
 
+            if (!is_null($devicePlanIds)) {
+                $user->devicePlans()->sync($devicePlanIds);
+            }
+
             commitTransaction();
         } catch (\Exception $e) {
             rollbackTransaction();
@@ -394,9 +404,13 @@ class ClientsController extends BaseController
                 ->all();
         }
 
+        $device_plans = $this->devicePlanOptions($item);
+        $user_device_plans = $item->devicePlans()->pluck('device_plans.id')->all();
+
         return View::make('admin::' . ucfirst($this->section) . '.edit')->with(compact(
             'item', 'permission_values', 'managers', 'maps', 'plans', 'objects_limit', 'grouped_permissions',
-            'devices', 'fields', 'settings', 'numeric_sensors', 'companies', 'regions', 'sub_regions'
+            'devices', 'fields', 'settings', 'numeric_sensors', 'companies', 'regions', 'sub_regions',
+            'device_plans', 'user_device_plans'
         ));
     }
 
@@ -438,6 +452,7 @@ class ClientsController extends BaseController
         $this->clientFormValidator->validate('update', $input, $id);
         $this->assertUniqueContacts($input, $id);
         $this->assertClientName($input, $item);
+        $devicePlanIds = $this->devicePlanIdsFromInput($input);
         $input = $this->validateUserType($input);
         $this->validateLoginPeriods($item, $input);
 
@@ -555,6 +570,10 @@ class ClientsController extends BaseController
 
             $this->writeLoginMethods($item, $input);
 
+            if (!is_null($devicePlanIds)) {
+                $item->devicePlans()->sync($devicePlanIds);
+            }
+
             commitTransaction();
         } catch (\Exception $e) {
             rollbackTransaction();
@@ -566,6 +585,47 @@ class ClientsController extends BaseController
         }
 
         return Response::json(['status' => 1]);
+    }
+
+    /**
+     * Device plans for the add / edit user form: active plans, plus inactive ones the user already has.
+     */
+    private function devicePlanOptions(?User $user = null): array
+    {
+        $assigned = $user ? $user->devicePlans()->pluck('device_plans.id')->all() : [];
+
+        return DevicePlan::query()
+            ->where(function ($q) use ($assigned) {
+                $q->where('active', 1);
+
+                if ($assigned) {
+                    $q->orWhereIn('id', $assigned);
+                }
+            })
+            ->orderBy('title')
+            ->get()
+            ->mapWithKeys(fn ($plan) => [
+                $plan->id => $plan->title . ' - ' . $plan->formatPriceDuration() . ($plan->active ? '' : ' (inactive)'),
+            ])
+            ->all();
+    }
+
+    /**
+     * Device plans picked in the form (null = the form did not send the field, keep what the user has).
+     */
+    private function devicePlanIdsFromInput(array $input): ?array
+    {
+        if (!array_key_exists('device_plan_ids', $input)) {
+            return null;
+        }
+
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $input['device_plan_ids']))));
+
+        if ($ids && DevicePlan::whereIn('id', $ids)->count() !== count($ids)) {
+            throw new ValidationException(['device_plan_ids' => 'One of the selected device plans does not exist.']);
+        }
+
+        return $ids;
     }
 
     /**

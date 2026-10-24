@@ -1,0 +1,564 @@
+<?php
+
+namespace Tobuli\Services\AmarTeam;
+
+use Illuminate\Contracts\Cache\LockProvider;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Tobuli\Entities\ApnConfig;
+use Tobuli\Entities\Device;
+use Tobuli\Entities\DeviceConfig;
+use Tobuli\Entities\User;
+use Tobuli\Exceptions\ValidationException;
+use Tobuli\Helpers\SMS\SMSGatewayManager;
+use Tobuli\Services\DeviceConfigService;
+use Tobuli\Services\DeviceService;
+use Tobuli\Services\DeviceUsersService;
+use Tobuli\Services\PermissionService;
+use Tobuli\Services\UserClientService;
+use Tobuli\Services\UserService;
+
+/**
+ * Amar Team "sale.approved": a sale with a device was approved in Amar Team.
+ *
+ * 1. user (customer): reuse by customer code (stored as the username) or phone number, else create
+ * 2. device: reuse by IMEI (must not belong to another customer), else create; put it under the user
+ * 3. SIM: stored on the device; the activation SMS is sent to it (same commands as "Add device")
+ *
+ * Returns the ids shown on the sale in Amar Team.
+ *
+ * No duplicates: requests for the same customer / phone / IMEI run one at a time (cache lock), the lookups
+ * lock their rows inside the transaction, and an IMEI saved by a parallel request is reused instead of
+ * failing. User + device are saved in one transaction (all or nothing). The activation SMS is only sent
+ * for a device created by this request, so a repeat never sends the commands twice.
+ */
+class SaleApprovedHandler
+{
+    private $userService;
+    private $deviceService;
+    private $deviceUsersService;
+    private $configService;
+
+    /** actions of the current request (create_user / create_device / send_activation_command) */
+    private $actions = [];
+
+    public function __construct(
+        UserService $userService,
+        DeviceService $deviceService,
+        DeviceUsersService $deviceUsersService,
+        DeviceConfigService $configService
+    ) {
+        $this->userService = $userService;
+        $this->deviceService = $deviceService;
+        $this->deviceUsersService = $deviceUsersService;
+        $this->configService = $configService;
+    }
+
+    public function handle(array $payload): array
+    {
+        $data = $this->validate($payload);
+        $this->actions = $data['actions'];
+
+        // Device / user services expect an acting user (normally the logged-in admin).
+        $admin = $this->actingAdmin();
+        setActingUser($admin);
+        $this->deviceService->setActingUser($admin);
+
+        [$user, $userCreated, $device, $deviceCreated] = $this->withLocks($this->lockKeys($data), function () use ($data, $admin) {
+            beginTransaction();
+
+            try {
+                [$user, $userCreated] = $this->findOrCreateUser($data['customer']);
+                [$device, $deviceCreated] = $this->findOrCreateDevice($data, $user, $admin);
+
+                commitTransaction();
+            } catch (\Throwable $e) {
+                rollbackTransaction();
+
+                throw $e;
+            }
+
+            return [$user, $userCreated, $device, $deviceCreated];
+        });
+
+        $commandStatus = 'not_requested';
+
+        if ($data['actions']['send_activation_command']) {
+            // only a device made now gets the commands: a repeat / second sale must not re-send them
+            $commandStatus = $deviceCreated
+                ? $this->sendActivation($device, $data, $admin)
+                : 'skipped: the device was already in the portal';
+        }
+
+        return [
+            'user_id'        => (string) $user->id,
+            'device_id'      => (string) $device->id,
+            'user_created'   => $userCreated,
+            'device_created' => $deviceCreated,
+            'username'       => $user->username,
+            'command_status' => $commandStatus,
+        ];
+    }
+
+    /* ------------------------------------------------------------------ validation */
+
+    private function validate(array $payload): array
+    {
+        $customer = $payload['customer'] ?? null;
+        $device   = $payload['device'] ?? null;
+        $sim      = $payload['sim'] ?? null;
+
+        if (! is_array($customer) || ! is_array($device)) {
+            throw new WebhookException('The sale has no customer or no device.');
+        }
+
+        $phone = $this->normalizePhone($customer['phone'] ?? '');
+
+        if ($phone === null) {
+            throw new WebhookException('Customer phone number is missing or invalid: "' . ($customer['phone'] ?? '') . '".');
+        }
+
+        $imei = preg_replace('/\s+/', '', (string) ($device['imei'] ?? ''));
+
+        if (! preg_match('/^\d{15}$/', $imei)) {
+            throw new WebhookException("IMEI must be exactly 15 digits: \"{$imei}\".");
+        }
+
+        $simNumber = null;
+
+        if (is_array($sim) && trim((string) ($sim['number'] ?? '')) !== '') {
+            $simNumber = $this->normalizePhone($sim['number']);
+
+            if ($simNumber === null) {
+                throw new WebhookException('SIM number must be like 01XXXXXXXXX: "' . $sim['number'] . '".');
+            }
+        }
+
+        $actions = $payload['actions'] ?? [];
+
+        return [
+            'customer' => [
+                'code'         => trim((string) ($customer['customer_code'] ?? '')),
+                'name'         => trim((string) ($customer['name'] ?? '')),
+                'company_name' => trim((string) ($customer['company_name'] ?? '')),
+                'phone'        => $phone,
+                'email'        => strtolower(trim((string) ($customer['email'] ?? ''))),
+                'address'      => trim((string) ($customer['address'] ?? '')),
+            ],
+            'device' => [
+                'imei'            => $imei,
+                'brand'           => trim((string) ($device['brand'] ?? '')),
+                'model'           => trim((string) ($device['model'] ?? '')),
+                'activation_date' => $this->date($device['activation_date'] ?? null),
+                'vehicle_number'  => trim((string) ($device['vehicle']['number'] ?? '')),
+                'chassis_number'  => trim((string) ($device['vehicle']['chassis_number'] ?? '')),
+            ],
+            'sim' => $simNumber ? [
+                'number'      => $simNumber,
+                'operator'    => trim((string) ($sim['operator'] ?? '')),
+                'expiry_date' => $this->date($sim['expiry_date'] ?? null),
+            ] : null,
+            'actions' => [
+                'create_user'             => (bool) ($actions['create_user'] ?? true),
+                'create_device'           => (bool) ($actions['create_device'] ?? true),
+                'send_activation_command' => (bool) ($actions['send_activation_command'] ?? true),
+            ],
+        ];
+    }
+
+    /** 01XXXXXXXXX / 8801XXXXXXXXX / +880 1XXX-XXXXXX -> 01XXXXXXXXX, else null */
+    private function normalizePhone($value): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $value);
+
+        if (strlen($digits) === 13 && strpos($digits, '880') === 0) {
+            $digits = '0' . substr($digits, 3);
+        }
+
+        return preg_match('/^01\d{9}$/', $digits) ? $digits : null;
+    }
+
+    private function date($value): ?string
+    {
+        $value = trim((string) $value);
+
+        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) ? $value : null;
+    }
+
+    /* ------------------------------------------------------------------ user */
+
+    private function findOrCreateUser(array $customer): array
+    {
+        $username = $customer['code'] !== '' ? strtolower($customer['code']) : null;
+
+        if ($username && $user = User::where('username', $username)->lockForUpdate()->first()) {
+            return [$user, false];
+        }
+
+        $byPhone = $this->usersByPhone($customer['phone']);
+
+        if ($byPhone->count() > 1) {
+            throw new WebhookException("More than one portal user has the phone number {$customer['phone']}.", 409);
+        }
+
+        if ($user = $byPhone->first()) {
+            // existing customer without a username yet: give them the customer code
+            if (empty($user->username) && $username && ! $this->usernameTaken($username)) {
+                $user->username = $username;
+                $user->save();
+            }
+
+            return [$user, false];
+        }
+
+        if (! $this->actions['create_user']) {
+            throw new WebhookException("No portal user for customer {$customer['code']} / {$customer['phone']}.", 404);
+        }
+
+        $input = [
+            'active'         => 1,
+            'group_id'       => PermissionService::GROUP_USER,
+            'manager_id'     => null,
+            'username'       => $this->freeUsername($username, $customer['phone']),
+            'phone_number'   => $customer['phone'],
+            'email'          => $this->freeEmail($customer['email']),
+            'user_type'      => $customer['company_name'] !== '' ? 'corporate' : 'individual',
+            'password'       => Str::random(16), // the customer sets their own with "Forgot password" (SMS OTP)
+            'devices_limit'  => settings('main_settings.devices_limit'),
+        ];
+
+        $expirationDays = settings('main_settings.subscription_expiration_after_days');
+
+        if (! is_null($expirationDays) && $expirationDays !== '') {
+            $input['subscription_expiration'] = date('Y-m-d H:i:s', strtotime('+' . (int) $expirationDays . ' days'));
+        }
+
+        $user = $this->userService->create($input);
+        $user->markEmailAsVerified();
+
+        $this->userService->setPermissions($user, (new PermissionService())->getUserDefaults());
+
+        [$first, $last] = $this->splitName($customer['name']);
+
+        (new UserClientService($user))->update(array_filter([
+            'first_name' => $first,
+            'last_name'  => $last,
+            'address'    => mb_substr($customer['address'], 0, 255),
+        ], function ($v) { return $v !== ''; }));
+
+        return [$user->fresh(), true];
+    }
+
+    private function usersByPhone(string $phone)
+    {
+        $clean = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone_number, ' ', ''), '-', ''), '+', ''), '(', ''), ')', ''), '.', '')";
+
+        return User::query()
+            ->whereNotNull('phone_number')
+            ->where('phone_number', '!=', '')
+            ->whereRaw("RIGHT($clean, 10) = ?", [substr($phone, -10)])
+            ->limit(2)
+            ->lockForUpdate()
+            ->get();
+    }
+
+    private function usernameTaken(string $username): bool
+    {
+        return User::withTrashed()->where('username', $username)->exists();
+    }
+
+    private function freeUsername(?string $username, string $phone): string
+    {
+        foreach (array_filter([$username, $phone]) as $candidate) {
+            if (! $this->usernameTaken($candidate)) {
+                return $candidate;
+            }
+        }
+
+        $base = $username ?: $phone;
+        $i = 2;
+
+        while ($this->usernameTaken("{$base}-{$i}")) {
+            $i++;
+        }
+
+        return "{$base}-{$i}";
+    }
+
+    private function freeEmail(string $email): ?string
+    {
+        if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return null;
+        }
+
+        $taken = User::withTrashed()->whereRaw('LOWER(TRIM(email)) = ?', [$email])->exists()
+            || \DB::table('user_secondary_credentials')->where('email', $email)->exists();
+
+        return $taken ? null : $email;
+    }
+
+    private function splitName(string $name): array
+    {
+        $parts = preg_split('/\s+/', trim($name), -1, PREG_SPLIT_NO_EMPTY);
+
+        if (count($parts) < 2) {
+            return [mb_substr($parts[0] ?? '', 0, 50), ''];
+        }
+
+        $last = array_pop($parts);
+
+        return [mb_substr(implode(' ', $parts), 0, 50), mb_substr($last, 0, 50)];
+    }
+
+    /* ------------------------------------------------------------------ device */
+
+    private function findOrCreateDevice(array $data, User $user, User $admin): array
+    {
+        $info = $data['device'];
+        $sim  = $data['sim'];
+
+        $fields = array_filter([
+            'sim_number'          => $sim['number'] ?? null,
+            'sim_expiration_date' => $sim['expiry_date'] ?? null,
+            'plate_number'        => $info['vehicle_number'] ?: null,
+            'vin'                 => $info['chassis_number'] ?: null,
+            'device_model'        => trim($info['brand'] . ' ' . $info['model']) ?: null,
+            'installation_date'   => $info['activation_date'],
+        ], function ($v) { return ! is_null($v) && $v !== ''; });
+
+        $device = Device::where('imei', $info['imei'])->lockForUpdate()->first();
+        $created = false;
+
+        if ($device) {
+            $owners = $device->users()
+                ->where('users.group_id', '!=', PermissionService::GROUP_ADMIN)
+                ->where('users.id', '!=', $user->id)
+                ->get(['users.id', 'users.phone_number', 'users.email']);
+
+            if ($owners->isNotEmpty()) {
+                $other = $owners->first();
+                throw new WebhookException(
+                    "IMEI {$info['imei']} belongs to another user (" . ($other->phone_number ?: $other->email ?: "#{$other->id}") . ').',
+                    409
+                );
+            }
+
+            $device->update($fields);
+        } else {
+            if (! $data['actions']['create_device']) {
+                throw new WebhookException("No portal device with IMEI {$info['imei']}.", 404);
+            }
+
+            try {
+                $device = $this->deviceService->create($fields + [
+                    'imei' => $info['imei'],
+                    'name' => $info['vehicle_number'] ?: $info['imei'],
+                ]);
+                $created = true;
+            } catch (QueryException $e) {
+                // 23000 = duplicate key: the same IMEI was saved a moment ago by another request -> reuse it
+                $device = $e->getCode() === '23000' ? Device::where('imei', $info['imei'])->first() : null;
+
+                if (! $device) {
+                    throw $e;
+                }
+            }
+        }
+
+        // the customer, and the admin (like a device added from the admin panel)
+        foreach ([$user->id, $admin->id] as $userId) {
+            if (! $device->users()->where('user_id', $userId)->exists()) {
+                $device->users()->attach($userId);
+                $this->deviceUsersService->syncAlerts($device, $userId);
+            }
+        }
+
+        // the device expires with the customer's account (same rule as the add / edit user form)
+        $user->fresh()->applyExpirationToDevices();
+
+        return [$device->fresh(), $created];
+    }
+
+    /* ------------------------------------------------------------------ activation SMS */
+
+    /**
+     * Same as "Send activation SMS" on the Add device form. Never fails the webhook:
+     * the user and device are already saved, the status tells Amar Team what happened.
+     */
+    private function sendActivation(Device $device, array $data, User $admin): string
+    {
+        if (empty($data['sim'])) {
+            return 'skipped: the sale has no SIM';
+        }
+
+        $config = $this->findDeviceConfig($data['device']['brand'], $data['device']['model']);
+
+        if (! $config) {
+            return "skipped: no device configuration for \"{$data['device']['brand']} {$data['device']['model']}\" (Setup -> Device configuration)";
+        }
+
+        $apnData = [];
+        $needsApn = collect($config->commands)->contains(function ($c) { return strpos($c, '%APN') !== false; });
+
+        if ($needsApn) {
+            $apn = $this->findApn($data['sim']['operator']);
+
+            if (! $apn) {
+                return "skipped: no APN configuration for operator \"{$data['sim']['operator']}\" (Setup -> APN configuration)";
+            }
+
+            $apnData = [
+                'apn_name'     => (string) $apn->apn_name,
+                'apn_username' => (string) $apn->apn_username,
+                'apn_password' => (string) $apn->apn_password,
+            ];
+        }
+
+        try {
+            $sender = $this->smsSender($admin);
+
+            $this->configService
+                ->setSmsManager($sender)
+                ->configureDevice($device->sim_number, $apnData, $config->commands, [
+                    'device'   => $device,
+                    'config'   => $config,
+                    'user'     => $admin,
+                    'source'   => 'Amar Team',
+                    'send_now' => true,
+                ]);
+        } catch (ValidationException $e) {
+            return 'failed: ' . implode(' ', $e->getErrors()->all());
+        } catch (\Throwable $e) {
+            Log::error('AmarTeamWebhook activation: ' . $e->getMessage(), ['device_id' => $device->id]);
+
+            return 'failed: ' . $e->getMessage();
+        }
+
+        return 'queued';
+    }
+
+    private function findDeviceConfig(string $brand, string $model): ?DeviceConfig
+    {
+        $configs = DeviceConfig::active()->get();
+        $brand = strtolower($brand);
+        $model = strtolower($model);
+
+        $match = $configs->first(function ($c) use ($brand, $model) {
+            return strtolower(trim($c->brand)) === $brand && strtolower(trim($c->model)) === $model;
+        }) ?: $configs->first(function ($c) use ($model) {
+            return $model !== '' && strtolower(trim($c->model)) === $model;
+        });
+
+        if (! $match && $brand !== '') {
+            $sameBrand = $configs->filter(function ($c) use ($brand) {
+                return strtolower(trim($c->brand)) === $brand;
+            });
+
+            if ($sameBrand->count() === 1) {
+                $match = $sameBrand->first();
+            }
+        }
+
+        if (! $match && $id = config('services.amar_team.device_config_id')) {
+            $match = DeviceConfig::active()->find($id);
+        }
+
+        return $match;
+    }
+
+    private function findApn(string $operator): ?ApnConfig
+    {
+        $operator = strtolower(trim($operator));
+
+        if ($operator === '') {
+            return null;
+        }
+
+        return ApnConfig::active()->get()->first(function ($apn) use ($operator) {
+            return strpos(strtolower((string) $apn->name), $operator) !== false
+                || strtolower((string) $apn->apn_name) === $operator;
+        });
+    }
+
+    /** same choice as the Add device form */
+    private function smsSender(User $admin)
+    {
+        if (settings('sms_gateway.use_as_system_gateway')) {
+            $args = ['request_method' => 'system'];
+        } elseif ($admin->sms_gateway) {
+            $args = null;
+        } else {
+            $args = ['request_method' => 'server'];
+        }
+
+        try {
+            return (new SMSGatewayManager())->loadSender($admin, $args);
+        } catch (ValidationException $e) {
+            throw new ValidationException(['sms' => 'No SMS gateway is set up (Setup -> SMS gateway).']);
+        }
+    }
+
+    /* ------------------------------------------------------------------ duplicate guard */
+
+    /** one lock per customer code, phone number and IMEI of the sale */
+    private function lockKeys(array $data): array
+    {
+        return array_values(array_filter([
+            $data['customer']['code'] !== '' ? 'amar-team:customer:' . strtolower($data['customer']['code']) : null,
+            'amar-team:phone:' . substr($data['customer']['phone'], -10),
+            'amar-team:imei:' . $data['device']['imei'],
+        ]));
+    }
+
+    /**
+     * Run $callback while holding every lock (each waits up to 15 s). Without a cache driver that
+     * supports locks the callback still runs: the row locks and the duplicate-IMEI fallback remain.
+     */
+    private function withLocks(array $keys, callable $callback)
+    {
+        if (! Cache::getStore() instanceof LockProvider) {
+            return $callback();
+        }
+
+        $held = [];
+
+        try {
+            foreach ($keys as $key) {
+                $lock = Cache::lock($key, 60);
+
+                if (! $lock->block(15)) {
+                    throw new WebhookException('This customer or device is being saved by another request. Send again in a moment.', 409);
+                }
+
+                $held[] = $lock;
+            }
+
+            return $callback();
+        } catch (\Illuminate\Contracts\Cache\LockTimeoutException $e) {
+            throw new WebhookException('This customer or device is being saved by another request. Send again in a moment.', 409);
+        } finally {
+            foreach (array_reverse($held) as $lock) {
+                $lock->release();
+            }
+        }
+    }
+
+    /* ------------------------------------------------------------------ helpers */
+
+    private function actingAdmin(): User
+    {
+        $id = config('services.amar_team.acting_user_id');
+
+        $admin = $id
+            ? User::where('id', $id)->where('group_id', PermissionService::GROUP_ADMIN)->first()
+            : User::where('group_id', PermissionService::GROUP_ADMIN)->where('active', 1)->orderBy('id')->first();
+
+        if (! $admin) {
+            throw new WebhookException('No admin user found to act as (AMAR_TEAM_ACTING_USER_ID).', 500);
+        }
+
+        return $admin;
+    }
+}

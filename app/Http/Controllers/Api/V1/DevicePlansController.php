@@ -9,7 +9,9 @@ class DevicePlansController extends Controller
 {
     public function index()
     {
+        // MotoTrack: only the plans assigned to this user (Admin -> Users -> Device plans)
         $items = DevicePlan::active()
+            ->forUser($this->user)
             ->orderBy('id')
             ->get()
             ->map(function (DevicePlan $plan) {

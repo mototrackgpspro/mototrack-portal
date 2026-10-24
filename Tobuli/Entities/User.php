@@ -504,6 +504,12 @@ class User extends AbstractEntity implements
             ->orderBy('devices.name', 'asc');
     }
 
+    /** MotoTrack: device plans this user may buy (Admin -> Users -> Device plans); the app only lists these */
+    public function devicePlans()
+    {
+        return $this->belongsToMany(DevicePlan::class, 'device_plan_user', 'user_id', 'device_plan_id');
+    }
+
     public function devices() {
         return $this->belongsToMany('Tobuli\Entities\Device', 'user_device_pivot', 'user_id', 'device_id')
             ->withPivot(['group_id', 'active'])

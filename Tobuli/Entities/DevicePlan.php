@@ -108,6 +108,24 @@ class DevicePlan extends AbstractEntity
         return $query->where('active', 1);
     }
 
+    /** MotoTrack: users this plan is assigned to (Admin -> Users -> Device plans) */
+    public function users()
+    {
+        return $this->belongsToMany(User::class, 'device_plan_user', 'device_plan_id', 'user_id');
+    }
+
+    /** MotoTrack: only the plans assigned to this user (admins see all plans) */
+    public function scopeForUser($query, User $user)
+    {
+        if ($user->isAdmin()) {
+            return $query;
+        }
+
+        return $query->whereHas('users', function (Builder $q) use ($user) {
+            $q->where('users.id', $user->id);
+        });
+    }
+
     public function scopeForDevice($query, Device $device)
     {
         $query->where(function(Builder $q) use ($device) {

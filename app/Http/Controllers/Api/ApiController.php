@@ -39,18 +39,49 @@ class ApiController extends Controller
 
     public function login()
     {
-        $validator = Validator::make(request()->all(), [
-            'email'        => 'required_without_all:phone_number,username',
-            'phone_number' => 'required_without_all:email,username',
-            'username'     => 'required',
+        $request = request();
+
+        $validator = Validator::make($request->all(), [
+            'email'        => 'required_without_all:phone_number,username,login',
+            'phone_number' => 'required_without_all:email,username,login',
+            'username'     => 'required_without_all:email,phone_number,login',
+            'login'        => 'required_without_all:email,phone_number,username',
             'password'     => 'required',
         ]);
 
-        if ($validator->fails())
-            return response()->json(['status' => 0, 'errors' => $validator->errors()], 422);
+        if ($validator->fails()) {
+            return response()->json([
+                'status' => 0,
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        // Support both mobile app's "login" and website's "username".
+        $login = $request->input('login')
+            ?? $request->input('username')
+            ?? $request->input('email');
+
+        // Normalize the credentials for existing authentication logic.
+        if ($login !== null) {
+            if (filter_var($login, FILTER_VALIDATE_EMAIL)) {
+                $request->merge([
+                    'email' => $login,
+                ]);
+            } else {
+                $request->merge([
+                    'username' => $login,
+                ]);
+            }
+        }
+
+        // Keep the existing phone-number login behavior.
+        $this->data = array_merge($this->data ?? [], $request->all());
 
         if (isPublic()) {
-            if ($user = \CustomFacades\RemoteUser::getByCredencials($this->data['email'] ?? null, $this->data['password'])) {
+            if ($user = \CustomFacades\RemoteUser::getByCredencials(
+                $this->data['email'] ?? null,
+                $this->data['password']
+            )) {
                 return [
                     'status' => 1,
                     'user_api_hash' => $user->api_hash,
@@ -60,35 +91,50 @@ class ApiController extends Controller
         } else {
             if ($this->attemptLogin()) {
 
-                if ( ! Auth::User()->active)
-                {
+                if (!Auth::user()->active) {
                     Auth::logout();
-                    return response()->json(['status' => 0, 'message' => trans('front.login_suspended')], 401);
+
+                    return response()->json([
+                        'status' => 0,
+                        'message' => trans('front.login_suspended'),
+                    ], 401);
                 }
 
-                if (Auth::User()->isExpired())
-                {
+                if (Auth::user()->isExpired()) {
                     Auth::logout();
-                    return response()->json(['status' => 0, 'message' => trans('front.subscription_expired')], 401);
+
+                    return response()->json([
+                        'status' => 0,
+                        'message' => trans('front.subscription_expired'),
+                    ], 401);
                 }
 
-                if (empty(Auth::User()->api_hash)) {
-                    while (!empty(UserRepo::findWhere(['api_hash' => $hash = Hash::make(Auth::User()->email . ':' . $this->data['password'])]))) ;
-                    Auth::User()->api_hash = $hash;
-                    Auth::User()->save();
+                if (empty(Auth::user()->api_hash)) {
+                    do {
+                        $hash = Hash::make(
+                            Auth::user()->email . ':' . $this->data['password']
+                        );
+                    } while (!empty(UserRepo::findWhere(['api_hash' => $hash])));
+
+                    Auth::user()->api_hash = $hash;
+                    Auth::user()->save();
                 }
 
                 return [
-                    'status'        => 1,
-                    'userId'        => Auth::user()->id,
-                    'user_api_hash' => Auth::User()->api_hash,
-                    'permissions'   => Auth::User()->getPermissions()
+                    'status' => 1,
+                    'userId' => Auth::user()->id,
+                    'user_api_hash' => Auth::user()->api_hash,
+                    'permissions' => Auth::user()->getPermissions(),
                 ];
             }
         }
 
-        return response()->json(['status' => 0, 'message' => trans('front.login_failed')], 401);
+        return response()->json([
+            'status' => 0,
+            'message' => trans('front.login_failed'),
+        ], 401);
     }
+
 
     /**
      * Attempts authentication with email first, then username, then phone number.

@@ -30,6 +30,13 @@ return [
 		'secret' => '',
 	],
 
+    // Amar Team (sales / inventory app) pushes approved sales to api/webhooks/amar-team
+    'amar_team' => [
+        'webhook_secret' => env('AMAR_TEAM_WEBHOOK_SECRET'),
+        'acting_user_id' => env('AMAR_TEAM_ACTING_USER_ID'),   // admin used to create users / devices (default: first admin)
+        'device_config_id' => env('AMAR_TEAM_DEVICE_CONFIG_ID'), // activation commands when brand / model do not match
+    ],
+
     'streetview' => [
         'default' => env('streetview_default', 0),
     ],

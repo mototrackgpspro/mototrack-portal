@@ -67,6 +67,10 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
     Route::get('legal-pages/{slug}', ['as' => 'api.legal_pages.show', 'uses' => 'V1\LegalPagesController@show']);
     Route::any('register', ['as' => 'api.register', 'uses' => 'ApiController@RegistrationController#store']);
 
+    # Amar Team (sales / inventory): approved sales push the customer, device and SIM here (signed webhook)
+    Route::post('webhooks/amar-team', ['as' => 'api.webhooks.amar_team', 'uses' => 'AmarTeamWebhookController@handle'])
+        ->middleware('throttle:120,1,amar_team_webhook');
+
     Route::any('login', [
         'as' => 'api.login',
         'uses' => 'ApiController@login',
