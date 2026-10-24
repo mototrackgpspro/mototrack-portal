@@ -245,8 +245,14 @@ class Event extends AbstractEntity implements DisplayInterface
                 $detail = Formatter::speed()->human($speed);
                 break;
             case Event::TYPE_STOP_DURATION:
+                // MotoTrack: exact stop time counted from the last ignition OFF (or from when it stopped moving)
+                if ($stop = $this->stopSince()) {
+                    $detail = self::durationText($stop['seconds']) . ', '
+                        . ($stop['ignition'] ? 'ignition off since ' : 'stopped since ') . $stop['since_text'];
+                    break;
+                }
                 $duration = Arr::get($this->additional, 'stop_duration', 0);
-                $detail   = $duration.' '. trans('front.minutes');
+                $detail   = $duration > 0 && $duration < 525600 ? $duration.' '. trans('front.minutes') : null;
                 break;
             case Event::TYPE_TIME_DURATION:
                 $duration = Arr::get($this->additional, 'time_duration', 0);
@@ -527,8 +533,59 @@ class Event extends AbstractEntity implements DisplayInterface
         ]);
     }
 
+    /**
+     * MotoTrack: when the stop of a stop-duration alert started and how long it had lasted when the alert fired.
+     * @return array|null ['seconds' => int, 'ignition' => bool, 'since_text' => '11:44 AM' / '20 Oct 11:44 PM']
+     */
+    public function stopSince(): ?array
+    {
+        $since = Arr::get($this->additional ?: [], 'stop_since');
+
+        if (! $since || strtotime($since) < 946684800) {
+            return null;
+        }
+
+        $at = $this->attributes['created_at'] ?? null;
+        $at = $at ?: ($this->attributes['time'] ?? null);
+        $at = $at ? strtotime((string) $at) : time();
+
+        $sinceStamp = strtotime($since);
+        $sameDay    = date('Y-m-d', $sinceStamp) === date('Y-m-d', $at);
+
+        return [
+            'seconds'    => max(0, $at - $sinceStamp),
+            'ignition'   => Arr::get($this->additional, 'stop_since_type') === 'ignition_off',
+            'since_text' => date($sameDay ? 'h:i A' : 'd M h:i A', $sinceStamp),
+        ];
+    }
+
+    /** MotoTrack: 45 sec / 12 min / 1 h 25 min / 2 days 3 h */
+    public static function durationText(int $seconds): string
+    {
+        if ($seconds < 60) {
+            return $seconds . ' sec';
+        }
+
+        $minutes = intdiv($seconds, 60);
+        $days    = intdiv($minutes, 1440);
+        $hours   = intdiv($minutes % 1440, 60);
+        $mins    = $minutes % 60;
+
+        if ($days) {
+            return $days . ($days == 1 ? ' day' : ' days') . ($hours ? ' ' . $hours . ' h' : '');
+        }
+
+        return $hours ? $hours . ' h' . ($mins ? ' ' . $mins . ' min' : '') : $mins . ' min';
+    }
+
     public function formatMessage()
     {
+        // MotoTrack: "Stopped for 1 h 25 min (ignition off since 11:44 AM)"
+        if ($this->type === self::TYPE_STOP_DURATION && ($stop = $this->stopSince())) {
+            return 'Stopped for ' . self::durationText($stop['seconds'])
+                . ' (' . ($stop['ignition'] ? 'ignition off since ' : 'stopped since ') . $stop['since_text'] . ')';
+        }
+
         $detail = $this->detail;
 
         return $this->name . ($detail ? " ($detail)" : "");

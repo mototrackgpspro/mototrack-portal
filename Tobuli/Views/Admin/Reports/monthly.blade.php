@@ -24,7 +24,13 @@
     $wholeDay  = $filter['from_time'] == '00:00' && $filter['to_time'] == '23:59';
     $yesterday = date('Y-m-d', strtotime($today . ' -1 day'));
     $last7From = date('Y-m-d', strtotime($today . ' -6 days'));
-    if ($wholeDay && $fromYmd == $today && $toYmd == $today)              $activeRange = 'today';
+    $monthFirst     = date('Y-m-01', strtotime($today));
+    $monthLast      = date('Y-m-t', strtotime($today));
+    $lastMonthFirst = date('Y-m-01', strtotime($monthFirst . ' -1 month'));
+    $lastMonthLast  = date('Y-m-t', strtotime($lastMonthFirst));
+    if ($wholeDay && $fromYmd == $monthFirst && $toYmd == $monthLast)               $activeRange = 'this_month';
+    elseif ($wholeDay && $fromYmd == $lastMonthFirst && $toYmd == $lastMonthLast)   $activeRange = 'last_month';
+    elseif ($wholeDay && $fromYmd == $today && $toYmd == $today)          $activeRange = 'today';
     elseif ($wholeDay && $fromYmd == $yesterday && $toYmd == $yesterday)  $activeRange = 'yesterday';
     elseif ($wholeDay && $fromYmd == $last7From && $toYmd == $today)      $activeRange = 'last7';
     else                                                                  $activeRange = 'custom';
@@ -60,7 +66,7 @@
         display:inline-flex; align-items:center; gap:8px; white-space:nowrap; text-decoration:none; }
     #mnrep .mn-reset:hover{ border-color:var(--mn-red); color:var(--mn-red); text-decoration:none; }
 
-    #mnrep .mn-quick{ display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; margin-top:16px; }
+    #mnrep .mn-quick{ display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:10px; margin-top:16px; }
     #mnrep .mn-qbtn{ height:42px; border:1px solid var(--mn-line); border-radius:9px; background:#fff; color:var(--mn-ink);
         font-weight:600; font-size:13.5px; display:inline-flex; align-items:center; justify-content:center; gap:8px; cursor:pointer; }
     #mnrep .mn-qbtn i{ color:var(--mn-red); }
@@ -150,6 +156,32 @@
     #mnrep .mn-foot .pagination > .active > span,
     #mnrep .mn-foot .pagination > .active > a{ background:var(--mn-red); border-color:var(--mn-red); color:#fff; }
 
+    /* MotoTrack: fit every column in the card (font / spacing shrink with the number of days);
+       when even the smallest size is too wide, scroll sideways with SL / Vehicle / Plate / Total kept on the left */
+    #mnrep table.mn-table{ --mn-px:12px; }
+    #mnrep table.mn-table thead th,
+    #mnrep table.mn-table tbody td,
+    #mnrep table.mn-table tfoot td{ padding-left:var(--mn-px); padding-right:var(--mn-px); }
+    #mnrep table.mn-table.mn-fit{ width:100%; min-width:0; }
+    #mnrep table.mn-table.mn-compact{ width:max-content; min-width:100%; }
+    #mnrep table.mn-table.mn-fit .mn-day,
+    #mnrep table.mn-table.mn-compact .mn-day{ min-width:0; }
+    #mnrep table.mn-table.mn-fit thead tr > :nth-child(2),
+    #mnrep table.mn-table.mn-compact thead tr > :nth-child(2){ min-width:120px; }
+    #mnrep table.mn-table.mn-fit thead tr > :nth-child(3),
+    #mnrep table.mn-table.mn-compact thead tr > :nth-child(3){ min-width:80px; }
+    #mnrep table.mn-table.mn-fit tbody td:nth-child(2),
+    #mnrep table.mn-table.mn-fit tbody td:nth-child(3),
+    #mnrep table.mn-table.mn-compact tbody td:nth-child(2),
+    #mnrep table.mn-table.mn-compact tbody td:nth-child(3){ white-space:normal; word-break:break-word; max-width:160px; }
+    #mnrep table.mn-table th.mn-day{ line-height:1.15; text-align:center; }
+    #mnrep table.mn-table th.mn-day .mn-dd-d{ display:block; font-size:1.05em; }
+    #mnrep table.mn-table th.mn-day .mn-dd-m{ display:block; font-size:.8em; font-weight:600; color:var(--mn-muted); }
+    #mnrep table.mn-table .mn-stick{ position:sticky; z-index:2; background:#fff; }
+    #mnrep table.mn-table thead .mn-stick,
+    #mnrep table.mn-table tfoot .mn-stick{ background:var(--mn-red-soft2); z-index:3; }
+    #mnrep table.mn-table .mn-stick-last{ box-shadow:6px 0 8px -6px rgba(15,23,42,.25); }
+
     @media (max-width:991px){
         #mnrep .mn-top{ grid-template-columns:1fr 1fr; }
         #mnrep .mn-quick{ grid-template-columns:1fr 1fr; }
@@ -188,6 +220,8 @@
 
         <label class="mn-label" style="margin-top:16px;margin-bottom:0;">Quick Date Selection</label>
         <div class="mn-quick" style="margin-top:6px;">
+            <button type="button" class="mn-qbtn {{ $activeRange == 'this_month' ? 'active' : '' }}" data-range="this_month"><i class="fa fa-calendar"></i> This Month</button>
+            <button type="button" class="mn-qbtn {{ $activeRange == 'last_month' ? 'active' : '' }}" data-range="last_month"><i class="fa fa-calendar"></i> Last Month</button>
             <button type="button" class="mn-qbtn {{ $activeRange == 'today' ? 'active' : '' }}" data-range="today"><i class="fa fa-calendar"></i> Today</button>
             <button type="button" class="mn-qbtn {{ $activeRange == 'yesterday' ? 'active' : '' }}" data-range="yesterday"><i class="fa fa-calendar"></i> Yesterday</button>
             <button type="button" class="mn-qbtn {{ $activeRange == 'last7' ? 'active' : '' }}" data-range="last7"><i class="fa fa-calendar"></i> Last 7 Days</button>
@@ -300,7 +334,7 @@
                     <th class="mn-total">Total (km)</th>
                     @foreach ($dateGroups as $gi => $group)
                         @foreach ($group as $dateKey)
-                            <th class="mn-day" data-group="{{ $gi }}">{{ date('d M', strtotime($dateKey)) }}</th>
+                            <th class="mn-day" data-group="{{ $gi }}"><span class="mn-dd-d">{{ date('d', strtotime($dateKey)) }}</span> <span class="mn-dd-m">{{ date('M', strtotime($dateKey)) }}</span></th>
                         @endforeach
                     @endforeach
                 </tr>
@@ -389,6 +423,8 @@
         var today = parseYmd(TODAY), from = new Date(today), to = new Date(today);
         if (range === 'yesterday') { from.setDate(today.getDate() - 1); to.setDate(today.getDate() - 1); }
         if (range === 'last7')     { from.setDate(today.getDate() - 6); }
+        if (range === 'this_month') { from = new Date(today.getFullYear(), today.getMonth(), 1); to = new Date(today.getFullYear(), today.getMonth() + 1, 0); }
+        if (range === 'last_month') { from = new Date(today.getFullYear(), today.getMonth() - 1, 1); to = new Date(today.getFullYear(), today.getMonth(), 0); }
         setDate('from', from); setDate('to', to);
         $form.find('[name=from_time]').val('00:00');
         $form.find('[name=to_time]').val('23:59');
@@ -427,12 +463,74 @@
             box.addEventListener('scroll', function () { if (top.scrollLeft !== box.scrollLeft) top.scrollLeft = box.scrollLeft; });
         }
 
+        var table = document.getElementById('monthly_report_table');
+
+        // MotoTrack: make every column fit the card - try smaller text / spacing until the table fits
+        var SIZES = [[13, 12], [12, 10], [11.5, 8], [11, 7], [10.5, 6], [10, 5], [9.5, 4], [9, 3]];
+
+        function clearStick() {
+            $(table).find('.mn-stick').removeClass('mn-stick mn-stick-last').css('left', '');
+        }
+
+        function stick() {
+            // keep SL, Vehicle, Plate and Total on the left while the dates scroll
+            var rows = table.querySelectorAll('tr');
+            var head = table.querySelector('thead tr');
+            if (!head) return;
+            var lefts = [], x = 0;
+            for (var i = 0; i < 4 && i < head.children.length; i++) {
+                lefts.push(x);
+                x += head.children[i].getBoundingClientRect().width;
+            }
+            Array.prototype.forEach.call(rows, function (tr) {
+                var col = 0;
+                Array.prototype.forEach.call(tr.children, function (cell) {
+                    var span = cell.colSpan || 1;
+                    if (col < 4) {
+                        cell.classList.add('mn-stick');
+                        cell.style.left = lefts[col] + 'px';
+                        if (col + span >= 4) cell.classList.add('mn-stick-last');
+                    }
+                    col += span;
+                });
+            });
+        }
+
+        function fitTable() {
+            if (!table) return;
+            clearStick();
+            table.classList.remove('mn-compact');
+            var fitted = false;
+            for (var i = 0; i < SIZES.length; i++) {
+                table.style.fontSize = SIZES[i][0] + 'px';
+                table.style.setProperty('--mn-px', SIZES[i][1] + 'px');
+                table.classList.add('mn-fit');
+                if (table.scrollWidth <= box.clientWidth + 1) { fitted = true; break; }
+            }
+            if (!fitted) {
+                // too many days even at the smallest size: normal width + side scroll, first columns fixed
+                table.classList.remove('mn-fit');
+                table.classList.add('mn-compact');
+                table.style.fontSize = '10px';
+                table.style.setProperty('--mn-px', '5px');
+                stick();
+            }
+        }
+
         function updateHint() {
+            fitTable();
             $('#mnScrollHint').toggle(box.scrollWidth > box.clientWidth + 2);
-            if (top) top.firstElementChild.style.width = box.scrollWidth + 'px';
+            if (top) {
+                top.firstElementChild.style.width = box.scrollWidth + 'px';
+                top.style.display = box.scrollWidth > box.clientWidth + 2 ? '' : 'none';
+            }
         }
         updateHint();
-        $(window).on('load resize', updateHint);
+        var resizeTimer = null;
+        $(window).on('load', updateHint).on('resize', function () {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(updateHint, 120);
+        });
         setTimeout(updateHint, 300);
         $('.mn-tab').on('click', function () { setTimeout(updateHint, 0); });
 

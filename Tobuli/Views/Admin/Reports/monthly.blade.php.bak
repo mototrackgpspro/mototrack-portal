@@ -109,7 +109,8 @@
     /* horizontal scroll for the date columns */
     #mnrep{ min-width:0; max-width:100%; }
     #mnrep .mn-table-card{ width:100%; max-width:100%; min-width:0; contain:inline-size; }
-    #mnrep .mn-scroll{ display:block; width:0; min-width:100%; max-width:100%; overflow-x:scroll; overflow-y:hidden; -webkit-overflow-scrolling:touch; cursor:grab; }
+    #mnrep .mn-scroll{ display:block; width:0; min-width:100%; max-width:100%; overflow-x:auto!important; overflow-y:hidden; -webkit-overflow-scrolling:touch; cursor:grab; }
+    #mnrep .mn-scroll > table.mn-table{ display:table; }
     #mnrep .mn-scroll-top{ display:block; width:0; min-width:100%; max-width:100%; overflow-x:scroll; overflow-y:hidden; height:14px; }
     #mnrep .mn-scroll-top > div{ height:1px; }
     #mnrep .mn-scroll-top::-webkit-scrollbar{ height:10px; }
@@ -443,6 +444,11 @@
         box.addEventListener('wheel', function (e) {
             if (box.scrollWidth <= box.clientWidth) return;
             var d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : (e.shiftKey ? e.deltaY : 0);
+            // plain wheel over the date columns scrolls the dates sideways (until the end is reached)
+            if (!d && $(e.target).closest('.mn-day').length) {
+                var max = box.scrollWidth - box.clientWidth;
+                if ((e.deltaY > 0 && box.scrollLeft < max) || (e.deltaY < 0 && box.scrollLeft > 0)) d = e.deltaY;
+            }
             if (d) { box.scrollLeft += d; e.preventDefault(); }
         }, { passive: false });
 
@@ -450,6 +456,11 @@
         var down = false, startX = 0, startLeft = 0, moved = false;
         box.addEventListener('mousedown', function (e) {
             if (e.button !== 0) return;
+            // the scrollbar itself: let the browser handle it (dragging the bar must not be reversed)
+            var r = box.getBoundingClientRect();
+            if (e.target === box || e.clientY > r.top + box.clientHeight) return;
+            // links / buttons / fields inside the table keep working normally
+            if ($(e.target).closest('a,button,input,select,textarea,label').length) return;
             down = true; moved = false; startX = e.pageX; startLeft = box.scrollLeft;
         });
         window.addEventListener('mousemove', function (e) {

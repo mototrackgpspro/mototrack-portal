@@ -24,6 +24,14 @@ class FcmService
 
     public function setFcmToken(FcmTokenableInterface $tokenable, string $fcmToken)
     {
+        // A phone token belongs to one owner only: remove it from everyone else,
+        // so the phone stops getting other accounts' alerts
+        $ownIds = $tokenable->fcmTokens()->where('token', $fcmToken)->pluck('id');
+
+        FcmToken::where('token', $fcmToken)
+            ->whereNotIn('id', $ownIds)
+            ->delete();
+
         $token = $tokenable->fcmTokens()->firstOrNew(['token' => $fcmToken]);
         $token->save();
     }

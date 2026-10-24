@@ -237,19 +237,19 @@
                 {!! Form::open(['route' => 'authentication.store', 'class' => 'form', 'id' => 'gpsLoginForm', 'novalidate' => true]) !!}
 
                 <div class="gps-field {{ isset($errors) && $errors->has('email') ? 'has-error' : '' }}">
-                    <label for="sign-in-form-email">Email Address</label>
+                    <label for="sign-in-form-email">Email, Username or Phone</label>
                     <div class="gps-input">
                         <svg class="gps-input__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/></svg>
                         {!! Form::text('email', null, [
                             'class' => 'form-control',
-                            'placeholder' => 'you@company.com',
+                            'placeholder' => 'Email, username or phone number',
                             'id' => 'sign-in-form-email',
                             'autocomplete' => 'username',
                             'required' => true,
                         ]) !!}
                     </div>
                     <div class="gps-field__error" data-for="email">
-                        {{ isset($errors) && $errors->has('email') ? $errors->first('email') : 'Please enter your email address.' }}
+                        {{ isset($errors) && $errors->has('email') ? $errors->first('email') : 'Please enter your email, username or phone number.' }}
                     </div>
                 </div>
 

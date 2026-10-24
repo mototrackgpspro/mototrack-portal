@@ -40,8 +40,9 @@ class ApiController extends Controller
     public function login()
     {
         $validator = Validator::make(request()->all(), [
-            'email'        => 'required_without:phone_number',
-            'phone_number' => 'required_without:email',
+            'email'        => 'required_without_all:phone_number,username',
+            'phone_number' => 'required_without_all:email,username',
+            'username'     => 'required',
             'password'     => 'required',
         ]);
 
@@ -90,21 +91,33 @@ class ApiController extends Controller
     }
 
     /**
-     * Attempts authentication with email first, then falls back to phone number.
+     * Attempts authentication with email first, then username, then phone number.
+     * The `email` field may also carry a username or a phone number.
      *
      * @return bool
      */
     private function attemptLogin()
     {
-        $email       = $this->data['email'] ?? null;
+        $email       = trim((string) ($this->data['email'] ?? ''));
+        $username    = trim((string) ($this->data['username'] ?? ''));
         $phoneNumber = $this->data['phone_number'] ?? null;
         $password    = $this->data['password'];
 
         if (!empty($email) && Auth::attempt(['email' => $email, 'password' => $password]))
             return true;
 
+        if (!empty($username) && Auth::attempt(['username' => strtolower($username), 'password' => $password]))
+            return true;
+
         if (!empty($phoneNumber) && Auth::attempt(['phone_number' => $phoneNumber, 'password' => $password]))
             return true;
+
+        // Clients may send the username in the `email` field
+        if (!empty($email) && !filter_var($email, FILTER_VALIDATE_EMAIL)
+            && Auth::attempt(['username' => strtolower($email), 'password' => $password])
+        ) {
+            return true;
+        }
 
         // Clients may send the phone number in the `email` field
         if (!empty($email) && !filter_var($email, FILTER_VALIDATE_EMAIL)

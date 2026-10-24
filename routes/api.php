@@ -75,8 +75,8 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         ]
     ]);
 
-    Route::get('password_reminder', 'Frontend\PasswordReminderController@create')->middleware('throttle:2,1');
-    Route::post('password_reminder', 'Frontend\PasswordReminderController@store')->middleware('throttle:2,1');
+    Route::get('password_reminder', 'Frontend\PasswordReminderController@create')->middleware('throttle:5,1,pwd_otp_send');
+    Route::post('password_reminder', 'Frontend\PasswordReminderController@store')->middleware('throttle:10,1,pwd_otp_reset');
 
     Route::group(['middleware' => ['auth.api', 'active_subscription']], function () {
         Route::get('point_in_geofences', ['as' => 'api.geofences_point_in', 'uses' => 'V1\GeofencesController@pointIn', 'middleware' => ['throttle:30,1']]);

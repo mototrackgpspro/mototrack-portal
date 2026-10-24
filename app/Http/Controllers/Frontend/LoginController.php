@@ -107,22 +107,34 @@ class LoginController extends Controller
     }
 
     /**
-     * Attempts authentication with email first, then falls back to phone number.
+     * Attempts authentication with email first, then username, then phone number.
+     * The single login field (`email`) accepts an email, a username or a phone number.
      *
      * @param bool $remember_me
      * @return bool
      */
     private function attemptLogin($remember_me = false)
     {
-        $email       = Request::input('email');
+        $email       = trim((string) Request::input('email'));
+        $username    = trim((string) Request::input('username'));
         $phoneNumber = Request::input('phone_number');
         $password    = Request::input('password');
 
         if (!empty($email) && Auth::attempt(['email' => $email, 'password' => $password], $remember_me))
             return true;
 
+        if (!empty($username) && Auth::attempt(['username' => strtolower($username), 'password' => $password], $remember_me))
+            return true;
+
         if (!empty($phoneNumber) && Auth::attempt(['phone_number' => $phoneNumber, 'password' => $password], $remember_me))
             return true;
+
+        // Clients may send the username in the `email` field
+        if (!empty($email) && !filter_var($email, FILTER_VALIDATE_EMAIL)
+            && Auth::attempt(['username' => strtolower($email), 'password' => $password], $remember_me)
+        ) {
+            return true;
+        }
 
         // Clients may send the phone number in the `email` field
         if (!empty($email) && !filter_var($email, FILTER_VALIDATE_EMAIL)

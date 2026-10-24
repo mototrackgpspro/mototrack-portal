@@ -100,18 +100,22 @@ class PasswordResetOtpService
             throw new ValidationException(['phone_number' => trans('validation.required', ['attribute' => 'phone number'])]);
         }
 
-        $candidates = [$phone, $digits];
+        // Compare digits only, so numbers stored with spaces, dashes, brackets or a +880 / 880 / 0 prefix
+        // still match (e.g. "017-1178 8477" = 01711788477 = +8801711788477).
+        $clean = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone_number, ' ', ''), '-', ''), '+', ''), '(', ''), ')', ''), '.', '')";
+
+        $query = User::query()
+            ->whereNotNull('phone_number')
+            ->where('phone_number', '!=', '');
 
         if (strlen($digits) >= 10) {
-            $local = substr($digits, -10); // 1XXXXXXXXX
-            $candidates[] = '0' . $local;
-            $candidates[] = '880' . $local;
-            $candidates[] = '+880' . $local;
+            $tail = substr($digits, -10); // 1XXXXXXXXX
+            $query->whereRaw("RIGHT($clean, 10) = ?", [$tail]);
+        } else {
+            $query->whereRaw("$clean = ?", [$digits]);
         }
 
-        $users = User::whereIn('phone_number', array_values(array_unique(array_filter($candidates))))
-            ->limit(2)
-            ->get();
+        $users = $query->limit(2)->get();
 
         if ($users->isEmpty()) {
             throw new ValidationException(['phone_number' => 'No account found with this phone number.']);

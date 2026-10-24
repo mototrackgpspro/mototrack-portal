@@ -69,11 +69,50 @@
                     </div>
                 </div>
 
+                @if (Auth::user()->can('view', $item, 'client_id'))
+                    @php $nameDisabled = !Auth::user()->can('edit', $item, 'client_id') @endphp
+                    <div class="row">
+                        <div class="col-sm-6">
+                            <div class="form-group">
+                                {!! Form::label("client[first_name]", trans("validation.attributes.first_name") . ' <span class="text-danger">*</span>:', [], false) !!}
+                                {!! Form::text("client[first_name]", $item->client->first_name ?? null, ['class' => 'form-control', 'disabled' => $nameDisabled]) !!}
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="form-group">
+                                {!! Form::label("client[last_name]", trans("validation.attributes.last_name") . ' <span class="text-danger">*</span>:', [], false) !!}
+                                {!! Form::text("client[last_name]", $item->client->last_name ?? null, ['class' => 'form-control', 'disabled' => $nameDisabled]) !!}
+                            </div>
+                        </div>
+                    </div>
+                @endif
+
                 <div class="form-group">
-                    {!! Form::label('phone_number', trans('validation.attributes.phone_number').'*:') !!}
+                    {!! Form::label('username', 'Username*:') !!}
                     <div class="mt-input-icon">
-                        <i class="fa fa-phone"></i>
-                        {!! Form::text('phone_number', $item->phone_number, ['class' => 'form-control']) !!}
+                        <i class="fa fa-user"></i>
+                        {!! Form::text('username', $item->username, ['class' => 'form-control', 'autocomplete' => 'off']) !!}
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-sm-6">
+                        <div class="form-group">
+                            {!! Form::label('phone_number', trans('validation.attributes.phone_number').'*:') !!}
+                            <div class="mt-input-icon">
+                                <i class="fa fa-phone"></i>
+                                {!! Form::text('phone_number', $item->phone_number, ['class' => 'form-control']) !!}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="form-group">
+                            {!! Form::label('email', trans('validation.attributes.email').':') !!}
+                            <div class="mt-input-icon">
+                                <i class="fa fa-envelope"></i>
+                                {!! Form::text('email', $item->email, ['class' => 'form-control', 'autocomplete' => 'off']) !!}
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -322,18 +361,6 @@
                 </div>
 
                 <div class="row">
-                    <div class="col-sm-6">
-                        <div class="form-group">
-                            {!! Form::label("client[first_name]", trans("validation.attributes.first_name") . ' <span class="text-danger">*</span>:', [], false) !!}
-                            {!! Form::text("client[first_name]", $item->client->first_name ?? null, ['class' => 'form-control', 'disabled' => $disabled]) !!}
-                        </div>
-                    </div>
-                    <div class="col-sm-6">
-                        <div class="form-group">
-                            {!! Form::label("client[last_name]", trans("validation.attributes.last_name") . ' <span class="text-danger">*</span>:', [], false) !!}
-                            {!! Form::text("client[last_name]", $item->client->last_name ?? null, ['class' => 'form-control', 'disabled' => $disabled]) !!}
-                        </div>
-                    </div>
                     <div class="col-sm-12">
                         <div class="form-group">
                             {!! Form::label("client[address]", trans("validation.attributes.address") . ':') !!}

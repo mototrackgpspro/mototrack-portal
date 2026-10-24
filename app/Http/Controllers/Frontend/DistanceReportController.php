@@ -62,9 +62,9 @@ class DistanceReportController extends Controller
             $defFrom = Carbon::parse($monthParam . '-01');
             $defTo   = $defFrom->copy()->endOfMonth()->startOfDay();
         } else {
-            // default: today only, so the page opens fast (pick a longer range when needed)
-            $defFrom = Carbon::parse($today)->startOfDay();
-            $defTo   = $defFrom->copy();
+            // MotoTrack default: the whole current month, every day as a column
+            $defFrom = Carbon::parse($today)->startOfMonth();
+            $defTo   = $defFrom->copy()->endOfMonth()->startOfDay();
         }
 
         $fromDay  = $this->monthlyDateParts('from', $defFrom);

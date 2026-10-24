@@ -582,6 +582,11 @@ class ClientsController extends BaseController
             $input['phone_number'] = preg_replace('/[\s\-().]+/', '', trim((string) $input['phone_number']));
         }
 
+        if (array_key_exists('username', $input)) {
+            $username = strtolower(trim((string) $input['username']));
+            $input['username'] = $username === '' ? null : $username;
+        }
+
         return $input;
     }
 
