@@ -158,7 +158,7 @@
                                 <input type="checkbox" name="device_id[]" value="{{ $device->id }}" {{ in_array($device->id, $oldDevices) ? 'checked' : '' }}>
                                 <span class="dev-main">
                                     <span class="dev-name">{{ $device->name }}</span>
-                                    <span class="dev-sub">{{ $device->plate_number ?: 'No plate' }} · IMEI {{ $device->imei }}</span>
+                                    <span class="dev-sub">{{ $device->plate_number ?: 'No plate' }}</span>
                                 </span>
                                 @if ($noExp)
                                     <span class="dev-exp none">No expiry</span>
