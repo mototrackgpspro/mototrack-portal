@@ -2,9 +2,7 @@
 
 namespace Tobuli\Services\AmarTeam;
 
-use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Tobuli\Entities\ApnConfig;
@@ -29,7 +27,7 @@ use Tobuli\Services\UserService;
  *
  * Returns the ids shown on the sale in Amar Team.
  *
- * No duplicates: requests for the same customer / phone / IMEI run one at a time (cache lock), the lookups
+ * No duplicates: requests for the same customer / phone / IMEI run one at a time (MySQL named lock), the lookups
  * lock their rows inside the transaction, and an IMEI saved by a parallel request is reused instead of
  * failing. User + device are saved in one transaction (all or nothing). The activation SMS is only sent
  * for a device created by this request, so a repeat never sends the commands twice.
@@ -513,34 +511,35 @@ class SaleApprovedHandler
     }
 
     /**
-     * Run $callback while holding every lock (each waits up to 15 s). Without a cache driver that
-     * supports locks the callback still runs: the row locks and the duplicate-IMEI fallback remain.
+     * Run $callback while holding every lock (each waits up to 15 s).
+     *
+     * Uses MySQL named locks (GET_LOCK), so it needs nothing extra — no Redis, no cache driver.
+     * The locks belong to this DB connection and are always released in "finally".
      */
     private function withLocks(array $keys, callable $callback)
     {
-        if (! Cache::getStore() instanceof LockProvider) {
-            return $callback();
-        }
-
         $held = [];
 
         try {
             foreach ($keys as $key) {
-                $lock = Cache::lock($key, 60);
+                $name = substr('at:' . sha1($key), 0, 64); // MySQL lock names are max 64 chars
+                $got = \DB::selectOne('SELECT GET_LOCK(?, 15) AS got', [$name])->got ?? null;
 
-                if (! $lock->block(15)) {
+                if ((int) $got !== 1) {
                     throw new WebhookException('This customer or device is being saved by another request. Send again in a moment.', 409);
                 }
 
-                $held[] = $lock;
+                $held[] = $name;
             }
 
             return $callback();
-        } catch (\Illuminate\Contracts\Cache\LockTimeoutException $e) {
-            throw new WebhookException('This customer or device is being saved by another request. Send again in a moment.', 409);
         } finally {
-            foreach (array_reverse($held) as $lock) {
-                $lock->release();
+            foreach (array_reverse($held) as $name) {
+                try {
+                    \DB::selectOne('SELECT RELEASE_LOCK(?) AS released', [$name]);
+                } catch (\Throwable $e) {
+                    Log::warning('AmarTeamWebhook: could not release lock', ['error' => $e->getMessage()]);
+                }
             }
         }
     }

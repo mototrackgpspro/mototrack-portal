@@ -28,7 +28,26 @@ class AmarTeamWebhookController extends Controller
     /** a delivery still "processing" after this many seconds is treated as crashed and can be retried */
     const PROCESSING_TIMEOUT = 120;
 
+    /**
+     * Every error comes back as JSON with the real reason, so Amar Team shows it on the sale
+     * (the portal's global handler would turn it into "Whoops, looks like something went wrong.").
+     */
     public function handle(Request $request, SaleApprovedHandler $handler)
+    {
+        try {
+            return $this->process($request, $handler);
+        } catch (\Throwable $e) {
+            Log::error('AmarTeamWebhook crashed: ' . $e->getMessage(), [
+                'delivery_id' => $request->header('X-Mototrack-Delivery'),
+                'exception'   => $e,
+            ]);
+
+            return $this->fail('Portal error (' . class_basename($e) . '): ' . strip_tags($e->getMessage())
+                . ' [' . basename($e->getFile()) . ':' . $e->getLine() . ']', 500);
+        }
+    }
+
+    private function process(Request $request, SaleApprovedHandler $handler)
     {
         $secret = (string) config('services.amar_team.webhook_secret');
 
@@ -66,6 +85,11 @@ class AmarTeamWebhookController extends Controller
         }
 
         // Retries of one push carry the same delivery id: answer them with the stored result.
+        // The table comes from database/migrations/2026_10_24_000001_create_amar_team_webhook_deliveries_table.php
+        if (! \Schema::hasTable(self::TABLE)) {
+            return $this->fail('The portal database is not migrated: table ' . self::TABLE . ' is missing (run php artisan migrate --force).', 500);
+        }
+
         $existing = DB::table(self::TABLE)->where('delivery_id', $deliveryId)->first();
 
         if ($existing && $existing->status === 'done') {

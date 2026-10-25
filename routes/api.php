@@ -68,8 +68,8 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
     Route::any('register', ['as' => 'api.register', 'uses' => 'ApiController@RegistrationController#store']);
 
     # Amar Team (sales / inventory): approved sales push the customer, device and SIM here (signed webhook)
-    Route::post('webhooks/amar-team', ['as' => 'api.webhooks.amar_team', 'uses' => 'AmarTeamWebhookController@handle'])
-        ->middleware('throttle:120,1,amar_team_webhook');
+    # No throttle here: it needs the cache (Redis) and the request is already protected by the HMAC signature
+    Route::post('webhooks/amar-team', ['as' => 'api.webhooks.amar_team', 'uses' => 'AmarTeamWebhookController@handle']);
 
     Route::any('login', [
         'as' => 'api.login',
