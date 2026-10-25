@@ -176,11 +176,11 @@
         -webkit-mask-position:center; mask-position:center;
         -webkit-mask-repeat:no-repeat; mask-repeat:no-repeat;
     }
-    /* map markers: picture icons fill their (same size) box and keep their shape */
+    /* map markers: every picture is exactly as wide as its marker box and as long as its own shape says
+       (never squeezed); it stays centred on the marker point, so rotation turns it in place */
     .leaf-device-marker > img,
-    .leaf-device-marker > .mt-tint-icon{ display:block; width:100%; height:100%; }
-    .leaf-device-marker > img,
-    .leaf-device-marker > .mt-tint-icon > img{ width:100%; height:100%; object-fit:contain; object-position:center; }
+    .leaf-device-marker > .mt-tint-icon{ position:absolute; left:0; top:50%; translate:0 -50%; display:block; width:100%; height:auto; }
+    .leaf-device-marker > .mt-tint-icon > img{ display:block; width:100%; height:auto; }
 </style>
 <script type="text/javascript">
     // Used by app.js for "Rotating icon" and "Icon" types: keeps the picture and colours it

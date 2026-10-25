@@ -339,18 +339,24 @@
         }
 
         /* user dashboard: app sliders in the banner place */
+        /* fixed banner height; the whole image is always shown (never cropped), the sides are filled with a soft blurred copy */
         #dashboard_overview .dash-slider{
             position:relative; overflow:hidden; margin-bottom:22px; border-radius:20px;
-            height:clamp(150px,22vw,280px); background:#0f172a;
+            display:grid; grid-template-rows:100%; grid-template-columns:100%; height:clamp(200px,24vw,460px); background:#0f172a;
             box-shadow:0 20px 40px -20px rgba(37,99,235,.55);
             animation:dRise .6s cubic-bezier(.2,.8,.2,1) both;
         }
         #dashboard_overview .dash-slide{
-            position:absolute; inset:0; display:block; opacity:0; visibility:hidden;
+            grid-area:1 / 1; position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center;
+            opacity:0; visibility:hidden;
             transition:opacity .6s ease, visibility 0s linear .6s;
         }
         #dashboard_overview .dash-slide.is-active{ opacity:1; visibility:visible; transition:opacity .6s ease, visibility 0s; z-index:1; }
-        #dashboard_overview .dash-slide img{ width:100%; height:100%; object-fit:cover; display:block; }
+        #dashboard_overview .dash-slide .slide-bg{
+            position:absolute; inset:-20px; background-size:cover; background-position:center;
+            filter:blur(18px) brightness(.75); transform:scale(1.05);
+        }
+        #dashboard_overview .dash-slide img{ position:relative; width:100%; height:100%; object-fit:contain; display:block; }
         #dashboard_overview .dash-slide .slide-title{
             position:absolute; left:0; right:0; bottom:0; padding:28px 22px 16px; color:#fff;
             font-size:clamp(14px,1.4vw,20px); font-weight:700; text-shadow:0 1px 3px rgba(0,0,0,.4);
@@ -406,6 +412,7 @@
                 @else
                 <div class="dash-slide{{ $__i === 0 ? ' is-active' : '' }}">
                 @endif
+                    <span class="slide-bg" style="background-image:url('{{ $__slide->getImageUrl() }}')" aria-hidden="true"></span>
                     <img src="{{ $__slide->getImageUrl() }}" alt="{{ $__slide->title }}" @if ($__i > 0) loading="lazy" @endif>
                     @if ($__slide->title)<span class="slide-title">{{ $__slide->title }}</span>@endif
                 @if ($__href)
