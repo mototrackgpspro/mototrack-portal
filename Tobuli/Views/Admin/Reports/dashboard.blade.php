@@ -322,6 +322,52 @@
         @keyframes dFloat{ 0%,100%{ transform:translate(0,0) } 50%{ transform:translate(-18px,14px) } }
         @keyframes dGradient{ 0%,100%{ background-position:0% 50% } 50%{ background-position:100% 50% } }
 
+        /* desktop / laptop: every stat card on one line, sized to fit any width */
+        @media (min-width:992px){
+            #dashboard_overview .dash-cards,
+            #dashboard_overview .dash-cards.is-admin{
+                grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr);
+                gap:clamp(8px,0.9vw,16px);
+            }
+            #dashboard_overview .dash-card{ padding:clamp(10px,1vw,18px) clamp(9px,0.95vw,18px) clamp(10px,0.9vw,16px); min-width:0; }
+            #dashboard_overview .card-top{ gap:4px; }
+            #dashboard_overview .card-icon{ width:clamp(28px,2.6vw,42px); height:clamp(28px,2.6vw,42px); border-radius:clamp(8px,0.8vw,12px); font-size:clamp(12px,1.1vw,18px); flex:0 0 auto; }
+            #dashboard_overview .card-pct{ font-size:clamp(9px,0.7vw,11px); padding:2px clamp(4px,0.45vw,8px); white-space:nowrap; }
+            #dashboard_overview .dash-card .card-label{ margin-top:clamp(8px,0.9vw,14px); font-size:clamp(9px,0.72vw,11.5px); letter-spacing:.03em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+            #dashboard_overview .dash-card .card-value{ font-size:clamp(18px,1.9vw,32px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+            #dashboard_overview .dash-card .card-sub{ font-size:clamp(9px,0.72vw,11.5px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        }
+
+        /* user dashboard: app sliders in the banner place */
+        #dashboard_overview .dash-slider{
+            position:relative; overflow:hidden; margin-bottom:22px; border-radius:20px;
+            height:clamp(150px,22vw,280px); background:#0f172a;
+            box-shadow:0 20px 40px -20px rgba(37,99,235,.55);
+            animation:dRise .6s cubic-bezier(.2,.8,.2,1) both;
+        }
+        #dashboard_overview .dash-slide{
+            position:absolute; inset:0; display:block; opacity:0; visibility:hidden;
+            transition:opacity .6s ease, visibility 0s linear .6s;
+        }
+        #dashboard_overview .dash-slide.is-active{ opacity:1; visibility:visible; transition:opacity .6s ease, visibility 0s; z-index:1; }
+        #dashboard_overview .dash-slide img{ width:100%; height:100%; object-fit:cover; display:block; }
+        #dashboard_overview .dash-slide .slide-title{
+            position:absolute; left:0; right:0; bottom:0; padding:28px 22px 16px; color:#fff;
+            font-size:clamp(14px,1.4vw,20px); font-weight:700; text-shadow:0 1px 3px rgba(0,0,0,.4);
+            background:linear-gradient(180deg,transparent,rgba(0,0,0,.55));
+        }
+        #dashboard_overview .slider-nav{
+            position:absolute; top:50%; transform:translateY(-50%); z-index:3; width:36px; height:36px; border:0; border-radius:50%;
+            background:rgba(255,255,255,.85); color:#0f172a; font-size:16px; line-height:36px; text-align:center; cursor:pointer;
+            box-shadow:0 4px 12px rgba(0,0,0,.2); opacity:.85; transition:opacity .2s ease;
+        }
+        #dashboard_overview .slider-nav:hover{ opacity:1; }
+        #dashboard_overview .slider-prev{ left:12px; }
+        #dashboard_overview .slider-next{ right:12px; }
+        #dashboard_overview .slider-dots{ position:absolute; left:0; right:0; bottom:10px; z-index:3; display:flex; justify-content:center; gap:6px; }
+        #dashboard_overview .slider-dots button{ width:8px; height:8px; padding:0; border:0; border-radius:999px; background:rgba(255,255,255,.55); cursor:pointer; transition:width .3s ease, background .3s ease; }
+        #dashboard_overview .slider-dots button.is-active{ width:22px; background:#fff; }
+
         @media (max-width:767px){
             #dashboard_overview .dash-row > .dash-panel{ min-width:100%; }
             #dashboard_overview .dash-hero{ padding:18px; }
@@ -347,6 +393,38 @@
     @endphp
     <div id="dashboard_overview">
 
+        @if (empty($isAdminDashboard) && !empty($sliders) && $sliders->isNotEmpty())
+        <div class="dash-slider" id="dashSlider" aria-roledescription="carousel">
+            @foreach ($sliders as $__i => $__slide)
+                @php
+                    $__href = trim((string) $__slide->link);
+                    $__href = ($__href !== '' && preg_match('~^(https?://|/)~i', $__href) && !preg_match('~^//~', $__href)) ? $__href : null;
+                    $__ext = $__href && preg_match('~^https?://~i', $__href);
+                @endphp
+                @if ($__href)
+                <a class="dash-slide{{ $__i === 0 ? ' is-active' : '' }}" href="{{ $__href }}"@if ($__ext) target="_blank" rel="noopener noreferrer"@endif>
+                @else
+                <div class="dash-slide{{ $__i === 0 ? ' is-active' : '' }}">
+                @endif
+                    <img src="{{ $__slide->getImageUrl() }}" alt="{{ $__slide->title }}" @if ($__i > 0) loading="lazy" @endif>
+                    @if ($__slide->title)<span class="slide-title">{{ $__slide->title }}</span>@endif
+                @if ($__href)
+                </a>
+                @else
+                </div>
+                @endif
+            @endforeach
+            @if ($sliders->count() > 1)
+                <button type="button" class="slider-nav slider-prev" data-slide-prev aria-label="Previous"><i class="fa fa-chevron-left"></i></button>
+                <button type="button" class="slider-nav slider-next" data-slide-next aria-label="Next"><i class="fa fa-chevron-right"></i></button>
+                <div class="slider-dots">
+                    @foreach ($sliders as $__i => $__slide)
+                        <button type="button" class="{{ $__i === 0 ? 'is-active' : '' }}" data-slide-to="{{ $__i }}" aria-label="Slide {{ $__i + 1 }}"></button>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+        @else
         <div class="dash-hero">
             <div>
                 <h2>Vehicle Overview</h2>
@@ -357,6 +435,7 @@
                 <span class="hero-chip"><i class="fa fa-road"></i> {{ $__monthKm }} km this month</span>
             </div>
         </div>
+        @endif
 
         <div class="dash-cards{{ !empty($isAdminDashboard) ? ' is-admin' : '' }}">
             <a class="dash-card card-total" href="{{ $__link() }}" title="View all vehicles">
@@ -620,6 +699,35 @@
 @stop
 
 @section('javascript')
+    <script>
+        (function () {
+            var box = document.getElementById('dashSlider');
+            if (!box) return;
+            var slides = box.querySelectorAll('.dash-slide');
+            var dots = box.querySelectorAll('[data-slide-to]');
+            if (slides.length < 2) return;
+            var cur = 0, timer = null;
+            var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            function go(i) {
+                cur = (i + slides.length) % slides.length;
+                for (var k = 0; k < slides.length; k++) {
+                    slides[k].classList.toggle('is-active', k === cur);
+                    if (dots[k]) dots[k].classList.toggle('is-active', k === cur);
+                }
+            }
+            function stop() { clearInterval(timer); timer = null; }
+            function start() { stop(); if (!reduce) timer = setInterval(function () { go(cur + 1); }, 5000); }
+            box.querySelector('[data-slide-prev]').addEventListener('click', function () { go(cur - 1); start(); });
+            box.querySelector('[data-slide-next]').addEventListener('click', function () { go(cur + 1); start(); });
+            for (var d = 0; d < dots.length; d++) {
+                dots[d].addEventListener('click', function () { go(parseInt(this.getAttribute('data-slide-to'), 10) || 0); start(); });
+            }
+            box.addEventListener('mouseenter', stop);
+            box.addEventListener('mouseleave', start);
+            document.addEventListener('visibilitychange', function () { document.hidden ? stop() : start(); });
+            start();
+        })();
+    </script>
     <script>
         (function () {
             var modal = document.getElementById('offlineList');

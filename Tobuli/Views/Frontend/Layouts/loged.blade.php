@@ -172,9 +172,15 @@
     .mt-tint-icon > .mt-tint-layer{
         position:absolute; left:0; top:0; right:0; bottom:0; pointer-events:none;
         mix-blend-mode:color;
-        -webkit-mask-size:100% 100%; mask-size:100% 100%;
+        -webkit-mask-size:contain; mask-size:contain;
+        -webkit-mask-position:center; mask-position:center;
         -webkit-mask-repeat:no-repeat; mask-repeat:no-repeat;
     }
+    /* map markers: picture icons fill their (same size) box and keep their shape */
+    .leaf-device-marker > img,
+    .leaf-device-marker > .mt-tint-icon{ display:block; width:100%; height:100%; }
+    .leaf-device-marker > img,
+    .leaf-device-marker > .mt-tint-icon > img{ width:100%; height:100%; object-fit:contain; object-position:center; }
 </style>
 <script type="text/javascript">
     // Used by app.js for "Rotating icon" and "Icon" types: keeps the picture and colours it
@@ -238,6 +244,10 @@
 
         // ignore a previously saved "fit objects = off" setting
         if (app.settings) app.settings.fitBounds = true;
+
+        // show every vehicle icon on the map instead of numbered clusters
+        // (runs before app.init; the "Cluster" switch in the map controls still works)
+        if (app.settings) app.settings.clusterDevice = false;
 
         if (!app.devices || typeof app.devices.disableFitBounds !== 'function') return;
 

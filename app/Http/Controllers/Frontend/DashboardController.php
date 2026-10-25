@@ -4,6 +4,7 @@ use App\Http\Controllers\Controller;
 use Carbon\Carbon;
 use Tobuli\Entities\Device;
 use Tobuli\Entities\Event;
+use Tobuli\Entities\Slider;
 
 class DashboardController extends Controller
 {
@@ -28,7 +29,25 @@ class DashboardController extends Controller
             return $this->buildDashboardData();
         });
 
+        // user dashboard shows the app sliders in place of the "Vehicle Overview" banner (not cached: edits show at once)
+        $data['sliders'] = ($this->user->isAdmin() || $this->user->isManager()) ? collect() : $this->dashboardSliders();
+
         return view('admin::Reports.dashboard', $data);
+    }
+
+    private function dashboardSliders()
+    {
+        try {
+            return Slider::where('active', 1)
+                ->whereNotNull('image')
+                ->where('image', '!=', '')
+                ->orderBy('order')
+                ->orderBy('id')
+                ->get();
+        } catch (\Throwable $e) {
+            // no sliders table yet: keep the normal banner
+            return collect();
+        }
     }
 
     private function buildDashboardData()

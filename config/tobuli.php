@@ -1372,7 +1372,7 @@ return [
     ],
 
     'currency' => [
-        'symbol' => '$',
+        'symbol' => '৳',
     ],
 
     'extra_required_fields' => [

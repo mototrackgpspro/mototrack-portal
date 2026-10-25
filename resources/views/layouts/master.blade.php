@@ -573,7 +573,7 @@
   <div class="nav-right">
     <a class="icon-btn"><i class="fa fa-search"></i></a>
     <a class="icon-btn"><i class="fa fa-bell"></i><span class="badge-dot"></span></a>
-    <div class="balance"><i>$</i> 38</div>
+    <div class="balance"><i>৳</i> 38</div>
     <div class="account">MOTOTrac... <i class="fa fa-caret-down"></i></div>
   </div>
 </div>

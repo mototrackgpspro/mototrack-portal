@@ -10,6 +10,8 @@
                 {{ $group['title'] }} <span class="count">{{ $group['count'] }}</span>
             </div>
 
+            {{-- MotoTrack: the group menu (3 dots) is for admins only --}}
+            @if (Auth::user()->isAdmin())
             <div class="btn-group">
                 @if ($group['id'])
                     <i class="btn icon options" data-url="{{ route('devices_groups.edit', $group['id']) }}" data-modal="devices_groups_edit"></i>
@@ -17,6 +19,7 @@
                     <i class="btn icon options" data-url="{{ route('devices_groups.create') }}" data-modal="devices_groups_create"></i>
                 @endif
             </div>
+            @endif
         </div>
 
         <div id="device-group-{{ $group['id'] }}" class="group-collapse collapse {{ ! $group['open'] ? '' : 'in' }}" data-id="{{ $group['id'] }}" role="tabpanel" aria-expanded="{{ $group['open'] ? 'true' : 'false' }}">

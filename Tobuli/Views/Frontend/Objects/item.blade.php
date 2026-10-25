@@ -38,6 +38,8 @@
         @endif
         <span data-device="status" style="background-color: {{ $item->getStatusColor() }}" title="{{ trans("global.".$item->getStatus()) }}">{{ $item->getStatus() }}</span>
 
+        {{-- MotoTrack: the device menu (3 dots) is for admins only --}}
+        @if (Auth::user()->isAdmin())
         <div class="btn-group dropleft droparrow"  data-position="fixed">
             <i class="btn icon options" data-toggle="dropdown" data-position="fixed" aria-haspopup="true" aria-expanded="false"></i>
             <ul class="dropdown-menu" >
@@ -198,5 +200,6 @@
                 @endif
             </ul>
         </div>
+        @endif
     </div>
 </li>

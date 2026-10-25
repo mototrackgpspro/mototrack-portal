@@ -7,14 +7,21 @@ use Tobuli\Entities\Device;
 
 class DeviceIconTransformer extends DeviceTransformer {
 
+    const MAP_ICON_SIZE = 30;
+
     public function transform(Device $entity)
     {
         if (empty($entity->icon_id))
             return $this->defaultIcon($entity->getStatusColor());
 
+        // every picture icon is shown on the map in the same small box (the picture keeps its shape inside it)
         return array_merge(
             $entity->icon->toArray(),
-            ['color' => null]
+            [
+                'width'  => self::MAP_ICON_SIZE,
+                'height' => self::MAP_ICON_SIZE,
+                'color'  => null,
+            ]
         );
     }
 

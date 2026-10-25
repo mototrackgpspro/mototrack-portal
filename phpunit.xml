@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true">
+    <testsuites>
+        <!-- tests that need no database; run by CI before every deploy -->
+        <testsuite name="Unit">
+            <directory suffix="Test.php">./tests/Unit</directory>
+            <!-- old tests: need a real database with user id 1 and use the old setUp() signature -->
+            <exclude>./tests/Unit/CustomAssetsControllerTest.php</exclude>
+            <exclude>./tests/Unit/SMSGatewayManagerTest.php</exclude>
+        </testsuite>
+    </testsuites>
+    <php>
+        <env name="APP_ENV" value="testing" force="true"/>
+        <env name="CACHE_DRIVER" value="array" force="true"/>
+        <env name="SESSION_DRIVER" value="array" force="true"/>
+        <env name="QUEUE_CONNECTION" value="sync" force="true"/>
+    </php>
+</phpunit>
