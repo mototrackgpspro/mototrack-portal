@@ -642,6 +642,17 @@ class ClientsController extends BaseController
             $input['phone_number'] = preg_replace('/[\s\-().]+/', '', trim((string) $input['phone_number']));
         }
 
+        // MotoTrack: alternative phone number (optional) - spaces / dashes removed, +880 / 880 -> 0
+        if (array_key_exists('alt_phone_number', $input)) {
+            $alt = preg_replace('/[\s\-().]+/', '', trim((string) $input['alt_phone_number']));
+            if (strpos($alt, '+880') === 0) {
+                $alt = '0' . substr($alt, 4);
+            } elseif (strpos($alt, '880') === 0 && strlen($alt) === 13) {
+                $alt = '0' . substr($alt, 3);
+            }
+            $input['alt_phone_number'] = $alt === '' ? null : $alt;
+        }
+
         if (array_key_exists('username', $input)) {
             $username = strtolower(trim((string) $input['username']));
             $input['username'] = $username === '' ? null : $username;
@@ -658,6 +669,15 @@ class ClientsController extends BaseController
     private function assertUniqueContacts(array $input, $ignoreId = null): void
     {
         $errors = [];
+
+        // MotoTrack: alternative phone number - optional, 11 digits (01XXXXXXXXX), not the same as the main one
+        if (!empty($input['alt_phone_number'])) {
+            if (!preg_match('/^01\d{9}$/', $input['alt_phone_number'])) {
+                $errors['alt_phone_number'] = 'Alternative phone number must be 11 digits, like 01XXXXXXXXX.';
+            } elseif (substr(preg_replace('/\D+/', '', (string) ($input['phone_number'] ?? '')), -10) === substr($input['alt_phone_number'], -10)) {
+                $errors['alt_phone_number'] = 'Alternative phone number must be different from the phone number.';
+            }
+        }
 
         if (!empty($input['email'])) {
             $exists = User::withTrashed()

@@ -16,12 +16,24 @@
             @endif
             <div class="form-group">
                 {!! Form::label('config_id', trans('validation.attributes.brand'), ['class' => 'required']) !!}
-                {!! Form::select('config_id', $device_configs, null, ['class' => 'form-control', 'data-live-search' => 'true']) !!}
+                {!! Form::select('config_id', $device_configs, $default_config_id ?? null, ['class' => 'form-control', 'data-live-search' => 'true']) !!}
                 <small>{{ trans('front.device_config_disclaimer') }}</small>
             </div>
+            @if($apnOptional ?? false)
+            {{-- MotoTrack: the APN SMS is optional when a device is added (most SIMs already have internet);
+                 only sent when this box is ticked --}}
+            <div class="form-group" style="margin-bottom:8px">
+                <input type="hidden" name="send_apn" value="0">
+                <div class="checkbox-inline">
+                    {!! Form::checkbox('send_apn', 1, false, ['id' => 'mt-send-apn']) !!}
+                    {!! Form::label('mt-send-apn', 'Also send APN SMS (internet settings for the SIM)') !!}
+                </div>
+            </div>
+            <div id="mt-apn-fields" style="display:none">
+            @endif
             <div class="form-group">
                 {!! Form::label('apn_config', trans('front.apn_configuration'), ['class' => 'required']) !!}
-                {!! Form::select('apn_config', $apn_configs, null, ['class' => 'form-control', 'data-live-search' => 'true']) !!}
+                {!! Form::select('apn_config', $apn_configs, $default_apn_id ?? null, ['class' => 'form-control', 'data-live-search' => 'true']) !!}
             </div>
             <div class="form-group">
                 {!!Form::label('apn_name', trans('validation.attributes.apn_name'), ['class' => 'required'])!!}
@@ -37,6 +49,9 @@
                     {!!Form::text('apn_password', null, ['class' => 'form-control'])!!}
                 </div>
             </div>
+            @if($apnOptional ?? false)
+            </div>
+            @endif
         </div>
     </div>
 </div>
@@ -84,6 +99,10 @@
             }
         });
     }).change();
+
+    $('#device-config-fields #mt-send-apn').on('change', function () {
+        $('#device-config-fields #mt-apn-fields').toggle(this.checked);
+    });
 
     function fillApnData(data, container) {
         container.find('#apn_name').val(data.apn_name);

@@ -121,12 +121,12 @@
             </div>
             <div class="form-group">
                 <div class="checkbox-inline">
-                    {!! Form::checkbox('configure_device', 1, false, ['data-disabler' => '#device-form-configurator;hide-disable']) !!}
+                    {!! Form::checkbox('configure_device', 1, true, ['data-disabler' => '#device-form-configurator;hide-disable']) !!}
                     {!! Form::label(null, trans('front.device_configuration')) !!}
                 </div>
             </div>
             <div class="form-group" id="device-form-configurator">
-                @include('Frontend.DeviceConfig.form', ['showDeviceSelect' => false])
+                @include('Frontend.DeviceConfig.form', ['showDeviceSelect' => false, 'apnOptional' => true])
             </div>
         </div>
     @endif

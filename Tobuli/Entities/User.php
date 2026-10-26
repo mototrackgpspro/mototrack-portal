@@ -54,6 +54,7 @@ class User extends AbstractEntity implements
     private $searchable = [
         'email',
         'phone_number',
+        'alt_phone_number',
     ];
     private $filterables = [
         'email',
@@ -103,6 +104,7 @@ class User extends AbstractEntity implements
         'top_toolbar_open',
         'map_controls',
         'phone_number',
+        'alt_phone_number',
         'client_id',
         'company_id',
         'login_periods',

@@ -8,6 +8,9 @@ use Illuminate\Support\Str;
 use Tobuli\Entities\ApnConfig;
 use Tobuli\Entities\Device;
 use Tobuli\Entities\DeviceConfig;
+use Tobuli\Entities\DevicePlan;
+use Tobuli\Entities\Region;
+use Tobuli\Entities\SubRegion;
 use Tobuli\Entities\User;
 use Tobuli\Exceptions\ValidationException;
 use Tobuli\Helpers\SMS\SMSGatewayManager;
@@ -24,6 +27,8 @@ use Tobuli\Services\UserService;
  * 1. user (customer): reuse by customer code (stored as the username) or phone number, else create
  * 2. device: reuse by IMEI (must not belong to another customer), else create; put it under the user
  * 3. SIM: stored on the device; the activation SMS is sent to it (same commands as "Add device")
+ * 4. zone / sub zone of the customer -> Region / SubRegion of the user (found by name, created when missing)
+ * 5. device plan chosen on the sale (device.plan_id, from GET api/webhooks/amar-team/device-plans) -> the device's plan
  *
  * Returns the ids shown on the sale in Amar Team.
  *
@@ -64,12 +69,14 @@ class SaleApprovedHandler
         setActingUser($admin);
         $this->deviceService->setActingUser($admin);
 
-        [$user, $userCreated, $device, $deviceCreated] = $this->withLocks($this->lockKeys($data), function () use ($data, $admin) {
+        [$user, $userCreated, $device, $deviceCreated, $planStatus] = $this->withLocks($this->lockKeys($data), function () use ($data, $admin) {
             beginTransaction();
 
             try {
                 [$user, $userCreated] = $this->findOrCreateUser($data['customer']);
+                $user = $this->applyRegion($user, $data['customer']);
                 [$device, $deviceCreated] = $this->findOrCreateDevice($data, $user, $admin);
+                $planStatus = $this->applyPlan($device, $user, $data['device']['plan_id']);
 
                 commitTransaction();
             } catch (\Throwable $e) {
@@ -78,7 +85,7 @@ class SaleApprovedHandler
                 throw $e;
             }
 
-            return [$user, $userCreated, $device, $deviceCreated];
+            return [$user, $userCreated, $device, $deviceCreated, $planStatus];
         });
 
         $commandStatus = 'not_requested';
@@ -97,6 +104,9 @@ class SaleApprovedHandler
             'device_created' => $deviceCreated,
             'username'       => $user->username,
             'command_status' => $commandStatus,
+            'region_id'      => $user->region_id ? (string) $user->region_id : null,
+            'sub_region_id'  => $user->sub_region_id ? (string) $user->sub_region_id : null,
+            'plan_status'    => $planStatus,
         ];
     }
 
@@ -136,16 +146,27 @@ class SaleApprovedHandler
 
         $actions = $payload['actions'] ?? [];
 
+        // the plan is optional (old Amar Team versions send only monthly_fee)
+        $planId = $device['plan_id'] ?? null;
+        $planId = is_numeric($planId) && (int) $planId > 0 ? (int) $planId : null;
+
+        $customerType = strtolower(trim((string) ($customer['customer_type'] ?? '')));
+
         return [
             'customer' => [
-                'code'         => trim((string) ($customer['customer_code'] ?? '')),
-                'name'         => trim((string) ($customer['name'] ?? '')),
-                'company_name' => trim((string) ($customer['company_name'] ?? '')),
-                'phone'        => $phone,
-                'email'        => strtolower(trim((string) ($customer['email'] ?? ''))),
-                'address'      => trim((string) ($customer['address'] ?? '')),
+                'code'          => trim((string) ($customer['customer_code'] ?? '')),
+                'name'          => trim((string) ($customer['name'] ?? '')),
+                'company_name'  => trim((string) ($customer['company_name'] ?? '')),
+                'phone'         => $phone,
+                'email'         => strtolower(trim((string) ($customer['email'] ?? ''))),
+                'address'       => trim((string) ($customer['address'] ?? '')),
+                'customer_type' => in_array($customerType, ['individual', 'corporate'], true) ? $customerType : null,
+                // names, not ids: Amar Team zones and portal regions have different ids
+                'zone'          => $this->title($customer['zone'] ?? ''),
+                'sub_zone'      => $this->title($customer['sub_zone'] ?? ''),
             ],
             'device' => [
+                'plan_id'         => $planId,
                 'imei'            => $imei,
                 'brand'           => trim((string) ($device['brand'] ?? '')),
                 'model'           => trim((string) ($device['model'] ?? '')),
@@ -185,6 +206,14 @@ class SaleApprovedHandler
         return preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) ? $value : null;
     }
 
+    /** "  Dhaka   North " -> "Dhaka North" (max 191 chars, "" when empty) */
+    private function title($value): string
+    {
+        $value = is_scalar($value) ? (string) $value : '';
+
+        return mb_substr(trim(preg_replace('/\s+/u', ' ', $value)), 0, 191);
+    }
+
     /* ------------------------------------------------------------------ user */
 
     private function findOrCreateUser(array $customer): array
@@ -222,7 +251,7 @@ class SaleApprovedHandler
             'username'       => $this->freeUsername($username, $customer['phone']),
             'phone_number'   => $customer['phone'],
             'email'          => $this->freeEmail($customer['email']),
-            'user_type'      => $customer['company_name'] !== '' ? 'corporate' : 'individual',
+            'user_type'      => $customer['customer_type'] ?: ($customer['company_name'] !== '' ? 'corporate' : 'individual'),
             'password'       => Str::random(16), // the customer sets their own with "Forgot password" (SMS OTP)
             'devices_limit'  => settings('main_settings.devices_limit'),
         ];
@@ -308,6 +337,91 @@ class SaleApprovedHandler
         $last = array_pop($parts);
 
         return [mb_substr(implode(' ', $parts), 0, 50), mb_substr($last, 0, 50)];
+    }
+
+    /* ------------------------------------------------------------------ zone / sub zone */
+
+    /**
+     * Customer zone / sub zone (names from Amar Team) -> user region_id / sub_region_id.
+     * The region and sub region are found by name (any case) and created when missing.
+     *
+     * Only empty values are filled: a region the portal admin already gave the user is never changed
+     * (Regional Heads see customers by region, so a silent change would move the customer).
+     */
+    private function applyRegion(User $user, array $customer): User
+    {
+        if ($customer['zone'] === '') {
+            return $user;
+        }
+
+        $region = $this->findOrCreateRegion($customer['zone']);
+        $changed = false;
+
+        if (empty($user->region_id)) {
+            $user->region_id = $region->id;
+            $changed = true;
+        }
+
+        // the sub zone only goes with its own zone
+        if ($customer['sub_zone'] !== '' && empty($user->sub_region_id) && (int) $user->region_id === (int) $region->id) {
+            $user->sub_region_id = $this->findOrCreateSubRegion($region, $customer['sub_zone'])->id;
+            $changed = true;
+        }
+
+        if ($changed) {
+            $user->save();
+        }
+
+        return $user;
+    }
+
+    private function findOrCreateRegion(string $title): Region
+    {
+        $region = Region::query()
+            ->whereRaw('LOWER(TRIM(title)) = ?', [mb_strtolower($title)])
+            ->orderBy('id')
+            ->first();
+
+        return $region ?: Region::create(['title' => $title]);
+    }
+
+    private function findOrCreateSubRegion(Region $region, string $title): SubRegion
+    {
+        $subRegion = SubRegion::query()
+            ->where('region_id', $region->id)
+            ->whereRaw('LOWER(TRIM(title)) = ?', [mb_strtolower($title)])
+            ->orderBy('id')
+            ->first();
+
+        return $subRegion ?: SubRegion::create(['region_id' => $region->id, 'title' => $title]);
+    }
+
+    /* ------------------------------------------------------------------ device plan */
+
+    /**
+     * The plan chosen on the sale becomes the device's plan (device_device_plan), and the customer may buy it
+     * again (device_plan_user, the plans the app lists for renewal). The expiration date is not touched.
+     * Never fails the webhook: the status tells Amar Team what happened.
+     */
+    private function applyPlan(Device $device, User $user, ?int $planId): string
+    {
+        if (! $planId) {
+            return 'not_requested';
+        }
+
+        $plan = DevicePlan::active()->find($planId);
+
+        if (! $plan) {
+            return "skipped: device plan #{$planId} is not active in the portal";
+        }
+
+        $device->plans()->sync([$plan->id]);
+
+        if (! $user->isAdmin()) {
+            $user->devicePlans()->syncWithoutDetaching([$plan->id]);
+        }
+
+        return 'set: ' . $plan->title;
     }
 
     /* ------------------------------------------------------------------ device */
@@ -500,13 +614,14 @@ class SaleApprovedHandler
 
     /* ------------------------------------------------------------------ duplicate guard */
 
-    /** one lock per customer code, phone number and IMEI of the sale */
+    /** one lock per customer code, phone number and IMEI of the sale (+ one for regions, so a zone is not created twice) */
     private function lockKeys(array $data): array
     {
         return array_values(array_filter([
             $data['customer']['code'] !== '' ? 'amar-team:customer:' . strtolower($data['customer']['code']) : null,
             'amar-team:phone:' . substr($data['customer']['phone'], -10),
             'amar-team:imei:' . $data['device']['imei'],
+            $data['customer']['zone'] !== '' ? 'amar-team:regions' : null,
         ]));
     }
 

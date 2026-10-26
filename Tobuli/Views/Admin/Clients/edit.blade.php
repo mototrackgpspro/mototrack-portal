@@ -116,6 +116,18 @@
                     </div>
                 </div>
 
+                <div class="row">
+                    <div class="col-sm-6">
+                        <div class="form-group">
+                            {!! Form::label('alt_phone_number', 'Alternative phone number:') !!}
+                            <div class="mt-input-icon">
+                                <i class="fa fa-phone-square"></i>
+                                {!! Form::text('alt_phone_number', $item->alt_phone_number, ['class' => 'form-control', 'placeholder' => '01XXXXXXXXX (optional)', 'inputmode' => 'numeric', 'autocomplete' => 'off']) !!}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="form-group">
                     {!! Form::label('user_type', 'User type*:') !!}
                     {!! Form::select('user_type', ['' => '-- Select --', 'individual' => 'Individual', 'corporate' => 'Corporate'], $item->user_type, ['class' => 'form-control']) !!}

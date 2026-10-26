@@ -40,10 +40,12 @@ class ObjectsController extends Controller {
         $dashboard = $this->user->getSettings('dashboard.enabled');
 
         $user_panel_users = null;
+        $user_panel_all = null;
         $selected_user_id = null;
 
         if ($this->user->isAdmin() || $this->user->perm('users', 'view')) {
             $user_panel_users = $this->buildUserPanelTree();
+            $user_panel_all = $this->userPanelAllCounts();
 
             $user_id = (int) request('user_id');
             if ($user_id) {
@@ -54,7 +56,7 @@ class ObjectsController extends Controller {
         }
 
         return view('front::Objects.index')
-            ->with(compact('devices', 'history', 'version', 'dashboard', 'user_panel_users', 'selected_user_id'));
+            ->with(compact('devices', 'history', 'version', 'dashboard', 'user_panel_users', 'user_panel_all', 'selected_user_id'));
     }
 
     public function items() {
@@ -245,6 +247,31 @@ class ObjectsController extends Controller {
             return ['status' => 1];
         else
             return ['status' => 0, 'error' => isset($result['error']) ? $result['error'] : ''];
+    }
+
+    /**
+     * MotoTrack: "All Accounts" count. Each device is counted once, even when it is attached to
+     * several accounts (adding up the per-account counts counted shared devices twice).
+     * Same devices as the "All Accounts" list: the accessible accounts' devices plus the viewer's own.
+     */
+    private function userPanelAllCounts(): array
+    {
+        $userIds = \Tobuli\Entities\User::userAccessible($this->user)
+            ->where('group_id', '!=', 1)
+            ->pluck('id')
+            ->all();
+
+        $userIds[] = $this->user->id;
+
+        $row = DB::table('user_device_pivot')
+            ->whereIn('user_id', $userIds)
+            ->selectRaw('COUNT(DISTINCT device_id) AS total, COUNT(DISTINCT CASE WHEN active = 1 THEN device_id END) AS active')
+            ->first();
+
+        return [
+            'active' => (int) ($row->active ?? 0),
+            'total'  => (int) ($row->total ?? 0),
+        ];
     }
 
     private function buildUserPanelTree()

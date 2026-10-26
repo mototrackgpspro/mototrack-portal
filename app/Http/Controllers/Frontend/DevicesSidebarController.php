@@ -79,6 +79,52 @@ class DevicesSidebarController extends AbstractSidebarItemsController
         return $result;
     }
 
+    /**
+     * MotoTrack: the map sidebar search also finds a device by its customer - name, phone or
+     * email - and by device id or customer id, besides the usual device name, IMEI, plate number, SIM.
+     */
+    protected function applySearch($query, $search)
+    {
+        $search = trim((string) $search);
+
+        if ($search === '') {
+            return $query;
+        }
+
+        $like = '%' . addcslashes($search, '%_\\') . '%';
+        $isId = ctype_digit($search);
+
+        return $query->where(function ($q) use ($search, $like, $isId) {
+            // device name, IMEI, plate number, SIM number ... (Device::$searchable)
+            $q->where(function ($q) use ($search) {
+                $q->search($search);
+            });
+
+            if ($isId) {
+                $q->orWhere('devices.id', (int) $search);
+            }
+
+            // customer attached to the device
+            $q->orWhereHas('users', function ($u) use ($search, $like, $isId) {
+                $u->where(function ($u) use ($search, $like, $isId) {
+                    $u->where('users.phone_number', 'like', $like)
+                        ->orWhere('users.alt_phone_number', 'like', $like)
+                        ->orWhere('users.email', 'like', $like)
+                        ->orWhere('users.username', 'like', $like)
+                        ->orWhereHas('client', function ($c) use ($like) {
+                            $c->where('first_name', 'like', $like)
+                                ->orWhere('last_name', 'like', $like)
+                                ->orWhereRaw("CONCAT_WS(' ', first_name, last_name) LIKE ?", [$like]);
+                        });
+
+                    if ($isId) {
+                        $u->orWhere('users.id', (int) $search);
+                    }
+                });
+            });
+        });
+    }
+
     private function resolveUserFilter()
     {
         if ( ! $this->user->isAdmin())
@@ -121,7 +167,7 @@ class DevicesSidebarController extends AbstractSidebarItemsController
                 }]);
 
             if ($search) {
-                $query->search($search);
+                $this->applySearch($query, $search);
             }
 
             if ($this->filterAll) {
@@ -160,7 +206,7 @@ class DevicesSidebarController extends AbstractSidebarItemsController
             }]);
 
         if ($search) {
-            $query->search($search);
+            $this->applySearch($query, $search);
         }
 
         //optimization form db index

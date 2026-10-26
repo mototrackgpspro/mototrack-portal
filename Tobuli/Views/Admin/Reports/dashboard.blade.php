@@ -502,7 +502,7 @@
         <div class="dash-panel" id="powerCutPanel">
             <div class="dash-panel-head">
                 <h4><i class="fa fa-bolt"></i> Power Cut Locations (last 24 hours)</h4>
-                <span class="panel-meta">Still cut <b>{{ $powerCutActive ?? $powerCutCount }}</b> &middot; Restored <b>{{ $powerCutCount - ($powerCutActive ?? $powerCutCount) }}</b></span>
+                <span class="panel-meta">Still cut <b>{{ $powerCutActive ?? $powerCutCount }}</b></span>
             </div>
             <div class="pc-wrap">
                 <div id="powerCutMap"></div>
@@ -832,7 +832,10 @@
                         + '<div class="pc-body">'
                         +   (p.plate && p.plate !== p.device ? row('Plate', esc(p.plate)) : '')
                         +   row('IMEI', esc(p.imei))
-                        +   row('<i class="fa fa-power-off pc-red"></i> Power cut', esc(p.time))
+                        // MotoTrack: restored -> only the power restore date / time; still cut -> the power cut time
+                        +   (p.restored
+                                ? row('<i class="fa fa-plug" style="color:#16a34a"></i> Power restored', esc(p.restored_at || '-'))
+                                : row('<i class="fa fa-power-off pc-red"></i> Power cut', esc(p.time)))
                         +   row('Address', p.address ? esc(p.address) : '<span class="pc-muted">Not available</span>')
                         +   row('Location', ll)
                         + '</div>'

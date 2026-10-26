@@ -12,9 +12,9 @@ use Carbon\Carbon;
  *
  * Example: expiry date 30 September
  *  - SMS is sent once a day on 28, 29 and 30 September (2 days before, 1 day before, expiry day)
- *  - the device is deactivated on 30 September at 12:00 PM Bangladesh time
- *  - devices of CORPORATE users are never deactivated automatically (they still get the SMS)
- *  - once the device has expired / been deactivated, one "expired" SMS is sent (whoever deactivated it)
+ *  - MotoTrack: expired devices are NOT deactivated. They stay "Active" with plan status "Expired";
+ *    the expiry itself stops tracking (Device::isExpired() hides position, status and sensors)
+ *  - once the device has expired, one "expired" SMS is sent
  */
 class DeviceExpirySupervisorCommand extends Command
 {
@@ -24,7 +24,7 @@ class DeviceExpirySupervisorCommand extends Command
      */
     protected $signature = 'devices:expiry_supervisor {--debug} {--dry-run}';
 
-    protected $description = 'Send expiry SMS on the last 3 days and deactivate expired individual devices at 12 PM BD time';
+    protected $description = 'Send expiry SMS on the last 3 days and an expired SMS after expiry (expired devices stay active)';
 
     /** Bangladesh time */
     const TIMEZONE = 'Asia/Dhaka';
@@ -43,7 +43,7 @@ class DeviceExpirySupervisorCommand extends Command
     public function handle()
     {
         $this->sendExpiryAlerts();
-        $this->deactivateExpired();
+        // MotoTrack: no deactivation on expiry - the device stays active and simply stops tracking
         $this->sendExpiredNotices();
 
         $this->info("DONE");
@@ -124,45 +124,6 @@ class DeviceExpirySupervisorCommand extends Command
         $this->info("Expiry alerts sent: {$sent}");
     }
 
-    private function deactivateExpired()
-    {
-        $now = Carbon::now(self::TIMEZONE);
-
-        // candidates: expiry day is today or earlier (checked per device below)
-        $devices = Device::with('users')
-            ->where('active', 1)
-            ->whereNotNull('expiration_date')
-            ->where('expiration_date', '!=', '0000-00-00 00:00:00')
-            ->where('expiration_date', '!=', '0000-00-00')
-            ->where('expiration_date', '<=', $this->dbTime($now->copy()->endOfDay()))
-            ->get();
-
-        $deactivated = 0;
-        $skippedCorporate = 0;
-
-        foreach ($devices as $device) {
-            $expiryDay = $this->expiryDay($device);
-
-            if (!$expiryDay || !$this->deactivationTimePassed($expiryDay)) continue;
-
-            // corporate customers' devices are never deactivated automatically
-            if ($this->isCorporate($device)) {
-                $skippedCorporate++;
-                continue;
-            }
-
-            if ($this->option('dry-run')) {
-                $this->debug("Device #{$device->id} \"{$device->name}\" -> WOULD DEACTIVATE");
-                continue;
-            }
-
-            $device->update(['active' => false]);
-            $deactivated++;
-        }
-
-        $this->info("Devices deactivated: {$deactivated}, corporate skipped: {$skippedCorporate}");
-    }
-
     /**
      * One "expired" SMS per device + expiry date, after the device has expired or been deactivated
      * (by this command at 12 PM or by the standard GPSWox expiration check). Looks back 3 days so a
@@ -238,7 +199,7 @@ class DeviceExpirySupervisorCommand extends Command
         }
 
         return "Your vehicle {$vehicle} expired on " . $expiryDay->format('d M Y')
-            . ($device->active ? '' : ' and tracking is stopped')
+            . ' and tracking is stopped'
             . ". " . $this->renewText($device);
     }
 

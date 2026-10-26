@@ -6,6 +6,8 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Tobuli\Entities\DevicePlan;
+use Tobuli\Services\AmarTeam\PaymentFeed;
 use Tobuli\Services\AmarTeam\SaleApprovedHandler;
 use Tobuli\Services\AmarTeam\WebhookException;
 
@@ -55,14 +57,9 @@ class AmarTeamWebhookController extends Controller
             return $this->fail('Amar Team webhook is not configured on the portal (AMAR_TEAM_WEBHOOK_SECRET is empty).', 503);
         }
 
-        $body      = $request->getContent();
-        $timestamp = (string) $request->header('X-Mototrack-Timestamp');
-        $expected  = 'sha256=' . hash_hmac('sha256', $timestamp . '.' . $body, $secret);
+        $body = $request->getContent();
 
-        if ($timestamp === ''
-            || ! hash_equals($expected, (string) $request->header('X-Mototrack-Signature'))
-            || abs(time() - (int) $timestamp) > 300
-        ) {
+        if (! $this->signatureIsValid($request, $body, $secret)) {
             return $this->fail('Bad signature', 401);
         }
 
@@ -158,6 +155,99 @@ class AmarTeamWebhookController extends Controller
         ]);
 
         return response()->json($response, 200);
+    }
+
+    /**
+     * GET api/webhooks/amar-team/device-plans
+     *
+     * The active device plans, for the plan select on the Amar Team sale form. Signed like the webhook,
+     * with an empty body: X-Mototrack-Signature = sha256=HMAC-SHA256(secret, timestamp + ".").
+     * The sale sends the chosen id back as device.plan_id; Amar Team stores the plan price as the monthly fee.
+     */
+    public function devicePlans(Request $request)
+    {
+        try {
+            $secret = (string) config('services.amar_team.webhook_secret');
+
+            if ($secret === '') {
+                return $this->fail('Amar Team webhook is not configured on the portal (AMAR_TEAM_WEBHOOK_SECRET is empty).', 503);
+            }
+
+            if (! $this->signatureIsValid($request, $request->getContent(), $secret)) {
+                return $this->fail('Bad signature', 401);
+            }
+
+            $plans = DevicePlan::active()
+                ->orderBy('price')
+                ->orderBy('id')
+                ->get()
+                ->map(function (DevicePlan $plan) {
+                    return [
+                        'id'               => $plan->id,
+                        'title'            => (string) $plan->title,
+                        'price'            => number_format((float) $plan->price, 2, '.', ''),
+                        'regular_price'    => $plan->regular_price !== null ? number_format((float) $plan->regular_price, 2, '.', '') : null,
+                        'discount_percent' => $plan->discount_percent !== null ? (float) $plan->discount_percent : null,
+                        'duration_type'    => $plan->duration_type,
+                        'duration_value'   => (int) $plan->duration_value,
+                        'duration_text'    => (string) $plan->duration_text,
+                        'free_months'      => $plan->free_months,
+                        'offer_text'       => $plan->offer_text,
+                        'description'      => $plan->description,
+                    ];
+                })
+                ->values();
+
+            return response()->json(['success' => true, 'data' => $plans], 200);
+        } catch (\Throwable $e) {
+            Log::error('AmarTeam device plans: ' . $e->getMessage(), ['exception' => $e]);
+
+            return $this->fail('Portal error: ' . strip_tags($e->getMessage()), 500);
+        }
+    }
+
+    /**
+     * GET api/webhooks/amar-team/payments?since=Y-m-d H:i:s&after_id=0&limit=200
+     *
+     * Paid device renewals (app / web DGePay payments and admin payments), oldest first, for the Amar Team
+     * payment sync. Signed like device-plans (empty body). Read only.
+     */
+    public function payments(Request $request, PaymentFeed $feed)
+    {
+        try {
+            $secret = (string) config('services.amar_team.webhook_secret');
+
+            if ($secret === '') {
+                return $this->fail('Amar Team webhook is not configured on the portal (AMAR_TEAM_WEBHOOK_SECRET is empty).', 503);
+            }
+
+            if (! $this->signatureIsValid($request, $request->getContent(), $secret)) {
+                return $this->fail('Bad signature', 401);
+            }
+
+            $page = $feed->page(
+                $request->query('since'),
+                (int) $request->query('after_id', 0),
+                (int) $request->query('limit', 200)
+            );
+
+            return response()->json(['success' => true, 'data' => $page['items'], 'next' => $page['next'], 'timezone' => $page['timezone']], 200);
+        } catch (\Throwable $e) {
+            Log::error('AmarTeam payments feed: ' . $e->getMessage(), ['exception' => $e]);
+
+            return $this->fail('Portal error: ' . strip_tags($e->getMessage()), 500);
+        }
+    }
+
+    /** HMAC-SHA256(secret, timestamp + "." + body), and the timestamp is at most 5 minutes old */
+    private function signatureIsValid(Request $request, string $body, string $secret): bool
+    {
+        $timestamp = (string) $request->header('X-Mototrack-Timestamp');
+        $expected  = 'sha256=' . hash_hmac('sha256', $timestamp . '.' . $body, $secret);
+
+        return $timestamp !== ''
+            && hash_equals($expected, (string) $request->header('X-Mototrack-Signature'))
+            && abs(time() - (int) $timestamp) <= 300;
     }
 
     private function markFailed(string $deliveryId, string $message): void

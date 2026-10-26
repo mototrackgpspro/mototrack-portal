@@ -60,7 +60,7 @@ abstract class AbstractSidebarItemsController extends Controller
         $groups = $this->groupModel->userOwned($this->user)
             ->whereHas('items', function (Builder $q) use ($search) {
                 $q->when($search, function ($q) use ($search) {
-                    $q->search($search);
+                    $this->applySearch($q, $search);
                 });
             })
             ->withCount(['items', 'itemsVisible'])
@@ -110,7 +110,7 @@ abstract class AbstractSidebarItemsController extends Controller
         $query->orderBy('name');
 
         if ($search) {
-            $query->search($search);
+            $this->applySearch($query, $search);
         }
 
         if ($groupId === null) {
@@ -122,6 +122,14 @@ abstract class AbstractSidebarItemsController extends Controller
         }
 
         return $query->whereNull('group_id');
+    }
+
+    /**
+     * Search filter for the sidebar list. Sidebars can widen it (see DevicesSidebarController).
+     */
+    protected function applySearch($query, $search)
+    {
+        return $query->search($search);
     }
 
     protected function getGroupItems($groupId, $search)

@@ -8,13 +8,13 @@ use Tobuli\Entities\Device;
 class DeviceIconTransformer extends DeviceTransformer {
 
     /** box for picture icons that do not turn ("icon" type, e.g. map pins); the picture keeps its shape inside it */
-    const MAP_ICON_SIZE = 40;
+    const MAP_ICON_SIZE = 20;
 
     /**
      * every turning vehicle ("rotating" type, top view) is drawn exactly this wide on the map; its length follows
      * its own picture (car short, truck long), see the .leaf-device-marker CSS in Frontend/Layouts/loged.blade.php
      */
-    const ROTATING_ICON_WIDTH = 24;
+    const ROTATING_ICON_WIDTH = 10;
 
     public function transform(Device $entity)
     {
@@ -34,8 +34,8 @@ class DeviceIconTransformer extends DeviceTransformer {
             'user_id' => null,
             'order'   => 1,
             'type'    => 'arrow',
-            'width'   => 25,
-            'height'  => 33,
+            'width'   => 10,
+            'height'  => 20,
             'path'    => 'assets/images/arrow-ack.png',
             'color'   => $color,
 

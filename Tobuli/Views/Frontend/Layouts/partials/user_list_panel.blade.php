@@ -121,7 +121,7 @@
         <div class="users-panel-search">
             <input type="text" id="userPanelSearch" placeholder="Search accounts..." autocomplete="off">
         </div>
-        <a href="{{ route('objects.index', ['account' => 'all']) }}" class="user-item {{ ($selected_user_id === 'all') ? 'active' : '' }}">All Accounts<span class="user-count">({{ collect($user_panel_users)->sum('active') }}/{{ collect($user_panel_users)->sum('total') }})</span></a>
+        <a href="{{ route('objects.index', ['account' => 'all']) }}" class="user-item {{ ($selected_user_id === 'all') ? 'active' : '' }}">All Accounts<span class="user-count">({{ $user_panel_all['active'] ?? collect($user_panel_users)->sum('active') }}/{{ $user_panel_all['total'] ?? collect($user_panel_users)->sum('total') }})</span></a>
         <div class="user-tree-data">
             @foreach($user_panel_users as $user)
                 @include('Frontend.Layouts.partials.user_tree_item', ['user' => $user, 'selected_user_id' => $selected_user_id ?? null])

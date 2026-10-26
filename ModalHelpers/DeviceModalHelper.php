@@ -219,11 +219,27 @@ class DeviceModalHelper extends ModalHelper
                 ->pluck('name', 'id');
         }
 
+        // MotoTrack: add-device defaults - Concox / GT06 activation commands and the Banglalink APN
+        $default_config_id = null;
+        foreach ($device_configs as $id => $name) {
+            if (stripos($name, 'concox') !== false || stripos($name, 'gt06') !== false) {
+                $default_config_id = $id;
+                break;
+            }
+        }
+        $default_apn_id = null;
+        foreach ($apn_configs as $id => $name) {
+            if (stripos($name, 'banglalink') !== false) {
+                $default_apn_id = $id;
+                break;
+            }
+        }
+
         return compact('device_groups', 'sensor_groups',
             'device_fuel_measurements', 'device_icons', 'users', 'timezones',
             'expiration_date_select', 'device_fuel_measurements_select',
             'icons_type', 'device_icons_grouped', 'device_icon_colors',
-            'device_configs', 'apn_configs', 'device_types', 'fuel_detect_sec_after_stop_options',
+            'device_configs', 'apn_configs', 'default_config_id', 'default_apn_id', 'device_types', 'fuel_detect_sec_after_stop_options',
             'models'
         );
     }
@@ -684,10 +700,19 @@ class DeviceModalHelper extends ModalHelper
         $smsSenderService = $this->loadActivationSmsSender();
         $apnData = request()->all(['apn_name', 'apn_username', 'apn_password']);
 
+        // MotoTrack: the APN SMS is sent only when "Also send APN SMS" is ticked in the add-device form
+        $commands = $config->commands;
+        if (request()->has('send_apn') && ! request()->input('send_apn')) {
+            $commands = array_values(array_filter((array) $commands, function ($command) {
+                $command = strtoupper(trim((string) $command));
+                return strpos($command, 'APN') !== 0 && strpos($command, '%APN') === false;
+            }));
+        }
+
         if ($this
             ->configService
             ->setSmsManager($smsSenderService)
-            ->configureDevice($device->sim_number, $apnData, $config->commands, [
+            ->configureDevice($device->sim_number, $apnData, $commands, [
                 'device' => $device, 'config' => $config, 'user' => $this->user, 'source' => 'Add device',
                 'send_now' => true, // MotoTrack: activation SMS goes out immediately, not via the queue
             ])

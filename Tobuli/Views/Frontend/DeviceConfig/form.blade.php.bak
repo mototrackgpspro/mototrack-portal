@@ -70,7 +70,7 @@
         $.ajax({
             type: 'GET',
             dataType: 'json',
-            url: app.urls.deviceConfigApnData + id,
+            url: ((window.app && app.urls && app.urls.deviceConfigApnData) || '{{ route('device_config.get_apn_data') }}/') + id,
             beforeSend: function () {
                 loader.add(container.closest('.modal-content'));
             },
