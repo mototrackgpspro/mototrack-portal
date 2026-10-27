@@ -23,7 +23,7 @@ class DeviceFormValidator extends Validator
             'min_moving_speed'    => 'numeric|min:1|max:50',
             'min_fuel_fillings'   => 'numeric|min:1|max:1000',
             'min_fuel_thefts'     => 'numeric|min:1|max:1000',
-            'sim_number'          => 'unique:devices,sim_number',
+            // MotoTrack: SIM number is not unique - a SIM can be moved to another device
             //'expiration_date'     => 'required_if:enable_expiration_date,1|date',
             'installation_date'   => 'date',
             'sim_activation_date' => 'date',
@@ -45,7 +45,7 @@ class DeviceFormValidator extends Validator
             'min_moving_speed'    => 'numeric|min:1|max:50',
             'min_fuel_fillings'   => 'numeric|min:1|max:1000',
             'min_fuel_thefts'     => 'numeric|min:1|max:1000',
-            'sim_number'          => 'unique:devices,sim_number,%s',
+            // MotoTrack: SIM number is not unique - a SIM can be moved to another device
             //'expiration_date'     => 'required_if:enable_expiration_date,1|date',
             'installation_date'   => 'date',
             'sim_activation_date' => 'date',

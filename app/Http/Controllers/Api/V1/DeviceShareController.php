@@ -12,7 +12,8 @@ use Tobuli\Entities\Sharing;
 use Tobuli\Services\SharingService;
 
 /**
- * Share the live position of one vehicle through a link that stops working after a number of hours.
+ * Share the live position of one vehicle through a link that stops working after a number of hours, or at a
+ * custom end time picked in the app.
  *
  * It is the portal's own "sharing" feature (the public page /sharing/{hash} shows the live map of the shared
  * vehicle and needs no login), created for one vehicle with an expiry. The link is marked by its name so this
@@ -25,6 +26,10 @@ class DeviceShareController extends Controller
 
     const MIN_HOURS = 1;
     const MAX_HOURS = 12;
+
+    // Limits of a custom end time (`expires_at`). The app uses the same limits (utils/shareExpiry.js).
+    const MIN_CUSTOM_MINUTES = 5;
+    const MAX_CUSTOM_DAYS = 30;
 
     /** @var SharingService */
     private $sharingService;
@@ -54,7 +59,10 @@ class DeviceShareController extends Controller
         return $this->payload($share);
     }
 
-    /** Create the link. Body: hours (1 to 12). Replaces the vehicle's earlier app link. */
+    /**
+     * Create the link. Replaces the vehicle's earlier app link.
+     * Body: hours (1 to 12), or expires_at (unix seconds, UTC: 5 minutes to 30 days from now) for a custom end time.
+     */
     public function store(Request $request, $deviceId)
     {
         $device = $this->findDevice($deviceId);
@@ -66,14 +74,29 @@ class DeviceShareController extends Controller
         $this->checkException('sharing', 'store');
 
         $validator = Validator::make($request->all(), [
-            'hours' => 'required|integer|min:' . self::MIN_HOURS . '|max:' . self::MAX_HOURS,
+            'hours'      => 'required_without:expires_at|integer|min:' . self::MIN_HOURS . '|max:' . self::MAX_HOURS,
+            'expires_at' => 'required_without:hours|integer',
         ]);
 
         if ($validator->fails()) {
             return Response::json(['status' => 0, 'errors' => $validator->errors()], 422);
         }
 
-        $hours = (int) $request->input('hours');
+        if ($request->filled('expires_at')) {
+            // Same time zone as Carbon::now() below, so it is stored like an "hours" link
+            $expiresAt = Carbon::createFromTimestamp((int) $request->input('expires_at'));
+
+            if ($expiresAt->lt(Carbon::now()->addMinutes(self::MIN_CUSTOM_MINUTES))
+                || $expiresAt->gt(Carbon::now()->addDays(self::MAX_CUSTOM_DAYS))) {
+                return Response::json([
+                    'status'  => 0,
+                    'message' => 'The end time must be between ' . self::MIN_CUSTOM_MINUTES . ' minutes and '
+                        . self::MAX_CUSTOM_DAYS . ' days from now',
+                ], 422);
+            }
+        } else {
+            $expiresAt = Carbon::now()->addHours((int) $request->input('hours'));
+        }
 
         beginTransaction();
         try {
@@ -84,7 +107,7 @@ class DeviceShareController extends Controller
 
             $share = $this->sharingService->create($this->user->id, [
                 'name'                    => self::SHARE_NAME,
-                'expiration_date'         => Carbon::now()->addHours($hours),
+                'expiration_date'         => $expiresAt,
                 'delete_after_expiration' => true, // the sharing:clean command removes it later
             ]);
 
