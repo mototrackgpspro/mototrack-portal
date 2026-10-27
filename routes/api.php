@@ -63,6 +63,8 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         return ['status' => settings('main_settings.allow_users_registration') ? 1 : 0];
     });
     Route::get('app-settings', ['as' => 'api.app_settings', 'uses' => 'V1\AppSettingsController@index']);
+    // device picture coloured with a status colour, the same look as the web map (mobile app map markers)
+    Route::get('device-icon', ['as' => 'api.device_icon', 'uses' => 'V1\DeviceIconController@show'])->middleware('throttle:600,1');
     Route::get('legal-pages', ['as' => 'api.legal_pages.index', 'uses' => 'V1\LegalPagesController@index']);
     Route::get('legal-pages/{slug}', ['as' => 'api.legal_pages.show', 'uses' => 'V1\LegalPagesController@show']);
     Route::any('register', ['as' => 'api.register', 'uses' => 'ApiController@RegistrationController#store']);
