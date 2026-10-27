@@ -199,6 +199,8 @@
                             @if( Auth::User()->perm('devices', 'view') )
                                 <a href="{{ route('devices.follow_map', [$item->id]) }}" class="mt-act" title="{{ trans('front.follow') }}"
                                    onClick="dialogWindow(event, '{{$item->name}}');"><i class="fa fa-crosshairs"></i></a>
+                                <a href="javascript:" class="mt-act" title="QR code &amp; live link" data-modal="device_live_link"
+                                   data-url="{{ route('admin.objects.live_link', $item->id) }}"><i class="fa fa-qrcode"></i></a>
                                 <a href="javascript:" class="mt-act" title="{{ trans('front.positions_backups') }}"
                                    data-modal="device_positions_backups"
                                    data-url="{{ route('admin.objects.positions_backups.index', $item->id) }}"><i class="fa fa-history"></i></a>

@@ -122,7 +122,7 @@ class ObjectsController extends BaseController
 
         $deviceIds = $items->pluck('id')->toArray();
 
-        $paidDeviceIds = \DB::table('orders')
+        $paidDeviceIds = \Illuminate\Support\Facades\DB::table('orders')
             ->where('entity_type', 'device')
             ->whereIn('entity_id', $deviceIds)
             ->whereNotNull('paid_at')
@@ -665,5 +665,126 @@ class ObjectsController extends BaseController
                 'error' => $e->getMessage(),
             ]);
         }
+    }
+
+    /**
+     * MotoTrack: "QR code & live link" action of the Devices list. A modal with the vehicle's public live tracking link
+     * (the portal's own /sharing/{hash} page), its QR code (downloadable) and a Copy button.
+     *
+     * Each vehicle gets one permanent link, made the first time and reused after that, so a printed QR code keeps
+     * working. It is a normal sharing link owned by the vehicle's customer: it can be stopped from Sharing like any other.
+     */
+    public function liveLinkModal($id)
+    {
+        $device = Device::find($id);
+
+        if (!$device || !$this->user->can('view', $device)) {
+            return Response::json(['status' => 0, 'errors' => ['message' => 'Unauthorized']]);
+        }
+
+        $error = null;
+        $url = null;
+        $qrImage = null;
+
+        try {
+            $share = $this->liveLinkShare($device);
+
+            if ($share) {
+                $url = $share->link;
+                $qrImage = 'data:image/png;base64,' . base64_encode($this->qrPng($url));
+            } else {
+                $error = 'This device has no user yet. Assign it to a customer first, then make the link.';
+            }
+        } catch (\Throwable $e) {
+            \Log::error('Device live link error: ' . $e->getMessage());
+            $error = 'The live tracking link could not be made. Please try again.';
+        }
+
+        $fileName = \Illuminate\Support\Str::slug($device->plate_number ?: $device->name ?: 'device') . '-live-tracking-qr.png';
+
+        return view('admin::Objects.live_link', compact('device', 'url', 'qrImage', 'error', 'fileName'));
+    }
+
+    const LIVE_LINK_SHARE_NAME = 'QR live tracking';
+
+    /** The vehicle's permanent live link: the one made before, or a new one. Null when no user has the vehicle. */
+    protected function liveLinkShare(Device $device)
+    {
+        $existing = \Tobuli\Entities\Sharing::where('name', self::LIVE_LINK_SHARE_NAME)
+            ->where('active', 1)
+            ->whereNull('expiration_date')
+            ->whereIn('id', function ($query) use ($device) {
+                $query->select('sharing_id')
+                    ->from('sharing_device_pivot')
+                    ->where('device_id', $device->id)
+                    ->where('active', 1)
+                    ->whereNull('expiration_date');
+            })
+            ->orderBy('id')
+            ->get()
+            ->first(function ($share) use ($device) {
+                // the sharing page only shows a vehicle its owner still has
+                return \Illuminate\Support\Facades\DB::table('user_device_pivot')
+                    ->where('device_id', $device->id)
+                    ->where('user_id', $share->user_id)
+                    ->exists();
+            });
+
+        if ($existing) {
+            return $existing;
+        }
+
+        $ownerId = $this->liveLinkOwnerId($device);
+
+        if (!$ownerId) {
+            return null;
+        }
+
+        $service = app(\Tobuli\Services\SharingService::class);
+
+        $share = $service->create($ownerId, [
+            'name'            => self::LIVE_LINK_SHARE_NAME,
+            'expiration_date' => null, // permanent: a printed QR code must keep working
+        ]);
+
+        $service->syncDevices($share, [$device]);
+
+        return $share;
+    }
+
+    /** The user the link belongs to: the vehicle's customer (a normal user) if it has one, else any user that has it. */
+    protected function liveLinkOwnerId(Device $device)
+    {
+        $userIds = \Illuminate\Support\Facades\DB::table('user_device_pivot')
+            ->where('device_id', $device->id)
+            ->pluck('user_id')
+            ->all();
+
+        if (!$userIds) {
+            return null;
+        }
+
+        $customerId = \Illuminate\Support\Facades\DB::table('users')
+            ->whereIn('id', $userIds)
+            ->where('group_id', 2)
+            ->orderBy('id')
+            ->value('id');
+
+        return $customerId ?: min($userIds);
+    }
+
+    /** QR code picture (PNG) of a link, made with the bacon/bacon-qr-code library that is already installed. */
+    protected function qrPng(string $text): string
+    {
+        $renderer = new \BaconQrCode\Renderer\Image\Png();
+        $renderer->setWidth(360);
+        $renderer->setHeight(360);
+        $renderer->setMargin(1);
+
+        $writer = new \BaconQrCode\Writer($renderer);
+
+        // medium error correction: still scans when printed small or slightly damaged
+        return $writer->writeString($text, \BaconQrCode\Encoder\Encoder::DEFAULT_BYTE_MODE_ECODING,
+            \BaconQrCode\Common\ErrorCorrectionLevel::M);
     }
 }

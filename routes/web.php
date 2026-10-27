@@ -666,6 +666,9 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth', 'auth.manager', 'act
 
         # Admin manual payment
         Route::get('objects/{id}/payment', ['as' => 'objects.payment.modal', 'uses' => 'ObjectsController@paymentModal']);
+
+        # MotoTrack: QR code + live tracking link of a device
+        Route::get('objects/{id}/live_link', ['as' => 'objects.live_link', 'uses' => 'ObjectsController@liveLinkModal']);
         Route::post('objects/{id}/payment', ['as' => 'objects.payment.store', 'uses' => 'ObjectsController@paymentStore']);
 
         # Admin bulk payment
