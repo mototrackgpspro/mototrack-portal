@@ -177,7 +177,7 @@
                 <div class="row" style="position:relative;z-index:10;">
                     <div class="col-sm-6">
                         <div class="form-group">
-                            {!! Form::label('region_id', 'Region:') !!}
+                            {!! Form::label('region_id', 'Region*:') !!}
                             {!! Form::select('region_id', $regions ?? [], null, ['class' => 'form-control', 'id' => 'region_id']) !!}
                         </div>
                     </div>

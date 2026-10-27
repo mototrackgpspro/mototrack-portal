@@ -113,6 +113,8 @@ class CustomerVehicleTransformer extends BaseTransformer {
             'device_name'         => $device->name,
             'plate_number'        => $device->plate_number,
             'device_type'         => $device->deviceType ? $device->deviceType->title : null,
+            // the app offers only the renewal plans made for this type (DevicePlan::scopeForDevice)
+            'device_type_id'      => $device->device_type_id ? (int) $device->device_type_id : null,
             'status'              => $device->getStatus(),
             'engine_status'       => $engineStatus,
             'engine_blocked'      => self::engineBlocked($device),

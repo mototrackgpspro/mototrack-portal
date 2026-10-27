@@ -114,10 +114,21 @@ class DevicePlan extends AbstractEntity
         return $this->belongsToMany(User::class, 'device_plan_user', 'device_plan_id', 'user_id');
     }
 
-    /** MotoTrack: only the plans assigned to this user (admins see all plans) */
+    /**
+     * MotoTrack: the plans this user may see and buy (app plan list and app checkout):
+     *  - admin and manager (reseller, operator, supervisor): every plan
+     *  - normal user with active plans assigned (Admin -> Users -> Device plans): only those plans
+     *  - normal user with no active plan assigned: every plan
+     */
     public function scopeForUser($query, User $user)
     {
-        if ($user->isAdmin()) {
+        if ($user->isAdmin() || $user->isManager()) {
+            return $query;
+        }
+
+        $hasAssignedPlans = $user->devicePlans()->where('device_plans.active', 1)->exists();
+
+        if (!$hasAssignedPlans) {
             return $query;
         }
 

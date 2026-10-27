@@ -214,6 +214,7 @@ class ClientsController extends BaseController
 
         $input['region_id'] = !empty($input['region_id']) ? $input['region_id'] : null;
         $input['sub_region_id'] = !empty($input['sub_region_id']) ? $input['sub_region_id'] : null;
+        $this->assertRegion();
 
         if ($this->user->hasDeviceLimit()) {
             $input['enable_devices_limit'] = 1;
@@ -290,6 +291,9 @@ class ClientsController extends BaseController
             }
 
             $this->syncDevices($user, $input);
+
+            // MotoTrack: a Manager gets every vehicle of his region
+            $this->assignRegionDevicesToManager($user->fresh());
 
             // MotoTrack: the new account's expiration date is also the expiry date of its devices
             if ($fresh = $user->fresh()) {
@@ -433,6 +437,7 @@ class ClientsController extends BaseController
 
         $input['region_id'] = !empty($input['region_id']) ? $input['region_id'] : null;
         $input['sub_region_id'] = !empty($input['sub_region_id']) ? $input['sub_region_id'] : null;
+        $this->assertRegion();
 
         if ($this->user->hasDeviceLimit()) {
             $input['enable_devices_limit'] = 1;
@@ -539,6 +544,9 @@ class ClientsController extends BaseController
             $this->userService->update($item, $input);
 
             $this->syncDevices($item, $input);
+
+            // MotoTrack: a Manager gets every vehicle of his region (also when he was moved to another region)
+            $this->assignRegionDevicesToManager($item->fresh());
 
             // MotoTrack: a changed account expiration date becomes the expiry date of the account's devices
             $fresh = $item->fresh();
@@ -1181,6 +1189,77 @@ class ClientsController extends BaseController
         if ($count && $input['devices_limit'] < $count) {
             throw new ValidationException(['devices_limit' => trans('front.devices_limit_reached')]);
         }
+    }
+
+    /**
+     * MotoTrack: Region is required in the add / edit user forms. API requests may omit it (so existing API
+     * integrations keep working). The posted value is checked, not the filtered input, so it works for every editor.
+     */
+    private function assertRegion(): void
+    {
+        if ($this->api) {
+            return;
+        }
+
+        $regionId = Request::input('region_id');
+
+        if (empty($regionId)) {
+            throw new ValidationException(['region_id' => 'The region field is required.']);
+        }
+
+        if (!Region::where('id', $regionId)->exists()) {
+            throw new ValidationException(['region_id' => 'The selected region does not exist.']);
+        }
+    }
+
+    /**
+     * MotoTrack: a Manager (group 3) sees every vehicle of his region. The vehicles of the region's customers
+     * (normal users with the same region, the same rule as the Regional Head panel: Staff\Scope) are linked to him,
+     * on top of the vehicles picked in the form. Vehicles are only added here, never removed.
+     */
+    private function assignRegionDevicesToManager($user): void
+    {
+        if (!$user || (int) $user->group_id !== 3 || !$user->region_id) {
+            return;
+        }
+
+        $customerIds = DB::table('users')
+            ->where('group_id', 2)
+            ->where('region_id', $user->region_id)
+            ->pluck('id')
+            ->all();
+
+        if (!$customerIds) {
+            return;
+        }
+
+        $regionDeviceIds = DB::table('user_device_pivot')
+            ->whereIn('user_id', $customerIds)
+            ->distinct()
+            ->pluck('device_id')
+            ->map('intval')
+            ->all();
+
+        $linkedDeviceIds = DB::table('user_device_pivot')
+            ->where('user_id', $user->id)
+            ->pluck('device_id')
+            ->map('intval')
+            ->all();
+
+        $newDeviceIds = array_values(array_diff($regionDeviceIds, $linkedDeviceIds));
+
+        if (!$newDeviceIds) {
+            return;
+        }
+
+        $user->devices()->syncWithoutDetaching($newDeviceIds);
+
+        // the same as a vehicle picked in the form: the manager also gets the vehicle's alerts
+        $service = app(DeviceUsersService::class);
+
+        \Tobuli\Entities\Device::whereIn('id', $newDeviceIds)->get()->each(function ($device) use ($service, $user) {
+            $service->syncAlerts($device, $user->id);
+        });
     }
 
     private function syncDevices($user, $input)
