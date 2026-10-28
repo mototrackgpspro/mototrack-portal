@@ -38,9 +38,41 @@ class VehicleDetailsController extends Controller
         // geofences linked to this device (via alerts or geofences.device_id), for drawing on the map
         $item['geofences'] = (new DeviceGeofenceMapService($this->user))->forDevice((int) $device->id);
 
+        // MotoTrack: the vehicle's customer (name and phone), shown on the app's vehicle details page
+        $item['customer'] = $this->customerOf($device);
+
         return response()->json([
             'status' => 1,
             'item'   => $item,
         ], 200);
+    }
+
+    /**
+     * The customer the vehicle belongs to: the normal user (group 2) it is assigned to (the oldest account when there
+     * are several), else the first account that has it. Null when no account has it.
+     * @return array|null { name, phone }
+     */
+    protected function customerOf(Device $device)
+    {
+        $users = \Tobuli\Entities\User::whereIn('id', function ($query) use ($device) {
+                $query->select('user_id')->from('user_device_pivot')->where('device_id', $device->id);
+            })
+            ->with('client:id,first_name,last_name')
+            ->orderBy('id')
+            ->get(['id', 'email', 'phone_number', 'group_id', 'client_id']);
+
+        $customer = $users->firstWhere('group_id', 2) ?: $users->first();
+
+        if (!$customer) {
+            return null;
+        }
+
+        $name = $customer->getFullName();
+        $phone = trim((string) $customer->phone_number);
+
+        return [
+            'name'  => $name !== '' ? $name : null,
+            'phone' => $phone !== '' ? $phone : null,
+        ];
     }
 }

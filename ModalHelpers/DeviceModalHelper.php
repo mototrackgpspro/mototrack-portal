@@ -303,6 +303,9 @@ class DeviceModalHelper extends ModalHelper
 
         $this->data['imei'] = isset($this->data['imei']) ? trim($this->data['imei']) : null;
 
+        // MotoTrack: optional driver from the "Assign driver" section (read before onlyEditables drops it)
+        $driverData = $this->driverInput();
+
         if (array_key_exists('enable_expiration_date', $this->data) && empty($this->data['enable_expiration_date'])) {
             $this->data['expiration_date'] = null;
         }
@@ -322,6 +325,10 @@ class DeviceModalHelper extends ModalHelper
         $this->checkImeiAndSim();
 
         DeviceFormValidator::validate('create', $this->data);
+
+        if ($driverData) {
+            $this->validateDriverInput($driverData);
+        }
 
         // MotoTrack: SIM number is required when a device is added from the web form (API / mobile app unchanged)
         if (!$this->api
@@ -351,11 +358,86 @@ class DeviceModalHelper extends ModalHelper
             $device->users()->syncWithoutDetaching([$this->user->id]);
         }
 
+        if ($driverData) {
+            $this->assignNewDriver($device, $driverData);
+        }
+
         if ($this->data['configure_device'] ?? false) {
             $this->configureDevice($device);
         }
 
         return ['status' => 1, 'id' => $device->id,];
+    }
+
+    /**
+     * MotoTrack: driver fields of the Add device form, or null when "Assign driver" is not ticked.
+     */
+    private function driverInput(): ?array
+    {
+        if (empty($this->data['assign_driver']) || !$this->user->perm('drivers', 'edit')) {
+            return null;
+        }
+
+        $value = function ($key) {
+            $v = trim((string) ($this->data[$key] ?? ''));
+
+            return $v === '' ? null : $v;
+        };
+
+        return [
+            'name'        => $value('driver_name'),
+            'phone'       => $value('driver_phone'),
+            'email'       => $value('driver_email'),
+            'rfid'        => $value('driver_rfid'),
+            'description' => $value('driver_description'),
+        ];
+    }
+
+    private function validateDriverInput(array $driver): void
+    {
+        $validator = Validator::make(
+            [
+                'driver_name'        => $driver['name'],
+                'driver_phone'       => $driver['phone'],
+                'driver_email'       => $driver['email'],
+                'driver_rfid'        => $driver['rfid'],
+                'driver_description' => $driver['description'],
+            ],
+            [
+                'driver_name'        => 'required|string|max:255',
+                'driver_phone'       => 'nullable|string|max:255',
+                'driver_email'       => 'nullable|email|max:255',
+                'driver_rfid'        => 'nullable|string|max:255|unique:user_drivers,rfid,NULL,id,user_id,' . $this->user->id,
+                'driver_description' => 'nullable|string|max:255',
+            ],
+            [],
+            [
+                'driver_name'        => 'driver name',
+                'driver_phone'       => 'driver phone',
+                'driver_email'       => 'driver email',
+                'driver_rfid'        => 'RFID card',
+                'driver_description' => 'description',
+            ]
+        );
+
+        if ($validator->fails()) {
+            throw new ValidationException($validator->errors());
+        }
+    }
+
+    /**
+     * Saves the driver in user_drivers, links it to the device and makes it the device's current driver.
+     */
+    private function assignNewDriver(Device $device, array $driver): void
+    {
+        $userDriver = \Tobuli\Entities\UserDriver::create($driver + ['user_id' => $this->user->id]);
+
+        $userDriver->devices()->syncWithoutDetaching([$device->id]);
+
+        $device->changeDriver($userDriver, null, true);
+
+        $userDriver->device_id = $device->id;
+        $userDriver->save();
     }
 
     public function editData() {

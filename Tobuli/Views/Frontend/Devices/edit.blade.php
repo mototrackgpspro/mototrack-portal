@@ -164,10 +164,13 @@
             </div>
             <div class="form-group">
                 {!! Form::select('user_id[]', [], null, [
-                    'class' => 'form-control multiexpand half',
+                    'class' => 'form-control', // MotoTrack: one-line dropdown with search (name / phone)
                     'multiple' => 'multiple',
                     'data-live-search' => 'true',
-                    'data-actions-box' => 'true',
+                    'data-actions-box' => 'false',
+                    'data-selected-text-format' => 'count > 2',
+                    'data-live-search-placeholder' => 'Search by name or phone',
+                    'title' => 'Select users',
                     'data-ajax' => route('devices.users.get', $item->id)
                     ]) !!}
             </div>

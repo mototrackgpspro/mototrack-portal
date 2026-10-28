@@ -119,4 +119,41 @@
         }
     }
 </script>
+<script>
+    // MotoTrack: show Bangladesh full screen - no zooming out to the world map, no panning to other countries
+    (function () {
+        var BD = L.latLngBounds([20.55, 87.95], [26.70, 92.75]);   // Bangladesh
+        var tries = 0;
+
+        function lockToBangladesh() {
+            var map = window.app && app.map;
+
+            if (!map || !map.getSize || !map.getSize().x) {
+                if (++tries < 100) setTimeout(lockToBangladesh, 100);
+                return;
+            }
+
+            function applyLimits() {
+                map.invalidateSize();
+                var fitZoom = map.getBoundsZoom(BD, false);   // whole country visible
+                map.setMinZoom(fitZoom);
+                if (map.getZoom() < fitZoom) map.setZoom(fitZoom);
+            }
+
+            map.setMaxBounds(BD.pad(0.15));
+            map.options.maxBoundsViscosity = 1.0;
+            map.options.worldCopyJump = false;
+            applyLimits();
+            map.fitBounds(BD);
+
+            var t;
+            window.addEventListener('resize', function () {
+                clearTimeout(t);
+                t = setTimeout(applyLimits, 200);
+            });
+        }
+
+        $(function () { setTimeout(lockToBangladesh, 300); });
+    })();
+</script>
 @stop

@@ -109,6 +109,71 @@
         </div>
     </div>
 
+    @if(Auth::user()->perm('drivers', 'edit'))
+        {{-- MotoTrack: driver (saved in user_drivers and set as the device's current driver) --}}
+        <div class="mt-section">
+            <div class="mt-section-head">
+                <span class="mt-section-icon"><i class="fa fa-id-card-o"></i></span>
+                <div>
+                    <div class="mt-section-title">Driver</div>
+                    <div class="mt-section-sub">Optional: add the driver of this vehicle</div>
+                </div>
+            </div>
+            <div class="form-group">
+                <div class="checkbox-inline">
+                    {!! Form::checkbox('assign_driver', 1, false, ['data-disabler' => '#device-form-driver;hide-disable']) !!}
+                    {!! Form::label(null, 'Assign driver') !!}
+                </div>
+            </div>
+            <div id="device-form-driver">
+                <div class="row">
+                    <div class="col-sm-6">
+                        <div class="form-group">
+                            {!! Form::label('driver_name', 'Driver name <span class="mt-required">*</span>', [], false) !!}
+                            <div class="mt-input-icon">
+                                <i class="fa fa-user"></i>
+                                {!! Form::text('driver_name', null, ['class' => 'form-control', 'autocomplete' => 'off']) !!}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="form-group">
+                            {!! Form::label('driver_phone', 'Driver phone:') !!}
+                            <div class="mt-input-icon">
+                                <i class="fa fa-phone"></i>
+                                {!! Form::text('driver_phone', null, ['class' => 'form-control', 'placeholder' => '01XXXXXXXXX', 'inputmode' => 'tel', 'autocomplete' => 'off']) !!}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-sm-6">
+                        <div class="form-group">
+                            {!! Form::label('driver_email', 'Driver email:') !!}
+                            <div class="mt-input-icon">
+                                <i class="fa fa-envelope-o"></i>
+                                {!! Form::email('driver_email', null, ['class' => 'form-control', 'autocomplete' => 'off']) !!}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="form-group">
+                            {!! Form::label('driver_rfid', 'RFID card:') !!}
+                            <div class="mt-input-icon">
+                                <i class="fa fa-credit-card"></i>
+                                {!! Form::text('driver_rfid', null, ['class' => 'form-control', 'autocomplete' => 'off']) !!}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-group">
+                    {!! Form::label('driver_description', 'Description:') !!}
+                    {!! Form::text('driver_description', null, ['class' => 'form-control', 'placeholder' => 'e.g. licence number, address']) !!}
+                </div>
+            </div>
+        </div>
+    @endif
+
     @if(Auth::User()->isAdmin() || Auth::User()->able('configure_device'))
         {{-- Activation SMS --}}
         <div class="mt-section">
@@ -181,10 +246,13 @@
             </div>
             <div class="form-group">
                 {!! Form::select('user_id[]', [], auth()->user()->id, [
-                    'class' => 'form-control multiexpand half',
+                    'class' => 'form-control', // MotoTrack: one-line dropdown with search (name / phone)
                     'multiple' => 'multiple',
                     'data-live-search' => 'true',
-                    'data-actions-box' => 'true',
+                    'data-actions-box' => 'false',
+                    'data-selected-text-format' => 'count > 2',
+                    'data-live-search-placeholder' => 'Search by name or phone',
+                    'title' => 'Select users',
                     'data-ajax' => route('devices.users.index')
                     ]) !!}
             </div>
