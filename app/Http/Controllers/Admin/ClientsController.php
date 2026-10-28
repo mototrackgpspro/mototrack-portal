@@ -132,6 +132,15 @@ class ClientsController extends BaseController
                 });
             })
             ->orderByRaw('users.group_id = 1 DESC') // MotoTrack: admin accounts always first
+            // MotoTrack: then A to Z by the name shown in the list (client name, else phone, else email),
+            // unless a column header was clicked to sort
+            ->when(!$this->api && empty($input['sorting']), function (Builder $query) {
+                $query->orderByRaw(
+                    "LOWER(COALESCE("
+                    . "(SELECT NULLIF(TRIM(CONCAT_WS(' ', clients.first_name, clients.last_name)), '') FROM clients WHERE clients.id = users.client_id), "
+                    . "NULLIF(TRIM(users.phone_number), ''), users.email)) ASC"
+                );
+            })
             ->toPaginator($input['limit'], $sort['sort_by'], $sort['sort']);
 
         $section = $this->section;
@@ -1213,53 +1222,12 @@ class ClientsController extends BaseController
     }
 
     /**
-     * MotoTrack: a Manager (group 3) sees every vehicle of his region. The vehicles of the region's customers
-     * (normal users with the same region, the same rule as the Regional Head panel: Staff\Scope) are linked to him,
-     * on top of the vehicles picked in the form. Vehicles are only added here, never removed.
+     * MotoTrack: a Manager (group 3) gets every vehicle of his region (Tobuli\Services\ManagerRegionDevicesService).
+     * The managers:sync-region-devices command keeps doing it every few minutes for vehicles added later.
      */
     private function assignRegionDevicesToManager($user): void
     {
-        if (!$user || (int) $user->group_id !== 3 || !$user->region_id) {
-            return;
-        }
-
-        $customerIds = DB::table('users')
-            ->where('group_id', 2)
-            ->where('region_id', $user->region_id)
-            ->pluck('id')
-            ->all();
-
-        if (!$customerIds) {
-            return;
-        }
-
-        $regionDeviceIds = DB::table('user_device_pivot')
-            ->whereIn('user_id', $customerIds)
-            ->distinct()
-            ->pluck('device_id')
-            ->map('intval')
-            ->all();
-
-        $linkedDeviceIds = DB::table('user_device_pivot')
-            ->where('user_id', $user->id)
-            ->pluck('device_id')
-            ->map('intval')
-            ->all();
-
-        $newDeviceIds = array_values(array_diff($regionDeviceIds, $linkedDeviceIds));
-
-        if (!$newDeviceIds) {
-            return;
-        }
-
-        $user->devices()->syncWithoutDetaching($newDeviceIds);
-
-        // the same as a vehicle picked in the form: the manager also gets the vehicle's alerts
-        $service = app(DeviceUsersService::class);
-
-        \Tobuli\Entities\Device::whereIn('id', $newDeviceIds)->get()->each(function ($device) use ($service, $user) {
-            $service->syncAlerts($device, $user->id);
-        });
+        app(\Tobuli\Services\ManagerRegionDevicesService::class)->syncManager($user);
     }
 
     private function syncDevices($user, $input)

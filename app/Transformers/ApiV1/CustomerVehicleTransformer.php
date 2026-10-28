@@ -116,6 +116,8 @@ class CustomerVehicleTransformer extends BaseTransformer {
             // the app offers only the renewal plans made for this type (DevicePlan::scopeForDevice)
             'device_type_id'      => $device->device_type_id ? (int) $device->device_type_id : null,
             'status'              => $device->getStatus(),
+            // tracker on backup battery (external power cut): the app shows the vehicle in the power cut color
+            'power_cut'           => $device->isPowerCut(),
             'engine_status'       => $engineStatus,
             'engine_blocked'      => self::engineBlocked($device),
             'live_speed'          => $device->getSpeed(),

@@ -71,14 +71,7 @@ class AppPaymentsController extends Controller
             return Response::json(['status' => 0, 'message' => 'Device not found', 'errors' => ['device_ids' => $missing]], 404);
         }
 
-        foreach ($devices as $device) {
-            if (!DevicePlan::active()->forDevice($device)->where('id', $plan->id)->exists()) {
-                return Response::json([
-                    'status'  => 0,
-                    'message' => "The plan \"{$plan->title}\" is not available for \"{$device->name}\".",
-                ], 422);
-            }
-        }
+        // MotoTrack: the plan is checked against the logged-in user only (forUser above), not the device type
 
         $quantity = max(1, min(12, (int) ($input['quantity'] ?? 1)));
         $price    = round((float) $plan->price * $quantity, 2);

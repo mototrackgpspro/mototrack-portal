@@ -7,6 +7,9 @@ use Tobuli\Entities\Event;
 
 class StopDurationAlertCheck extends AlertCheck
 {
+    /** MotoTrack: no stop notification for stops shorter than this (minutes) */
+    const MIN_STOP_MINUTES = 30;
+
     public function checkEvents($position, $prevPosition)
     {
         if ( ! $this->check())
@@ -55,7 +58,8 @@ class StopDurationAlertCheck extends AlertCheck
 
         $stopDuration = round($stopDuration / 60);
 
-        if ($stopDuration < $this->alert->stop_duration )
+        // MotoTrack: "Stopped for" is only sent after at least 30 minutes, even if the alert is set lower
+        if ($stopDuration < max((int) $this->alert->stop_duration, self::MIN_STOP_MINUTES))
             return false;
 
         $moved_at = $this->device->traccar->moved_at;

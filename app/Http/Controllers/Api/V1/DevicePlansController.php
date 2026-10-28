@@ -13,6 +13,7 @@ class DevicePlansController extends Controller
         // (Admin -> Users -> Device plans), or every plan when none is assigned (DevicePlan::scopeForUser)
         $items = DevicePlan::active()
             ->forUser($this->user)
+            ->orderBy('price', 'asc') // MotoTrack: cheapest plan first
             ->orderBy('id')
             ->get()
             ->map(function (DevicePlan $plan) {

@@ -289,6 +289,29 @@ class ObjectsController extends Controller {
             ->get()
             ->keyBy('user_id');
 
+        // MotoTrack: each account's vehicles [user_id => [device_id => active]]. A region or sub region counts every
+        // vehicle once: a manager has copies of his region customers' vehicles, and adding up the accounts' counts
+        // counted those twice (Chattogram showed 51 while it has 28 vehicles).
+        $deviceMaps = [];
+        DB::table('user_device_pivot')
+            ->whereIn('user_id', $users->pluck('id')->all())
+            ->orderBy('user_id')
+            ->get(['user_id', 'device_id', 'active'])
+            ->each(function ($row) use (&$deviceMaps) {
+                $deviceMaps[$row->user_id][$row->device_id] = !empty($deviceMaps[$row->user_id][$row->device_id]) || (int) $row->active === 1;
+            });
+
+        $groupCounts = function (array $children) use ($deviceMaps) {
+            $devices = [];
+            foreach ($children as $child) {
+                foreach ($child['_devices'] ?? [] as $deviceId => $isActive) {
+                    $devices[$deviceId] = !empty($devices[$deviceId]) || $isActive;
+                }
+            }
+
+            return [$devices, count(array_filter($devices)), count($devices)];
+        };
+
         $bySubRegion = [];
         $byRegion    = [];
         $unassigned  = [];
@@ -307,6 +330,7 @@ class ObjectsController extends Controller {
                 'children' => [],
                 'active'   => (int) ($counts[$user->id]->active ?? 0),
                 'total'    => (int) ($counts[$user->id]->total ?? 0),
+                '_devices' => $deviceMaps[$user->id] ?? [],
             ];
 
             if ($user->sub_region_id) {
@@ -344,10 +368,7 @@ class ObjectsController extends Controller {
                     'total'    => 0,
                 ];
 
-                foreach ($subNode['children'] as $child) {
-                    $subNode['active'] += $child['active'];
-                    $subNode['total']  += $child['total'];
-                }
+                list($subNode['_devices'], $subNode['active'], $subNode['total']) = $groupCounts($subNode['children']);
 
                 $regionNode['children'][] = $subNode;
             }
@@ -356,18 +377,27 @@ class ObjectsController extends Controller {
                 $regionNode['children'][] = $child;
             }
 
-            foreach ($regionNode['children'] as $child) {
-                $regionNode['active'] += $child['active'];
-                $regionNode['total']  += $child['total'];
-            }
+            list(, $regionNode['active'], $regionNode['total']) = $groupCounts($regionNode['children']);
 
-            $tree[] = $regionNode;
+            $tree[] = $this->withoutDeviceMaps($regionNode);
         }
 
         foreach ($unassigned as $node) {
-            $tree[] = $node;
+            $tree[] = $this->withoutDeviceMaps($node);
         }
 
         return $tree;
+    }
+
+    /** The vehicle lists were only needed for the counts: the page does not get them. */
+    private function withoutDeviceMaps(array $node): array
+    {
+        unset($node['_devices']);
+
+        foreach ($node['children'] as $index => $child) {
+            $node['children'][$index] = $this->withoutDeviceMaps($child);
+        }
+
+        return $node;
     }
 }

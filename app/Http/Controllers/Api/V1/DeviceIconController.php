@@ -41,7 +41,7 @@ class DeviceIconController extends Controller
         }
 
         $cacheFile = storage_path('app/' . self::CACHE_DIR . '/'
-            . md5($file . '|' . implode(',', $color) . '|' . filemtime($file)) . '.png');
+            . md5($file . '|' . implode(',', $color) . '|' . filemtime($file) . '|v2') . '.png');
 
         if (!is_file($cacheFile)) {
             $image = $this->tint($file, $color);
@@ -138,6 +138,12 @@ class DeviceIconController extends Controller
 
         $layer = [$color[0] / 255, $color[1] / 255, $color[2] / 255];
 
+        // White, black and greys have no hue: the "color" blend would turn every one of them into the same grey picture.
+        // They are mixed into the picture instead (white = pale picture, black = dark picture), so offline (white) and
+        // power cut (black) still look different.
+        $isGrey = $color[0] === $color[1] && $color[1] === $color[2];
+        $greyMix = $layer[0] > 0.5 ? 0.55 : 0.7;
+
         for ($y = 0; $y < $height; $y++) {
             for ($x = 0; $x < $width; $x++) {
                 $pixel = imagecolorsforindex($source, imagecolorat($source, $x, $y));
@@ -149,6 +155,15 @@ class DeviceIconController extends Controller
                 }
 
                 $backdrop = [$pixel['red'] / 255, $pixel['green'] / 255, $pixel['blue'] / 255];
+
+                if ($isGrey) {
+                    $rgb = [];
+                    for ($i = 0; $i < 3; $i++) {
+                        $rgb[] = (int) round(($backdrop[$i] + ($layer[$i] - $backdrop[$i]) * $greyMix) * 255);
+                    }
+                    imagesetpixel($output, $x, $y, imagecolorallocatealpha($output, $rgb[0], $rgb[1], $rgb[2], $pixel['alpha']));
+                    continue;
+                }
                 $blended = $this->setLum($layer, $this->lum($backdrop));
 
                 // W3C compositing: the layer (opacity = mask) blended over the picture, then source-over

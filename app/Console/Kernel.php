@@ -66,6 +66,7 @@ class Kernel extends ConsoleKernel {
         'App\Console\Commands\DeviceExpirySupervisorCommand',
         'App\Console\Commands\DevicesAutoSetupCommand',
         'App\Console\Commands\DgepayReconcileCommand',
+        'App\Console\Commands\SyncManagerRegionDevicesCommand',
     ];
 
     /**
@@ -136,6 +137,12 @@ class Kernel extends ConsoleKernel {
         // DGePay safety net: activate paid orders whose callback/IPN was missed
         $schedule
             ->command('dgepay:reconcile')
+            ->everyFiveMinutes()
+            ->withoutOverlapping();
+
+        // MotoTrack: a manager sees every vehicle of his region, also the ones added after he was saved
+        $schedule
+            ->command('managers:sync-region-devices')
             ->everyFiveMinutes()
             ->withoutOverlapping();
     }
