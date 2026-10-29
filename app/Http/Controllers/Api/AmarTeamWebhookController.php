@@ -7,6 +7,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Tobuli\Entities\DevicePlan;
+use Tobuli\Entities\Region;
 use Tobuli\Services\AmarTeam\PaymentFeed;
 use Tobuli\Services\AmarTeam\SaleApprovedHandler;
 use Tobuli\Services\AmarTeam\WebhookException;
@@ -201,6 +202,52 @@ class AmarTeamWebhookController extends Controller
             return response()->json(['success' => true, 'data' => $plans], 200);
         } catch (\Throwable $e) {
             Log::error('AmarTeam device plans: ' . $e->getMessage(), ['exception' => $e]);
+
+            return $this->fail('Portal error: ' . strip_tags($e->getMessage()), 500);
+        }
+    }
+
+    /**
+     * GET api/webhooks/amar-team/regions
+     *
+     * Every region with its sub regions, for Amar Team: its zones / sub zones are kept in sync with this list
+     * (linked by these ids), and a sale sends the chosen ids back as customer.portal_region_id / portal_sub_region_id.
+     * Signed like device-plans (empty body). Read only.
+     */
+    public function regions(Request $request)
+    {
+        try {
+            $secret = (string) config('services.amar_team.webhook_secret');
+
+            if ($secret === '') {
+                return $this->fail('Amar Team webhook is not configured on the portal (AMAR_TEAM_WEBHOOK_SECRET is empty).', 503);
+            }
+
+            if (! $this->signatureIsValid($request, $request->getContent(), $secret)) {
+                return $this->fail('Bad signature', 401);
+            }
+
+            $regions = Region::query()
+                ->with(['subRegions' => function ($query) {
+                    $query->orderBy('title')->orderBy('id');
+                }])
+                ->orderBy('title')
+                ->orderBy('id')
+                ->get()
+                ->map(function (Region $region) {
+                    return [
+                        'id'          => $region->id,
+                        'title'       => trim((string) $region->title),
+                        'sub_regions' => $region->subRegions->map(function ($subRegion) {
+                            return ['id' => $subRegion->id, 'title' => trim((string) $subRegion->title)];
+                        })->values(),
+                    ];
+                })
+                ->values();
+
+            return response()->json(['success' => true, 'data' => $regions], 200);
+        } catch (\Throwable $e) {
+            Log::error('AmarTeam regions: ' . $e->getMessage(), ['exception' => $e]);
 
             return $this->fail('Portal error: ' . strip_tags($e->getMessage()), 500);
         }

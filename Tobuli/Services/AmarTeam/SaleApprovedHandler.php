@@ -27,7 +27,9 @@ use Tobuli\Services\UserService;
  * 1. user (customer): reuse by customer code (stored as the username) or phone number, else create
  * 2. device: reuse by IMEI (must not belong to another customer), else create; put it under the user
  * 3. SIM: stored on the device; the activation SMS is sent to it (same commands as "Add device")
- * 4. zone / sub zone of the customer -> Region / SubRegion of the user (found by name, created when missing)
+ * 4. zone / sub zone of the customer -> Region / SubRegion of the user: by the portal ids Amar Team sends
+ *    (customer.portal_region_id / portal_sub_region_id, its zones are synced from GET .../regions), else by name
+ *    (created when missing)
  * 5. device plan chosen on the sale (device.plan_id, from GET api/webhooks/amar-team/device-plans) -> the device's plan
  *
  * Returns the ids shown on the sale in Amar Team.
@@ -161,7 +163,9 @@ class SaleApprovedHandler
                 'email'         => strtolower(trim((string) ($customer['email'] ?? ''))),
                 'address'       => trim((string) ($customer['address'] ?? '')),
                 'customer_type' => in_array($customerType, ['individual', 'corporate'], true) ? $customerType : null,
-                // names, not ids: Amar Team zones and portal regions have different ids
+                // portal ids when the Amar Team zone is linked to a portal region (GET .../regions), else the names
+                'region_id'     => $this->positiveId($customer['portal_region_id'] ?? null),
+                'sub_region_id' => $this->positiveId($customer['portal_sub_region_id'] ?? null),
                 'zone'          => $this->title($customer['zone'] ?? ''),
                 'sub_zone'      => $this->title($customer['sub_zone'] ?? ''),
             ],
@@ -204,6 +208,12 @@ class SaleApprovedHandler
         $value = trim((string) $value);
 
         return preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) ? $value : null;
+    }
+
+    /** A positive integer id, or null. */
+    private function positiveId($value): ?int
+    {
+        return is_numeric($value) && (int) $value > 0 ? (int) $value : null;
     }
 
     /** "  Dhaka   North " -> "Dhaka North" (max 191 chars, "" when empty) */
@@ -342,7 +352,12 @@ class SaleApprovedHandler
     /* ------------------------------------------------------------------ zone / sub zone */
 
     /**
-     * Customer zone / sub zone (names from Amar Team) -> user region_id / sub_region_id.
+     * Customer zone / sub zone -> user region_id / sub_region_id.
+     *
+     * With the portal ids (the zone chosen in Amar Team is a synced portal region) the user gets exactly that
+     * region and sub region, also when he had another one (the zone was changed in Amar Team).
+     * Without them (an Amar Team zone not linked yet) the old rule stays: found by name or created, and only
+     * filled when the user has no region yet.
      * The region and sub region are found by name (any case) and created when missing.
      *
      * Only empty values are filled: a region the portal admin already gave the user is never changed
@@ -350,6 +365,22 @@ class SaleApprovedHandler
      */
     private function applyRegion(User $user, array $customer): User
     {
+        $region = $customer['region_id'] ? Region::find($customer['region_id']) : null;
+
+        if ($region) {
+            $subRegion = $customer['sub_region_id']
+                ? SubRegion::where('region_id', $region->id)->find($customer['sub_region_id'])
+                : null;
+
+            if ((int) $user->region_id !== (int) $region->id || (int) $user->sub_region_id !== (int) optional($subRegion)->id) {
+                $user->region_id = $region->id;
+                $user->sub_region_id = $subRegion ? $subRegion->id : null;
+                $user->save();
+            }
+
+            return $user;
+        }
+
         if ($customer['zone'] === '') {
             return $user;
         }

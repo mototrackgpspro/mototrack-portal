@@ -63,6 +63,61 @@ class UsersLoader extends EnityLoader
         return $parts ? implode(' | ', array_unique($parts)) : ('User #' . $user->id);
     }
 
+    /**
+     * MotoTrack: same as EnityLoader::getItems(), but the search box also finds users by their
+     * client name (first, last or full name), username and id - not only by email / phone.
+     */
+    protected function getItems()
+    {
+        $query = $this->getQueryItems();
+
+        if ($id = request('selected_id')) {
+            $query->where($this->getMainTableID(), $id);
+        } else {
+            $this->scopeSearchUsers($query, (string) request()->get('s'));
+        }
+
+        if ($this->orderStored)
+            $query = $this->scopeOrderStored($query);
+
+        $query = $this->scopeOrderDefault($query);
+
+        $items = $query->paginate($this->getPageLimit());
+
+        $items->setCollection($items->getCollection()->transform(function ($item) {
+            return $this->transform($item);
+        }));
+
+        return $items;
+    }
+
+    protected function scopeSearchUsers($query, string $search)
+    {
+        $search = trim($search);
+
+        if ($search === '') {
+            return $query;
+        }
+
+        $like = '%' . addcslashes($search, '%_\\') . '%';
+
+        return $query->where(function ($q) use ($search, $like) {
+            $q->where(function ($q) use ($search) {
+                $q->search($search);                       // email, phone, alt phone
+            })
+                ->orWhere('users.username', 'like', $like)
+                ->orWhereHas('client', function ($c) use ($like) {
+                    $c->where('first_name', 'like', $like)
+                        ->orWhere('last_name', 'like', $like)
+                        ->orWhereRaw("CONCAT_WS(' ', first_name, last_name) LIKE ?", [$like]);
+                });
+
+            if (ctype_digit($search)) {
+                $q->orWhere('users.id', (int) $search);
+            }
+        });
+    }
+
     protected function scopeOrderDefault($query)
     {
         // MotoTrack: admin accounts first, then users without email go last instead of first
