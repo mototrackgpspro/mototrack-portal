@@ -69,7 +69,7 @@
                         </label>
                         <div class="mt-input-icon">
                             <i class="fa fa-barcode"></i>
-                            {!!Form::text('imei', $item->imei, ['class' => 'form-control', 'placeholder' => '15-digit IMEI', 'inputmode' => 'numeric', 'autocomplete' => 'off', 'oninput' => "this.value = this.value.replace(/\\D/g, '').slice(0, 15)"] + ( ! Auth::user()->can('edit', $item, 'imei') ? ['disabled' => 'disabled'] : []) )!!}
+                            {!!Form::text('imei', $item->imei, ['class' => 'form-control', 'placeholder' => '15-digit IMEI (CalAmp: 10-digit ESN)', 'inputmode' => 'numeric', 'autocomplete' => 'off', 'oninput' => "this.value = this.value.replace(/\\D/g, '').slice(0, 15)"] + ( ! Auth::user()->can('edit', $item, 'imei') ? ['disabled' => 'disabled'] : []) )!!}
                         </div>
                     </div>
                 </div>

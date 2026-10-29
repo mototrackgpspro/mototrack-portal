@@ -246,7 +246,7 @@ class DeviceModalHelper extends ModalHelper
 
     /**
      * MotoTrack: web device form rules.
-     *  - IMEI: exactly 15 digits (spaces removed).
+     *  - IMEI: exactly 15 digits (spaces removed), or a 10-digit ESN for CalAmp (LMU) trackers.
      *  - SIM number: exactly 11 digits, starting with 01 (spaces / dashes removed, +880 / 880 changed to 0).
      * For a new device both are checked; for an edited device only the field that was changed.
      * The API (mobile app) is not changed.
@@ -265,8 +265,9 @@ class DeviceModalHelper extends ModalHelper
 
             $changed = ! $item || $imei !== trim((string) $item->imei);
 
-            if ($changed && ! preg_match('/^\d{15}$/', $imei)) {
-                $errors['imei'] = 'IMEI must be exactly 15 digits (now ' . strlen($imei) . ').';
+            // 15-digit IMEI, or the 10-digit ESN that CalAmp (LMU) trackers send as their ID
+            if ($changed && ! preg_match('/^(\d{15}|\d{10})$/', $imei)) {
+                $errors['imei'] = 'IMEI must be exactly 15 digits (CalAmp: 10-digit ESN). Now ' . strlen($imei) . ' digits.';
             }
         }
 
