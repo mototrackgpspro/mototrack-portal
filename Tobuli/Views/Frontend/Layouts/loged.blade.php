@@ -288,9 +288,11 @@
     @if($selected_user_id === 'all')
         app.urls.devicesMap = app.urls.devicesMap + (app.urls.devicesMap.indexOf('?') >= 0 ? '&' : '?') + 'account=all';
         app.urls.devicesSidebar = app.urls.devicesSidebar + (app.urls.devicesSidebar.indexOf('?') >= 0 ? '&' : '?') + 'account=all';
+        app.urls.check = app.urls.check + (app.urls.check.indexOf('?') >= 0 ? '&' : '?') + 'account=all';
     @else
         app.urls.devicesMap = app.urls.devicesMap + (app.urls.devicesMap.indexOf('?') >= 0 ? '&' : '?') + 'user_id={{ $selected_user_id }}';
         app.urls.devicesSidebar = app.urls.devicesSidebar + (app.urls.devicesSidebar.indexOf('?') >= 0 ? '&' : '?') + 'user_id={{ $selected_user_id }}';
+        app.urls.check = app.urls.check + (app.urls.check.indexOf('?') >= 0 ? '&' : '?') + 'user_id={{ $selected_user_id }}';
     @endif
 </script>
 @endif
