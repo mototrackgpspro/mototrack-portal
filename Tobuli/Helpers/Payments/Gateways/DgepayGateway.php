@@ -999,10 +999,18 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
     {
         try {
             $subscription = $subscription->fresh(['order', 'user']) ?: $subscription;
-            $user = $subscription->user;
 
-            if (!$user || trim((string) $user->phone_number) === '') {
-                \Log::warning('DgepayGateway: payment SMS skipped - customer has no phone number', [
+            // MotoTrack: the SMS goes to the device's customers - never to admin / manager accounts,
+            // also when the admin paid for the customer. The payer gets it only if they are a customer.
+            $device     = optional($subscription->order)->entity;
+            $recipients = \Tobuli\Helpers\SMS\CustomerSmsRecipients::forDevice($device);
+
+            if ($recipients->isEmpty()) {
+                $recipients = \Tobuli\Helpers\SMS\CustomerSmsRecipients::filter([$subscription->user]);
+            }
+
+            if ($recipients->isEmpty()) {
+                \Log::warning('DgepayGateway: payment SMS skipped - no customer with a phone number', [
                     'gateway_id' => $subscription->gateway_id ?? null,
                 ]);
                 return;
@@ -1010,27 +1018,33 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
 
             $body    = $this->paymentSmsText($subscription);
             $manager = new \Tobuli\Helpers\SMS\SMSGatewayManager();
+            $system  = settings('sms_gateway');
 
-            if ($user->canSendSMS()) {
-                $manager->loadSender($user)->send($user->phone_number, $body);
-            } else {
-                $system = settings('sms_gateway');
+            foreach ($recipients as $user) {
+                try {
+                    if ($user->canSendSMS()) {
+                        $manager->loadSender($user)->send($user->phone_number, $body);
+                    } elseif (!empty($system) && !empty($system['enabled'])) {
+                        $manager->loadSender($user, $system)->send($user->phone_number, $body);
+                    } else {
+                        \Log::warning('DgepayGateway: payment SMS not sent - system SMS gateway is not enabled (Setup -> SMS gateway)', [
+                            'gateway_id' => $subscription->gateway_id,
+                            'user_id'    => $user->id,
+                        ]);
+                        continue;
+                    }
 
-                if (empty($system) || empty($system['enabled'])) {
-                    \Log::warning('DgepayGateway: payment SMS not sent - system SMS gateway is not enabled (Setup -> SMS gateway)', [
+                    \Log::info('DgepayGateway: payment SMS sent', [
                         'gateway_id' => $subscription->gateway_id,
                         'user_id'    => $user->id,
                     ]);
-                    return;
+                } catch (\Throwable $e) {
+                    \Log::error('DgepayGateway: SMS send failed', [
+                        'error'   => $e->getMessage(),
+                        'user_id' => $user->id,
+                    ]);
                 }
-
-                $manager->loadSender($user, $system)->send($user->phone_number, $body);
             }
-
-            \Log::info('DgepayGateway: payment SMS sent', [
-                'gateway_id' => $subscription->gateway_id,
-                'user_id'    => $user->id,
-            ]);
         } catch (\Throwable $e) {
             \Log::error('DgepayGateway: SMS send failed', [
                 'error'           => $e->getMessage(),

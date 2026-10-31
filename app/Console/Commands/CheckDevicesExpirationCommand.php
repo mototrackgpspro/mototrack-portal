@@ -184,7 +184,8 @@ class CheckDevicesExpirationCommand extends Command
                 $event->channels = [
                     'push'  => true,
                     'email' => $emails,
-                    'sms' => $user->mobile_number,
+                    // MotoTrack: no SMS to admin / manager accounts (they are attached to every device)
+                    'sms' => \Tobuli\Helpers\SMS\CustomerSmsRecipients::isCustomer($user) ? $user->mobile_number : null,
                 ];
 
                 $this->eventWriteService->write([$event]);

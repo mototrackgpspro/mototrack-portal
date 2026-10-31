@@ -53,8 +53,11 @@ class User extends AbstractEntity implements
 
     private $searchable = [
         'email',
+        'username',
         'phone_number',
         'alt_phone_number',
+        'client.first_name',
+        'client.last_name',
     ];
     private $filterables = [
         'email',

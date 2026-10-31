@@ -656,17 +656,15 @@ class IpnController extends Controller
     private function sendPaymentSms($subscription, $txnId)
     {
         try {
-            $user = $subscription->user;
+            // MotoTrack: SMS only to the device's customers - never to admin / manager accounts
+            $recipients = \Tobuli\Helpers\SMS\CustomerSmsRecipients::forDevice(optional($subscription->order)->entity);
 
-            if (!$user || empty($user->phone_number)) {
-                return;
+            if ($recipients->isEmpty()) {
+                $recipients = \Tobuli\Helpers\SMS\CustomerSmsRecipients::filter([$subscription->user]);
             }
 
-            if (!$user->canSendSMS()) {
-                $smsConfig = settings('sms_gateway');
-                if (!$smsConfig || !$smsConfig['enabled'] || !$smsConfig['use_as_system_gateway']) {
-                    return;
-                }
+            if ($recipients->isEmpty()) {
+                return;
             }
 
             $order = $subscription->order;
@@ -679,7 +677,16 @@ class IpnController extends Controller
                 . "Transaction ID: {$txnId}\n"
                 . "Thank you for your payment.";
 
-            sendSMS($user->phone_number, $body, $user);
+            foreach ($recipients as $user) {
+                if (!$user->canSendSMS()) {
+                    $smsConfig = settings('sms_gateway');
+                    if (!$smsConfig || !$smsConfig['enabled'] || !$smsConfig['use_as_system_gateway']) {
+                        continue;
+                    }
+                }
+
+                sendSMS($user->phone_number, $body, $user);
+            }
         } catch (\Exception $e) {
             \Log::error('IpnController: SMS send failed', [
                 'error' => $e->getMessage(),

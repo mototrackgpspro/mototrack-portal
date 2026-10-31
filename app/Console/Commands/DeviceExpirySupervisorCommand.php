@@ -72,7 +72,10 @@ class DeviceExpirySupervisorCommand extends Command
         foreach ($devices as $device) {
             $tag = "Device #{$device->id} \"{$device->name}\" (exp {$device->expiration_date})";
 
-            if ($device->users->isEmpty()) { $this->debug("$tag -> SKIP: no users attached"); continue; }
+            // MotoTrack: SMS only to the device's customers - never to admin / manager accounts
+            $recipients = \Tobuli\Helpers\SMS\CustomerSmsRecipients::forDevice($device);
+
+            if ($recipients->isEmpty()) { $this->debug("$tag -> SKIP: no customer user with a phone number"); continue; }
 
             $expiryDay = $this->expiryDay($device);
 
@@ -87,7 +90,7 @@ class DeviceExpirySupervisorCommand extends Command
                 $this->debug("$tag -> SKIP: expiry day after 12 PM"); continue;
             }
 
-            foreach ($device->users as $user) {
+            foreach ($recipients as $user) {
                 $utag = "$tag user #{$user->id} {$user->email}";
 
                 if (empty($user->phone_number)) { $this->debug("$utag -> SKIP: user has no phone number"); continue; }
@@ -155,9 +158,12 @@ class DeviceExpirySupervisorCommand extends Command
 
             if (!$isExpired) { $this->debug("$tag -> expired SMS: not expired yet"); continue; }
 
-            if ($device->users->isEmpty()) { $this->debug("$tag -> expired SMS SKIP: no users attached"); continue; }
+            // MotoTrack: SMS only to the device's customers - never to admin / manager accounts
+            $recipients = \Tobuli\Helpers\SMS\CustomerSmsRecipients::forDevice($device);
 
-            foreach ($device->users as $user) {
+            if ($recipients->isEmpty()) { $this->debug("$tag -> expired SMS SKIP: no customer user with a phone number"); continue; }
+
+            foreach ($recipients as $user) {
                 $utag = "$tag user #{$user->id} {$user->email}";
 
                 if (empty($user->phone_number)) { $this->debug("$utag -> expired SMS SKIP: user has no phone number"); continue; }

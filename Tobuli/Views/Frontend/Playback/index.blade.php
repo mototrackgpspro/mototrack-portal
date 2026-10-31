@@ -50,6 +50,17 @@
     #pb .pb-input input{ border:none; outline:none; box-shadow:none; flex:1; min-width:0; padding:0 10px; font-size:13px; background:#fff; color:var(--pb-ink); height:100%; }
     #pb .pb-input:focus-within{ border-color:var(--pb-red); box-shadow:0 0 0 3px rgba(225,29,46,.12); }
 
+    /* MotoTrack: vehicle search */
+    #pb .pb-dev-wrap{ position:relative; min-width:0; }
+    #pb .pb-dev-list{ display:none; position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:1200; max-height:340px; overflow-y:auto; background:#fff; border:1px solid var(--pb-line); border-radius:10px; box-shadow:0 14px 32px -12px rgba(15,23,42,.35); padding:4px; }
+    #pb .pb-dev-list.open{ display:block; }
+    #pb .pb-dev-item{ padding:8px 10px; border-radius:7px; cursor:pointer; line-height:1.3; }
+    #pb .pb-dev-item b{ display:block; font-size:13px; color:var(--pb-ink); font-weight:600; }
+    #pb .pb-dev-item small{ display:block; font-size:11.5px; color:#7b8494; }
+    #pb .pb-dev-item mark{ background:#ffe4e6; color:inherit; padding:0 1px; border-radius:3px; }
+    #pb .pb-dev-item.active, #pb .pb-dev-item:hover{ background:#fff1f2; }
+    #pb .pb-dev-item.sel b{ color:var(--pb-red); }
+    #pb .pb-dev-empty{ padding:12px; text-align:center; color:#7b8494; font-size:12.5px; }
     #pb .pb-vrow{ display:grid; grid-template-columns:90px minmax(0, 1fr) auto auto; gap:12px; align-items:center; margin-top:12px; }
     #pb .pb-row{ display:grid; grid-template-columns:90px repeat(4, minmax(0, 1fr)); gap:12px; align-items:end; margin-top:10px; }
     #pb .pb-row-label{ font-weight:800; font-size:14px; padding-bottom:10px; }
@@ -255,17 +266,24 @@
 
         <div class="pb-vrow">
             <div class="pb-row-label" style="padding:0;">Vehicle</div>
-            <div class="pb-input"><i class="fa fa-car"></i>
-                <select id="pbDevice">
-                    <option value="">— Select vehicle —</option>
-                    @foreach ($devices as $device)
-                        @php
-                            $pbLast = optional($device->traccar)->time;
-                            $pbLast = ($pbLast && substr($pbLast, 0, 4) !== '0000') ? \Formatter::time()->convert($pbLast, 'Y-m-d H:i:s') : '';
-                        @endphp
-                        <option value="{{ $device->id }}" data-last="{{ $pbLast }}" {{ $selected == $device->id ? 'selected' : '' }}>{{ $device->name }}</option>
-                    @endforeach
-                </select>
+            {{-- MotoTrack: type to find a vehicle by name, plate number, IMEI or SIM number --}}
+            <div class="pb-dev-wrap">
+                <div class="pb-input"><i class="fa fa-car"></i>
+                    <input type="text" id="pbDeviceSearch" placeholder="Search vehicle: name, plate number, IMEI or SIM" autocomplete="off" spellcheck="false">
+                    <select id="pbDevice" style="display:none">
+                        <option value="">— Select vehicle —</option>
+                        @foreach ($devices as $device)
+                            @php
+                                $pbLast = optional($device->traccar)->time;
+                                $pbLast = ($pbLast && substr($pbLast, 0, 4) !== '0000') ? \Formatter::time()->convert($pbLast, 'Y-m-d H:i:s') : '';
+                            @endphp
+                            <option value="{{ $device->id }}" data-last="{{ $pbLast }}"
+                                    data-plate="{{ $device->plate_number }}" data-imei="{{ $device->imei }}" data-sim="{{ $device->sim_number }}"
+                                    {{ $selected == $device->id ? 'selected' : '' }}>{{ $device->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="pb-dev-list" id="pbDeviceList"></div>
             </div>
             <button type="button" class="pb-go" id="pbLoad"><i class="fa fa-play"></i> Show Playback</button>
             <a href="{{ route('playback.index') }}" class="pb-reset"><i class="fa fa-refresh"></i> Reset</a>
@@ -1295,4 +1313,101 @@
     });
 })(jQuery);
 </script>
+<script>
+    // MotoTrack: vehicle search for Playback - name, plate number, IMEI or SIM number
+    (function () {
+        var $input = $('#pbDeviceSearch'), $select = $('#pbDevice'), $list = $('#pbDeviceList');
+        if (!$input.length) return;
+
+        var items = $select.find('option').filter(function () { return this.value; }).map(function () {
+            var o = $(this);
+            var it = {id: this.value, name: $.trim(o.text()), plate: o.data('plate') || '', imei: String(o.data('imei') || ''), sim: String(o.data('sim') || '')};
+            it.hay = (it.name + ' ' + it.plate + ' ' + it.imei + ' ' + it.sim).toLowerCase();
+            it.hayDigits = (it.plate + ' ' + it.imei + ' ' + it.sim).replace(/\D+/g, ' ');
+            return it;
+        }).get();
+
+        var active = -1, shown = [];
+
+        function esc(t) { return $('<div>').text(t == null ? '' : t).html(); }
+        function hl(text, q) {
+            text = String(text || '');
+            if (!q) return esc(text);
+            var i = text.toLowerCase().indexOf(q);
+            return i < 0 ? esc(text) : esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length));
+        }
+
+        function selectedName() {
+            var o = $select.find('option:selected');
+            return o.val() ? $.trim(o.text()) : '';
+        }
+
+        function render() {
+            var q = $.trim($input.val()).toLowerCase();
+            var words = q.split(/\s+/).filter(Boolean);
+            var digits = q.replace(/\D+/g, '');
+            if (digits.indexOf('880') === 0 && digits.length > 5) digits = '0' + digits.slice(3); // +880 17.. -> 017..
+            if (q === selectedName().toLowerCase()) { words = []; digits = ''; q = ''; }
+
+            shown = items.filter(function (it) {
+                if (!words.length) return true;
+                var all = words.every(function (w) { return it.hay.indexOf(w) !== -1; });
+                return all || (digits.length >= 4 && it.hayDigits.indexOf(digits) !== -1);
+            }).slice(0, 100);
+
+            var cur = $select.val();
+            var html = shown.map(function (it, i) {
+                var sub = [];
+                if (it.plate && it.plate !== it.name) sub.push('Plate: ' + hl(it.plate, q));
+                if (it.imei) sub.push('IMEI: ' + hl(it.imei, q));
+                if (it.sim) sub.push('SIM: ' + hl(it.sim, q));
+                return '<div class="pb-dev-item' + (i === active ? ' active' : '') + (it.id === cur ? ' sel' : '') + '" data-i="' + i + '">'
+                    + '<b>' + hl(it.name, q) + '</b><small>' + sub.join(' &middot; ') + '</small></div>';
+            }).join('');
+
+            $list.html(html || '<div class="pb-dev-empty">No vehicle matches "' + esc($input.val()) + '"</div>').addClass('open');
+        }
+
+        function choose(it) {
+            if (!it) return;
+            $select.val(it.id).trigger('change');
+            $input.val(it.name);
+            close();
+        }
+
+        function close() {
+            $list.removeClass('open');
+            active = -1;
+            // typed text that is not a vehicle: show the chosen vehicle again
+            if ($.trim($input.val()).toLowerCase() !== selectedName().toLowerCase()) $input.val(selectedName());
+        }
+
+        $input.val(selectedName());
+
+        $input.on('focus', function () { active = -1; render(); this.select(); })
+              .on('input', function () { active = 0; render(); })
+              .on('keydown', function (e) {
+                  if (!$list.hasClass('open') && (e.key === 'ArrowDown' || e.key === 'Enter')) { render(); return; }
+                  if (e.key === 'ArrowDown') { active = Math.min(shown.length - 1, active + 1); render(); e.preventDefault(); }
+                  else if (e.key === 'ArrowUp') { active = Math.max(0, active - 1); render(); e.preventDefault(); }
+                  else if (e.key === 'Enter') { e.preventDefault(); choose(shown[active >= 0 ? active : 0]); }
+                  else if (e.key === 'Escape') { close(); this.blur(); }
+                  var $a = $list.find('.pb-dev-item.active');
+                  if ($a.length) $a[0].scrollIntoView({block: 'nearest'});
+              });
+
+        $list.on('mousedown', '.pb-dev-item', function (e) {
+            e.preventDefault();
+            choose(shown[+$(this).data('i')]);
+        });
+
+        $(document).on('mousedown', function (e) {
+            if (!$(e.target).closest('.pb-dev-wrap').length) close();
+        });
+
+        // another script changed the vehicle (e.g. link with ?device_id=)
+        $select.on('change', function () { if (!$list.hasClass('open')) $input.val(selectedName()); });
+    })();
+</script>
+
 @stop

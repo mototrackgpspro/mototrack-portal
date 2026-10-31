@@ -22,7 +22,7 @@ class PlaybackController extends Controller
         $devices = $this->user->accessibleDevices()
             ->with('traccar')
             ->orderBy('devices.name', 'asc')
-            ->get(['devices.id', 'devices.name', 'devices.imei', 'devices.traccar_device_id']);
+            ->get(['devices.id', 'devices.name', 'devices.imei', 'devices.plate_number', 'devices.sim_number', 'devices.traccar_device_id']);
 
         $speedUnit = trim(preg_replace('/^[\d.,\s]+/', '', Formatter::speed()->human(0)));
 

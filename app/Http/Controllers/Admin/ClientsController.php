@@ -124,7 +124,24 @@ class ClientsController extends BaseController
             ->with('client:id,first_name,last_name')
             ->with('manager:id,email,phone_number,client_id', 'manager.client:id,first_name,last_name')
             ->with('billing_plan:id,title')
-            ->search($input['search_phrase'] ?? '')
+            // MotoTrack: search by name, username, email or phone (phone also as +880 / 880 / spaced)
+            ->when(trim((string) ($input['search_phrase'] ?? '')) !== '', function (Builder $query) use ($input) {
+                $phrase = trim((string) $input['search_phrase']);
+                $digits = preg_replace('/\D+/', '', $phrase);
+
+                $query->where(function (Builder $q) use ($phrase, $digits) {
+                    $q->search($phrase)
+                      ->orWhereRaw("CONCAT_WS(' ', (SELECT clients.first_name FROM clients WHERE clients.id = users.client_id), (SELECT clients.last_name FROM clients WHERE clients.id = users.client_id)) LIKE ?", ['%' . $phrase . '%']);
+
+                    if (strlen($digits) >= 4) {
+                        $tail = strlen($digits) > 10 ? substr($digits, -10) : $digits;
+                        $clean = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(%s, ''), ' ', ''), '-', ''), '+', ''), '(', ''), ')', '')";
+                        $q->orWhereRaw(sprintf($clean, 'users.phone_number') . ' LIKE ?', ['%' . $tail . '%'])
+                          ->orWhereRaw(sprintf($clean, 'users.alt_phone_number') . ' LIKE ?', ['%' . $tail . '%'])
+                          ->orWhereRaw(sprintf($clean, 'users.username') . ' LIKE ?', ['%' . $tail . '%']);
+                    }
+                });
+            })
             ->filter($input['filter'] ?? [])
             ->when(!empty($input['search_device']), function (Builder $query) use ($input) {
                 $query->whereHas('devices', function(Builder $query) use ($input){
