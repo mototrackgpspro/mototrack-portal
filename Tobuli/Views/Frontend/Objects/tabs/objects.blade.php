@@ -77,8 +77,8 @@
     </div>
     {{-- MotoTrack: device counters + online / offline filter --}}
     <div id="mt-status-bar" class="mt-status-bar">
-        <span class="mt-chip active" data-mode="all" title="All devices">All <b id="mt-cnt-all">0</b></span>
-        <span class="mt-chip mt-on" data-mode="online" title="Online devices (moving, stopped, ignition on)"><i class="mt-dot"></i> Online <b id="mt-cnt-on">0</b></span>
+        <span class="mt-chip" data-mode="all" title="All devices (expired devices are not listed)">All <b id="mt-cnt-all">0</b></span>
+        <span class="mt-chip mt-on active" data-mode="online" title="Online devices (moving, stopped, ignition on)"><i class="mt-dot"></i> Online <b id="mt-cnt-on">0</b></span>
         <span class="mt-chip mt-off" data-mode="offline" title="Offline devices"><i class="mt-dot"></i> Offline <b id="mt-cnt-off">0</b></span>
         <span class="mt-tools">
             <a href="javascript:" id="mt-eye" title="Show / hide all devices on the map"><i class="fa fa-eye"></i></a>
@@ -100,7 +100,25 @@
     </style>
     <script>
     (function () {
-        var mode = 'all', sortOn = false, seq = 0, timer = null;
+        var mode = 'online', sortOn = false, seq = 0, timer = null, counts = null, countsAt = 0;
+
+        // exact counters from the server (includes devices that never connected; expired are left out)
+        function fetchCounts() {
+            if (!window.app || !app.urls || !app.urls.devicesSidebar) return;
+            countsAt = Date.now();
+            $.getJSON(app.urls.devicesSidebar.replace('objects/sidebar', 'objects/sidebar/counts'), function (r) {
+                counts = r;
+                showCounts();
+            });
+        }
+
+        function showCounts(st) {
+            var c = counts || (st && {all: st.on + st.off, online: st.on, offline: st.off});
+            if (!c) return;
+            $('#mt-cnt-all').text(c.all);
+            $('#mt-cnt-on').text(c.online);
+            $('#mt-cnt-off').text(c.offline);
+        }
 
         function ready() { return window.jQuery && window.app && app.devices && app.devices.getItems && document.getElementById('ajax-items'); }
 
@@ -110,7 +128,9 @@
             var r = {on: 0, off: 0, map: {}};
             $.each(app.devices.getItems() || [], function (i, d) {
                 if (!d || !d.options) return;
-                var o = d.options(), off = isOffline(o);
+                var o = d.options();
+                if (o.expired) { r.map[o.id] = 'expired'; return; }   // expired devices are never listed
+                var off = isOffline(o);
                 r.map[o.id] = off;
                 off ? r.off++ : r.on++;
             });
@@ -119,15 +139,15 @@
 
         function apply() {
             var st = states();
-            $('#mt-cnt-all').text(st.on + st.off);
-            $('#mt-cnt-on').text(st.on);
-            $('#mt-cnt-off').text(st.off);
+            showCounts(st);
+            if (Date.now() - countsAt > 15000) fetchCounts();
 
             var $items = $('#ajax-items li[data-device-id]');
 
             $items.each(function () {
                 var id = $(this).attr('data-device-id'), off = st.map[id], show = true;
-                if (mode !== 'all' && off !== undefined) show = (mode === 'offline') === off;
+                if (off === 'expired' || this.getAttribute('data-expired') === '1') show = false;
+                else if (mode !== 'all') show = (mode === 'offline') === (off === undefined ? true : off);   // never connected = offline
                 this.style.display = show ? '' : 'none';
                 if (this.getAttribute('data-mt-i') === null) this.setAttribute('data-mt-i', ++seq);
             });

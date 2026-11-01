@@ -1,5 +1,5 @@
 @php /** @var \Tobuli\Entities\Device $item */ @endphp
-<li id="list-device-{{ $item->id }}" data-device-id="{{ $item->id }}">
+<li id="list-device-{{ $item->id }}" data-device-id="{{ $item->id }}" data-expired="{{ $item->isExpired() ? 1 : 0 }}">
     <div class="checkbox">
         <input type="checkbox" name="items[{{ $item->id }}]" value="{{ $item->id }}" {{ !empty($item->pivot->active) ? 'checked="checked"' : '' }} onChange="app.devices.active('{{ $item->id }}', this.checked);"/>
         <label></label>

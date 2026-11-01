@@ -92,6 +92,7 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
 
     Route::get('objects/sidebar/groups', ['as' => 'objects.sidebar.groups', 'uses' => 'DevicesSidebarController@groups']);
     Route::get('objects/sidebar/items', ['as' => 'objects.sidebar.items', 'uses' => 'DevicesSidebarController@items']);
+    Route::get('objects/sidebar/counts', ['as' => 'objects.sidebar.counts', 'uses' => 'DevicesSidebarController@counts']);
     Route::get('objects/sidebar', ['as' => 'objects.sidebar', 'uses' => 'DevicesSidebarController@index']);
 
     Route::get('objects/items', ['as' => 'objects.items', 'uses' => 'ObjectsController@items']);
@@ -156,7 +157,7 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::get('routes/sidebar', ['as' => 'routes.sidebar', 'uses' => 'RoutesSidebarController@index']);
 
     Route::get('route/export', ['as' => 'routes.export', 'uses' => 'RoutesExportController@index']);
-    Route::post('route/export', ['as' => 'routes.export', 'uses' => 'RoutesExportController@store']);
+    Route::post('route/export', ['as' => 'routes.export.store', 'uses' => 'RoutesExportController@store']);
     Route::get('routes/export_type', ['as' => 'routes.export_type', 'uses' => 'RoutesExportController@getType']);
     Route::post('route/change_active', ['as' => 'routes.change_active', 'uses' => 'RoutesController@changeActive']);
     Route::put('route/update/{id?}', ['as' => 'routes.update', 'uses' => 'RoutesController@update']);
@@ -228,7 +229,7 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::get('alerts/edit/{id?}', ['as' => 'alerts.edit', 'uses' => 'AlertsController@edit']);
     Route::put('alerts/update/{id?}', ['as' => 'alerts.update', 'uses' => 'AlertsController@update']);
     Route::get('alerts/do_destroy/{id?}', ['as' => 'alerts.do_destroy', 'uses' => 'AlertsController@doDestroy']);
-    Route::delete('alerts/destroy/{id?}', ['as' => 'alerts.destroy', 'uses' => 'AlertsController@destroy']);
+    Route::delete('alerts/destroy/{id?}', ['as' => 'alerts.destroy.delete', 'uses' => 'AlertsController@destroy']);
     Route::get('alerts/devices/{id?}', ['as' => 'alerts.devices', 'uses' => 'AlertsController@devices']);
     Route::post('alerts/change_active/{active?}', ['as' => 'alerts.change_active', 'uses' => 'AlertsController@changeActive']);
     Route::any('alerts/commands', ['as' => 'alerts.commands', 'uses' => 'AlertsController@getCommands']);
@@ -265,10 +266,10 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::get('pois/sidebar', ['as' => 'pois.sidebar', 'uses' => 'PoisSidebarController@index']);
 
     Route::get('pois/export', ['as' => 'pois.export', 'uses' => 'PoisExportController@index']);
-    Route::post('pois/export', ['as' => 'pois.export', 'uses' => 'PoisExportController@store']);
+    Route::post('pois/export', ['as' => 'pois.export.store', 'uses' => 'PoisExportController@store']);
     Route::get('pois/export_type', ['as' => 'pois.export_type', 'uses' => 'PoisExportController@getType']);
     Route::get('pois/import', ['as' => 'pois.import', 'uses' => 'PoisImportController@index']);
-    Route::post('pois/import', ['as' => 'pois.import', 'uses' => 'PoisImportController@store']);
+    Route::post('pois/import', ['as' => 'pois.import.store', 'uses' => 'PoisImportController@store']);
     Route::post('pois/change_active', ['as' => 'pois.change_active', 'uses' => 'PoisController@changeActive']);
     Route::put('pois/update/{id?}', ['as' => 'pois.update', 'uses' => 'PoisController@update']);
     Route::any('pois/destroy/{id?}', ['as' => 'pois.destroy', 'middleware' => ['confirmed_action'], 'uses' => 'PoisController@destroy']);
@@ -672,7 +673,7 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth', 'auth.manager', 'act
         Route::post('objects/{id}/payment', ['as' => 'objects.payment.store', 'uses' => 'ObjectsController@paymentStore']);
 
         # Admin bulk payment
-        Route::get('objects/bulk_payment', ['as' => 'objects.bulk_payment.modal', 'uses' => 'ObjectsController@bulkPaymentModal']);
+        Route::get('objects/bulk_payment', ['as' => 'objects.bulk_payment.modal2', 'uses' => 'ObjectsController@bulkPaymentModal']);
         Route::post('objects/bulk_payment', ['as' => 'objects.bulk_payment.store', 'uses' => 'ObjectsController@bulkPaymentStore']);
 
         # User secondary credentials

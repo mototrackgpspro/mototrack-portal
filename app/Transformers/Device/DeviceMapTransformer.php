@@ -42,7 +42,8 @@ class DeviceMapTransformer extends DeviceTransformer  {
             'power_cut' => $entity->isPowerCut(),
             'active' => $entity->pivot ? (bool)$entity->pivot->active : null,
             'group_id' => $entity->pivot ? (int)$entity->pivot->group_id : 0,
-            'online' => $status,
+            'online' => $status, // MotoTrack: expired devices are hidden from the device list
+            'expired' => (bool)$entity->isExpired(),
             'lat' => $entity->lat,
             'lng' => $entity->lng,
             'speed' => $entity->speed,
