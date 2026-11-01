@@ -888,10 +888,17 @@ class PositionsWriter
 
     protected function setTraccarDeviceData($position)
     {
-        $this->device->traccar->time = $position->time;
+        // MotoTrack: a packet without a GPS fix (login / heartbeat) must not set the GPS time of a device that has
+        // no location yet: its first real fix is often a few minutes older and would be filed as history (never shown)
+        $noLocationYet = empty($this->device->traccar->lastValidLatitude) && empty($this->device->traccar->lastValidLongitude);
+
+        if (! ($position->ack && $noLocationYet)) {
+            $this->device->traccar->time = $position->time;
+            $this->device->traccar->device_time = $position->device_time;
+        }
+
         $this->device->traccar->server_time = $position->server_time;
         $this->device->traccar->updated_at = $position->server_time;
-        $this->device->traccar->device_time = $position->device_time;
         $this->device->traccar->other = $position->other;
         $this->device->traccar->protocol = $position->protocol;
         $this->device->traccar->speed = $position->speed;
