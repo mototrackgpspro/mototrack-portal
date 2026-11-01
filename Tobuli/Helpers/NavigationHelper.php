@@ -111,7 +111,7 @@ function getNavigation() {
     if (Auth::user()->isAdmin()) {
         $items[] = [
             'title' => '<i class="icon events"></i> ' . '<span class="text">Alerts</span>',
-            'route' => 'admin.events.index',
+            'route' => 'admin.alert_center.index',
             'childs' => []
         ];
 

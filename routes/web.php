@@ -786,6 +786,10 @@ Route::group(['middleware' => ['auth'], 'namespace' => 'Frontend'], function () 
 });
 
 Route::group(['as' => 'admin.', 'prefix' => 'admin', 'middleware' => ['auth','auth.admin'], 'namespace' => 'Admin'], function () {
+    # MotoTrack: Alerts page (alert cards + map)
+    Route::get('alert-center', ['as' => 'alert_center.index', 'uses' => 'AlertCenterController@index']);
+    Route::get('alert-center/items', ['as' => 'alert_center.items', 'uses' => 'AlertCenterController@items']);
+    Route::get('alert-center/address', ['as' => 'alert_center.address', 'uses' => 'AlertCenterController@address']);
     # Billing
     Route::any('billing/index', ['as' => 'billing.index', 'uses' => 'BillingController@index']);
     Route::any('billing/plans', ['as' => 'billing.plans', 'uses' => 'BillingController@plans']);

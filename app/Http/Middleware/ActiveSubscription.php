@@ -29,7 +29,9 @@ class ActiveSubscription {
         if (Auth::User()->manager_id && Auth::User()->manager && Auth::User()->manager->isExpired())
             $message = trans('front.manager_subscription_expired');
 
-        if (Auth::User()->isExpired())
+        // MotoTrack: in the mobile API an expired customer account is NOT blocked, otherwise the app
+        // gets 401 and logs the customer out before they can pay. (Expired manager still blocks.)
+        if (Auth::User()->isExpired() && !config('tobuli.api'))
             $message = trans('front.subscription_expired');
 
         if (is_null($message))

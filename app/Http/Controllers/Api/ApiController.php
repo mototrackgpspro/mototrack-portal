@@ -100,14 +100,8 @@ class ApiController extends Controller
                     ], 401);
                 }
 
-                if (Auth::user()->isExpired()) {
-                    Auth::logout();
-
-                    return response()->json([
-                        'status' => 0,
-                        'message' => trans('front.subscription_expired'),
-                    ], 401);
-                }
+                // MotoTrack: an expired account may still log in to the app so the customer can pay
+                // the bill. Tracking itself stays off because the devices are expired.
 
                 if (empty(Auth::user()->api_hash)) {
                     do {
