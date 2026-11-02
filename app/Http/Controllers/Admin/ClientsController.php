@@ -1167,7 +1167,7 @@ class ClientsController extends BaseController
         $role = (int) Request::input('role', 0);
 
         $items = User::query()
-            ->where('users.group_id', '!=', PermissionService::GROUP_USER)
+            ->whereNotIn('users.group_id', [PermissionService::GROUP_ADMIN, PermissionService::GROUP_USER])   // no admins, no customers
             ->with('client:id,first_name,last_name', 'region:id,title')
             ->when($role > 0, function ($query) use ($role) {
                 $query->where('users.group_id', $role);
@@ -1183,13 +1183,12 @@ class ClientsController extends BaseController
                     }
                 });
             })
-            ->orderByRaw('users.group_id = 1 DESC')
             ->orderBy('users.group_id')
             ->orderBy('users.username')
             ->paginate(25)
             ->appends(['q' => $q, 'role' => $role ?: '']);
 
-        $roleFilter = ['' => 'All roles', 1 => trans('admin.group_1')];
+        $roleFilter = ['' => 'All roles'];
         foreach (self::STAFF_ROLES as $id => $title) {
             $roleFilter[$id] = $title;
         }
