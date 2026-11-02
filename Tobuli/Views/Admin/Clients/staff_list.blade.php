@@ -94,7 +94,7 @@
     </div>
 
     <div class="s-foot">
-        <span class="text-muted">{{ $items->total() }} staff</span>
+        <span class="text-muted">{{ $items->total() }} staff <small>(admins and customers are not listed) &middot; list v3</small></span>
         {!! $items->links() !!}
     </div>
 </div>
