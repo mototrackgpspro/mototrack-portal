@@ -409,6 +409,20 @@ function getNavigation() {
         }
     }
 
+    // Staff list (admin only): right after Users. Spliced in here because the Resources menu is addressed by $items[3].
+    if (Auth::user()->isAdmin() && \Illuminate\Support\Facades\Route::has('admin.staff.index')) {
+        foreach ($items as $position => $item) {
+            if (Arr::get($item, 'route') === 'admin.clients.index') {
+                array_splice($items, $position + 1, 0, [[
+                    'title' => '<i class="fa fa-user-secret" style="font-size:var(--ui-icon);line-height:1"></i> ' . '<span class="text">Staff</span>',
+                    'route' => 'admin.staff.index',
+                    'childs' => []
+                ]]);
+                break;
+            }
+        }
+    }
+
     // Content menu: admin only
     if (!Auth::user()->isAdmin()) {
         $items = array_filter($items, function ($item) {
