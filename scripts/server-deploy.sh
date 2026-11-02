@@ -280,6 +280,22 @@ rollback() {
     fi
 }
 
+# MotoTrack: leave a visible trace of every deploy (never fails the deploy itself)
+#   storage/logs/deploy-history.log     one line per deploy: time | OK or FAILED | commit | message
+#   storage/app/deployed_version.json   the commit that is live now (the GitHub deploy reads this to confirm)
+record_deploy() {
+    local status="$1" subject sha
+    subject="$(git_ log -1 --format='%s' "${NEW:-HEAD}" 2>/dev/null | tr -d '"\\' | cut -c1-120)"
+    sha="$(git_ rev-parse HEAD 2>/dev/null)"
+    printf '%s | %s | %s | %s\n' "$(date '+%F %T')" "$status" "${NEW:0:8}" "$subject" >> storage/logs/deploy-history.log 2>/dev/null || true
+    if [ "$status" = OK ]; then
+        mkdir -p storage/app
+        printf '{"sha":"%s","short":"%s","previous":"%s","deployed_at":"%s","subject":"%s"}\n' \
+            "$sha" "${sha:0:8}" "${PREV:0:8}" "$(date '+%F %T')" "$subject" > storage/app/deployed_version.json 2>/dev/null || true
+    fi
+    return 0
+}
+
 on_error() {
     local code=$1 line=$2
     trap - ERR
@@ -287,6 +303,7 @@ on_error() {
     log "!!! Deploy step failed (line $line, exit $code)."
     if [ "$STATE" = switched ]; then rollback; fi
     if [ "$MAINT" = 1 ]; then php artisan up; fi
+    record_deploy FAILED || true
     log "!!! DEPLOY OF ${NEW:-$TARGET} FAILED. Running version: $(git_ rev-parse --short HEAD 2>/dev/null)"
     exit "$code"
 }
@@ -375,4 +392,5 @@ if [ -n "$HEALTH_URL" ]; then
 fi
 
 STATE=done
+record_deploy OK
 log "=== Deploy OK: ${NEW:0:8} is live ==="

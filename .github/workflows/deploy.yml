@@ -56,3 +56,43 @@ jobs:
              git -c safe.directory='$APP_PATH' fetch --quiet origin main; \
              git -c safe.directory='$APP_PATH' show '$SHA:scripts/server-deploy.sh' | tr -d '\r' > /tmp/mototrack-server-deploy.sh; \
              APP_DIR='$APP_PATH' bash /tmp/mototrack-server-deploy.sh '$SHA'"
+
+      - name: Confirm the VPS is running this commit
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          PORT: ${{ secrets.VPS_PORT }}
+          APP_PATH: ${{ secrets.VPS_PATH }}
+          SHA: ${{ github.sha }}
+        run: |
+          APP_PATH="${APP_PATH:-/var/www/mototrack}"
+          info="$(ssh -i ~/.ssh/deploy_key -p "${PORT:-22}" -o StrictHostKeyChecking=yes -o BatchMode=yes "$VPS_USER@$HOST" "cat '$APP_PATH/storage/app/deployed_version.json'")"
+          live="$(printf '%s' "$info" | sed -n 's/.*"sha":"\([0-9a-f]*\)".*/\1/p')"
+          {
+            echo "### VPS deploy"
+            echo "- Commit pushed: \`${SHA:0:8}\`"
+            echo "- Live on the VPS: \`${live:0:8}\`"
+            echo "- Server says: \`$info\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$live" != "$SHA" ]; then
+            echo "::error::The VPS runs ${live:0:8}, not ${SHA:0:8}. The deploy did not finish."
+            exit 1
+          fi
+          echo "VPS is running ${SHA:0:8}."
+
+      - name: Deploy log from the VPS (always shown)
+        if: always()
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          PORT: ${{ secrets.VPS_PORT }}
+          APP_PATH: ${{ secrets.VPS_PATH }}
+        run: |
+          APP_PATH="${APP_PATH:-/var/www/mototrack}"
+          {
+            echo "### Last lines of storage/logs/deploy.log"
+            echo '```'
+            ssh -i ~/.ssh/deploy_key -p "${PORT:-22}" -o StrictHostKeyChecking=yes -o BatchMode=yes "$VPS_USER@$HOST" \
+              "tail -n 40 '$APP_PATH/storage/logs/deploy.log'; echo; echo '--- history ---'; tail -n 10 '$APP_PATH/storage/logs/deploy-history.log'" 2>&1 || echo "(could not read the log)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
