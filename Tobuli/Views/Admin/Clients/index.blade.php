@@ -108,6 +108,11 @@
                         <i class="fa fa-user-secret" title="Add staff"></i>
                     </a>
                 </li>
+                <li role="presentation" class="">
+                    <a href="{{ route('admin.staff.index') }}" title="Staff list">
+                        <i class="fa fa-id-badge"></i>
+                    </a>
+                </li>
                 @endif
                 @if( Auth::User()->perm('devices', 'edit') )
                 <li role="presentation" class="">

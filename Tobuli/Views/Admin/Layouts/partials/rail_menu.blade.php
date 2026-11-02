@@ -75,6 +75,9 @@
 @if ($__railAdminOrManager && $__railUser->can('view', new \Tobuli\Entities\User()))
     <a class="rail-item {{ request()->routeIs('admin.clients.*') ? 'active' : '' }}" href="{{ route('admin.clients.index') }}" title="Users"><i class="fa fa-users"></i><span class="rail-label">Users</span></a>
 @endif
+@if ($__railUser->isAdmin())
+    <a class="rail-item {{ request()->routeIs('admin.staff.*') ? 'active' : '' }}" href="{{ route('admin.staff.index') }}" title="Staff"><i class="fa fa-user-secret"></i><span class="rail-label">Staff</span></a>
+@endif
 @if ($__railAdminOrManager && $__railUser->can('view', new \Tobuli\Entities\Device()))
     <a class="rail-item {{ request()->routeIs('admin.objects.*') ? 'active' : '' }}" href="{{ route('admin.objects.index') }}" title="Devices"><i class="fa fa-car"></i><span class="rail-label">Devices</span></a>
 @endif

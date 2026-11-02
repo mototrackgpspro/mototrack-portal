@@ -1154,6 +1154,166 @@ class ClientsController extends BaseController
         return Response::json(['status' => 1]);
     }
 
+    /**
+     * MotoTrack: "Staff" page - every account that is not a customer (the "User" role), with search and role filter.
+     * Staff roles open in the same modal as "Add staff" to be edited.
+     */
+    public function staffIndex()
+    {
+        $this->assertCanAddStaff();
+
+        $q    = trim((string) Request::input('q', ''));
+        $role = (int) Request::input('role', 0);
+
+        $items = User::query()
+            ->where('users.group_id', '!=', PermissionService::GROUP_USER)
+            ->with('client:id,first_name,last_name', 'region:id,title')
+            ->when($role > 0, function ($query) use ($role) {
+                $query->where('users.group_id', $role);
+            })
+            ->when($q !== '', function ($query) use ($q) {
+                $digits = preg_replace('/\D+/', '', $q);
+                $query->where(function ($w) use ($q, $digits) {
+                    $w->where('users.username', 'like', "%{$q}%")
+                        ->orWhere('users.email', 'like', "%{$q}%")
+                        ->orWhereRaw("CONCAT_WS(' ', (SELECT clients.first_name FROM clients WHERE clients.id = users.client_id), (SELECT clients.last_name FROM clients WHERE clients.id = users.client_id)) LIKE ?", ["%{$q}%"]);
+                    if (strlen($digits) >= 4) {
+                        $w->orWhere('users.phone_number', 'like', '%' . $digits . '%');
+                    }
+                });
+            })
+            ->orderByRaw('users.group_id = 1 DESC')
+            ->orderBy('users.group_id')
+            ->orderBy('users.username')
+            ->paginate(25)
+            ->appends(['q' => $q, 'role' => $role ?: '']);
+
+        $roleFilter = ['' => 'All roles', 1 => trans('admin.group_1')];
+        foreach (self::STAFF_ROLES as $id => $title) {
+            $roleFilter[$id] = $title;
+        }
+
+        return View::make('admin::Clients.staff_list')->with([
+            'items'      => $items,
+            'q'          => $q,
+            'role'       => $role,
+            'roleFilter' => $roleFilter,
+            'staffRoles' => self::STAFF_ROLES,
+        ]);
+    }
+
+    private function findStaff($id): User
+    {
+        $user = User::find($id);
+
+        if (!$user || !array_key_exists((int) $user->group_id, self::STAFF_ROLES)) {
+            throw new PermissionException();
+        }
+
+        return $user;
+    }
+
+    public function editStaff($id)
+    {
+        $this->assertCanAddStaff();
+
+        $item  = $this->findStaff($id);
+        $roles = self::STAFF_ROLES;
+
+        $regions = Region::orderBy('title')
+            ->pluck('title', 'id')
+            ->prepend('-- ' . trans('admin.select') . ' --', '')
+            ->all();
+
+        $subRegions = $item->region_id
+            ? ['' => '-- ' . trans('admin.select') . ' --'] + \Tobuli\Entities\SubRegion::where('region_id', $item->region_id)->orderBy('title')->pluck('title', 'id')->all()
+            : ['' => '-- ' . trans('admin.select') . ' --'];
+
+        return View::make('admin::Clients.edit_staff')->with(compact('item', 'roles', 'regions', 'subRegions'));
+    }
+
+    public function updateStaff()
+    {
+        $this->assertCanAddStaff();
+
+        $in   = Request::all();
+        $user = $this->findStaff($in['id'] ?? 0);
+        $role = (int) ($in['role_id'] ?? 0);
+
+        if (!array_key_exists($role, self::STAFF_ROLES)) {
+            throw new ValidationException(['role_id' => 'Choose a role.']);
+        }
+
+        $oldRole  = (int) $user->group_id;
+        $regionId = !empty($in['region_id']) ? (int) $in['region_id'] : null;
+
+        if (in_array($role, self::STAFF_REGION_ROLES, true) && !$regionId) {
+            throw new ValidationException(['region_id' => 'The region field is required for this role.']);
+        }
+
+        if ($regionId && !Region::where('id', $regionId)->exists()) {
+            throw new ValidationException(['region_id' => 'The selected region does not exist.']);
+        }
+
+        $input = [
+            'active'                => empty($in['active']) ? 0 : 1,
+            'group_id'              => $role,
+            'role_id'               => $role,
+            'username'              => $in['username'] ?? null,
+            'phone_number'          => $in['phone_number'] ?? null,
+            'email'                 => $in['email'] ?? null,
+            'password'              => $in['password'] ?? null,
+            'password_confirmation' => $in['password_confirmation'] ?? null,
+            'region_id'             => in_array($role, self::STAFF_REGION_ROLES, true) ? $regionId : null,
+            'sub_region_id'         => in_array($role, self::STAFF_REGION_ROLES, true) && !empty($in['sub_region_id']) ? $in['sub_region_id'] : null,
+            'client'                => [
+                'first_name' => $in['client']['first_name'] ?? null,
+                'last_name'  => $in['client']['last_name'] ?? null,
+            ],
+            'available_maps'        => settings('main_settings.available_maps'), // only for the validator, not saved
+        ];
+
+        if (empty($input['password'])) {
+            unset($input['password'], $input['password_confirmation']);
+        }
+
+        $input = $this->normalizeContactInput($input);
+
+        $this->clientFormValidator->validate('update', $input, $user->id);
+        $this->assertUniqueContacts($input, $user->id);
+        $this->assertClientName($input, $user);
+
+        $save = $input;
+        unset($save['available_maps'], $save['role_id'], $save['password_confirmation']);
+
+        beginTransaction();
+
+        try {
+            $this->userService->update($user, $save);
+
+            $this->userClientService->setUser($user)->update($input['client']);
+
+            $fresh = $user->fresh();
+
+            if (in_array($role, self::STAFF_PERM_ROLES, true) && !empty($in['perms']) && is_array($in['perms'])) {
+                $this->userService->setPermissions($fresh, $this->permissionService->getByUser($fresh, $in['perms']));
+            } elseif ($role !== $oldRole && !in_array($role, self::STAFF_PERM_ROLES, true)) {
+                $this->userService->setPermissions($fresh, $this->permissionService->getUserDefaults());
+            }
+
+            if ($role === PermissionService::GROUP_MANAGER) {
+                $this->assignRegionDevicesToManager($fresh);
+            }
+
+            commitTransaction();
+        } catch (\Exception $e) {
+            rollbackTransaction();
+            throw $e;
+        }
+
+        return Response::json(['status' => 1]);
+    }
+
     private function assertCanAddStaff(): void
     {
         if (!$this->user->isAdmin()) {
