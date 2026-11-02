@@ -87,7 +87,7 @@ class DueReportController extends Controller
         }
 
         // admin sees everyone (and can pick a customer); other users see only their own devices
-        $isAdmin = $this->user->isAdmin();
+        $isAdmin = $this->user->isAdmin() || $this->user->isNational();
 
         if (!$isAdmin) {
             $customerId = 0;

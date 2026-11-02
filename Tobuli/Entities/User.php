@@ -634,6 +634,19 @@ class User extends AbstractEntity implements
             }
         }
 
+        // MotoTrack: per-report permissions (rpt_*). A user with no saved value keeps the old rule: he may open a report
+        // when he may open reports at all (so nobody loses a report when these permissions are introduced).
+        if (strpos($name, 'rpt_') === 0 && !array_key_exists($name, $this->permissions)) {
+            $hasSavedReportPerms = (bool) array_filter(array_keys($this->permissions), function ($key) {
+                return strpos((string) $key, 'rpt_') === 0;
+            });
+
+            // once the report permissions were saved for this user, a report that is not ticked is off
+            if (!$hasSavedReportPerms) {
+                return $mode === 'view' ? $this->perm('reports', 'view') : false;
+            }
+        }
+
         return (array_key_exists($name, $this->permissions) && array_key_exists($mode, $this->permissions[$name])) ? boolval($this->permissions[$name][$mode]) : false;
     }
 

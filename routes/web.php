@@ -294,21 +294,21 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::delete('reports/destroy', ['as' => 'reports.destroy', 'uses' => 'ReportsController@destroy']);
     Route::get('reports/devices/{id?}', ['as' => 'reports.devices', 'uses' => 'ReportsController@devices']);
     
-    Route::get('reports/distance-report/monthly', ['as' => 'reports.distance_report_monthly', 'uses' => 'DistanceReportController@monthly']);
-    Route::get('reports/distance-report/hourly', ['as' => 'reports.distance_report_hourly', 'uses' => 'DistanceReportController@hourly']);
-    Route::get('reports/distance-report/location', ['as' => 'reports.distance_report_location', 'uses' => 'DistanceReportController@location']);
-        Route::get('reports/distance-report/engine/report', ['as' => 'reports.distance_report_objects', 'uses' => 'DistanceReportController@objects']);
-    Route::get('reports/distance-report/daily', ['as' => 'reports.distance_report_daily', 'uses' => 'DistanceReportController@daily']);
-    Route::get('reports/distance-report/speed', ['as' => 'reports.distance_report_speed', 'uses' => 'DistanceReportController@speed']);
-    Route::get('reports/distance-report/trip', ['as' => 'reports.distance_report_trip', 'uses' => 'DistanceReportController@trip']);
-    Route::get('reports/distance-report/lastlocation', ['as' => 'reports.distance_report_lastlocation', 'uses' => 'DistanceReportController@lastlocation']);
-    Route::get('reports/distance-report/activity', ['as' => 'reports.distance_report_activity', 'uses' => 'DistanceReportController@activity']);
-    Route::get('reports/distance-report/movement-summary', ['as' => 'reports.distance_report_movement_summary', 'uses' => 'DistanceReportController@movementSummary']);
-    Route::get('reports/payment-report', ['as' => 'reports.payment_report', 'uses' => 'PaymentReportController@index']);
-    Route::get('reports/due-report', ['as' => 'reports.due_report', 'uses' => 'DueReportController@index']);
-    Route::get('reports/alert-report', ['as' => 'reports.alert_report', 'uses' => 'AlertReportController@index']);
-    Route::get('reports/fuel-alert-report', ['as' => 'reports.fuel_alert_report', 'uses' => 'FuelAlertReportController@index']);
-    Route::get('reports/device-activation-report', ['as' => 'reports.device_activation_report', 'uses' => 'DeviceActivationReportController@index']);
+    Route::get('reports/distance-report/monthly', ['as' => 'reports.distance_report_monthly', 'middleware' => 'App\Http\Middleware\ReportPermission:rpt_monthly', 'uses' => 'DistanceReportController@monthly']);
+    Route::get('reports/distance-report/hourly', ['as' => 'reports.distance_report_hourly', 'middleware' => 'App\Http\Middleware\ReportPermission:rpt_hourly', 'uses' => 'DistanceReportController@hourly']);
+    Route::get('reports/distance-report/location', ['as' => 'reports.distance_report_location', 'middleware' => 'App\Http\Middleware\ReportPermission:rpt_location', 'uses' => 'DistanceReportController@location']);
+        Route::get('reports/distance-report/engine/report', ['as' => 'reports.distance_report_objects', 'middleware' => 'App\Http\Middleware\ReportPermission:rpt_engine', 'uses' => 'DistanceReportController@objects']);
+    Route::get('reports/distance-report/daily', ['as' => 'reports.distance_report_daily', 'middleware' => 'App\Http\Middleware\ReportPermission:rpt_daily', 'uses' => 'DistanceReportController@daily']);
+    Route::get('reports/distance-report/speed', ['as' => 'reports.distance_report_speed', 'middleware' => 'App\Http\Middleware\ReportPermission:rpt_speed', 'uses' => 'DistanceReportController@speed']);
+    Route::get('reports/distance-report/trip', ['as' => 'reports.distance_report_trip', 'middleware' => 'App\Http\Middleware\ReportPermission:rpt_trip', 'uses' => 'DistanceReportController@trip']);
+    Route::get('reports/distance-report/lastlocation', ['as' => 'reports.distance_report_lastlocation', 'middleware' => 'App\Http\Middleware\ReportPermission:rpt_lastlocation', 'uses' => 'DistanceReportController@lastlocation']);
+    Route::get('reports/distance-report/activity', ['as' => 'reports.distance_report_activity', 'middleware' => 'App\Http\Middleware\ReportPermission:rpt_activity', 'uses' => 'DistanceReportController@activity']);
+    Route::get('reports/distance-report/movement-summary', ['as' => 'reports.distance_report_movement_summary', 'middleware' => 'App\Http\Middleware\ReportPermission:rpt_movement', 'uses' => 'DistanceReportController@movementSummary']);
+    Route::get('reports/payment-report', ['as' => 'reports.payment_report', 'middleware' => 'App\Http\Middleware\ReportPermission:rpt_payment', 'uses' => 'PaymentReportController@index']);
+    Route::get('reports/due-report', ['as' => 'reports.due_report', 'middleware' => 'App\Http\Middleware\ReportPermission:rpt_due', 'uses' => 'DueReportController@index']);
+    Route::get('reports/alert-report', ['as' => 'reports.alert_report', 'middleware' => 'App\Http\Middleware\ReportPermission:rpt_alert', 'uses' => 'AlertReportController@index']);
+    Route::get('reports/fuel-alert-report', ['as' => 'reports.fuel_alert_report', 'middleware' => 'App\Http\Middleware\ReportPermission:rpt_fuel_alert', 'uses' => 'FuelAlertReportController@index']);
+    Route::get('reports/device-activation-report', ['as' => 'reports.device_activation_report', 'middleware' => 'App\Http\Middleware\ReportPermission:rpt_device_activation', 'uses' => 'DeviceActivationReportController@index']);
     
     Route::resource('reports', 'ReportsController', ['except' => ['edit', 'update', 'destroy']]);
 

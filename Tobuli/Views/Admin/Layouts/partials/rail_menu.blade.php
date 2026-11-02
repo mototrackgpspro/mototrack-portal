@@ -11,51 +11,81 @@
             <i class="fa fa-bar-chart"></i><span class="rail-label">My report</span><i class="fa fa-angle-right rail-caret"></i>
         </a>
         <ul class="dropdown-menu" role="menu">
+            @if (Auth::User()->perm('rpt_daily', 'view'))
             <li class="{{ Route::currentRouteName() == 'reports.distance_report_daily' ? 'active' : '' }}">
                 <a href="{{ route('reports.distance_report_daily') }}"><i class="fa fa-calendar"></i>Daily Report</a>
             </li>
+            @endif
+            @if (Auth::User()->perm('rpt_monthly', 'view'))
             <li class="{{ Route::currentRouteName() == 'reports.distance_report_monthly' ? 'active' : '' }}">
                 <a href="{{ route('reports.distance_report_monthly') }}"><i class="fa fa-calendar"></i>Monthly Report</a>
             </li>
+            @endif
+            @if (Auth::User()->perm('rpt_hourly', 'view'))
             <li class="{{ Route::currentRouteName() == 'reports.distance_report_hourly' ? 'active' : '' }}">
                 <a href="{{ route('reports.distance_report_hourly') }}"><i class="fa fa-clock-o"></i>Hourly Report</a>
             </li>
+            @endif
+            @if (Auth::User()->perm('rpt_location', 'view'))
             <li class="{{ Route::currentRouteName() == 'reports.distance_report_location' ? 'active' : '' }}">
                 <a href="{{ route('reports.distance_report_location') }}"><i class="fa fa-map-marker"></i>Location Report</a>
             </li>
+            @endif
+            @if (Auth::User()->perm('rpt_engine', 'view'))
             <li class="{{ Route::currentRouteName() == 'reports.distance_report_objects' ? 'active' : '' }}">
                 <a href="{{ route('reports.distance_report_objects') }}"><i class="fa fa-list-alt"></i>Engine Report</a>
             </li>
+            @endif
+            @if (Auth::User()->perm('rpt_speed', 'view'))
             <li class="{{ Route::currentRouteName() == 'reports.distance_report_speed' ? 'active' : '' }}">
                 <a href="{{ route('reports.distance_report_speed') }}"><i class="fa fa-tachometer"></i>Speed Report</a>
             </li>
+            @endif
+            @if (Auth::User()->perm('rpt_trip', 'view'))
             <li class="{{ Route::currentRouteName() == 'reports.distance_report_trip' ? 'active' : '' }}">
                 <a href="{{ route('reports.distance_report_trip') }}"><i class="fa fa-road"></i>Trip Report</a>
             </li>
+            @endif
+            @if (Auth::User()->perm('rpt_lastlocation', 'view'))
             <li class="{{ Route::currentRouteName() == 'reports.distance_report_lastlocation' ? 'active' : '' }}">
                 <a href="{{ route('reports.distance_report_lastlocation') }}"><i class="fa fa-map-pin"></i>Last Location</a>
             </li>
+            @endif
+            @if (Auth::User()->perm('rpt_activity', 'view'))
             <li class="{{ Route::currentRouteName() == 'reports.distance_report_activity' ? 'active' : '' }}">
                 <a href="{{ route('reports.distance_report_activity') }}"><i class="fa fa-bar-chart"></i>Vehicle Activity</a>
             </li>
+            @endif
+            @if (Auth::User()->perm('rpt_movement', 'view'))
             <li class="{{ Route::currentRouteName() == 'reports.distance_report_movement_summary' ? 'active' : '' }}">
                 <a href="{{ route('reports.distance_report_movement_summary') }}"><i class="fa fa-exchange"></i>Movement Summary</a>
             </li>
+            @endif
+            @if (Auth::User()->perm('rpt_alert', 'view'))
             <li class="{{ Route::currentRouteName() == 'reports.alert_report' ? 'active' : '' }}">
                 <a href="{{ route('reports.alert_report') }}"><i class="fa fa-bell"></i>Alert Report</a>
             </li>
+            @endif
+            @if (Auth::User()->perm('rpt_fuel_alert', 'view'))
             <li class="{{ Route::currentRouteName() == 'reports.fuel_alert_report' ? 'active' : '' }}">
                 <a href="{{ route('reports.fuel_alert_report') }}"><i class="fa fa-tint"></i>Fuel Alert Report</a>
             </li>
+            @endif
+            @if (Auth::User()->perm('rpt_device_activation', 'view'))
             <li class="{{ Route::currentRouteName() == 'reports.device_activation_report' ? 'active' : '' }}">
                 <a href="{{ route('reports.device_activation_report') }}"><i class="fa fa-paper-plane"></i>Device Activation</a>
             </li>
+            @endif
+            @if (Auth::User()->perm('rpt_payment', 'view'))
             <li class="{{ Route::currentRouteName() == 'reports.payment_report' ? 'active' : '' }}">
                 <a href="{{ route('reports.payment_report') }}"><i class="fa fa-credit-card"></i>Payment Report</a>
             </li>
+            @endif
+            @if (Auth::User()->perm('rpt_due', 'view'))
             <li class="{{ Route::currentRouteName() == 'reports.due_report' ? 'active' : '' }}">
                 <a href="{{ route('reports.due_report') }}"><i class="fa fa-hourglass-half"></i>Due Report</a>
             </li>
+            @endif
         </ul>
     </div>
 @endif

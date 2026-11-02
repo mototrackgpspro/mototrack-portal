@@ -300,6 +300,81 @@ return [
             'edit'  => 0,
             'remove'  => 0,
         ],
+        'rpt_daily' => [
+            'view'  => 1,
+            'edit'  => 0,
+            'remove'  => 0,
+        ],
+        'rpt_monthly' => [
+            'view'  => 1,
+            'edit'  => 0,
+            'remove'  => 0,
+        ],
+        'rpt_hourly' => [
+            'view'  => 1,
+            'edit'  => 0,
+            'remove'  => 0,
+        ],
+        'rpt_location' => [
+            'view'  => 1,
+            'edit'  => 0,
+            'remove'  => 0,
+        ],
+        'rpt_engine' => [
+            'view'  => 1,
+            'edit'  => 0,
+            'remove'  => 0,
+        ],
+        'rpt_speed' => [
+            'view'  => 1,
+            'edit'  => 0,
+            'remove'  => 0,
+        ],
+        'rpt_trip' => [
+            'view'  => 1,
+            'edit'  => 0,
+            'remove'  => 0,
+        ],
+        'rpt_lastlocation' => [
+            'view'  => 1,
+            'edit'  => 0,
+            'remove'  => 0,
+        ],
+        'rpt_activity' => [
+            'view'  => 1,
+            'edit'  => 0,
+            'remove'  => 0,
+        ],
+        'rpt_movement' => [
+            'view'  => 1,
+            'edit'  => 0,
+            'remove'  => 0,
+        ],
+        'rpt_alert' => [
+            'view'  => 1,
+            'edit'  => 0,
+            'remove'  => 0,
+        ],
+        'rpt_fuel_alert' => [
+            'view'  => 1,
+            'edit'  => 0,
+            'remove'  => 0,
+        ],
+        'rpt_device_activation' => [
+            'view'  => 1,
+            'edit'  => 0,
+            'remove'  => 0,
+        ],
+        'rpt_payment' => [
+            'view'  => 1,
+            'edit'  => 0,
+            'remove'  => 0,
+        ],
+        'rpt_due' => [
+            'view'  => 1,
+            'edit'  => 0,
+            'remove'  => 0,
+        ],
     ],
 
     'restricted' => [

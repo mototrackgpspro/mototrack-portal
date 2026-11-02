@@ -69,7 +69,7 @@ class DeviceActivationReportController extends Controller
                 ->orderBy('id', 'desc');
 
             // admins see everything; everyone else only their own vehicles / their own activations
-            if (!$this->user->isAdmin()) {
+            if (!$this->user->isAdmin() && !$this->user->isNational()) {
                 $q->where(function ($w) use ($deviceIds) {
                     $w->whereIn('device_id', $deviceIds ?: [0])->orWhere('user_id', $this->user->id);
                 });
