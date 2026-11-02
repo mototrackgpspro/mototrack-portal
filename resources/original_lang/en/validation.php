@@ -66,7 +66,7 @@ return array(
             'rule-name' => 'custom-message',
         ),
         'frontpage_logo'  => array(
-            'dimensions' => 'Frontpage logo max height is 60px.',
+            'dimensions' => 'Frontpage logo size is not valid.',
         ),
         'favicon'  => array(
             'dimensions' => 'Favicon must be 16px by 16px.',
@@ -96,6 +96,8 @@ return array(
         'date_to' => 'Date to',
         'code' => 'Code',
         'title' => 'Title',
+        'image' => 'Image',
+        'link' => 'Link',
         'note' => 'Content',
         'path' => 'File',
         'period_name' => 'Period name',
@@ -238,7 +240,7 @@ return array(
         'paypal_secret' => 'Paypal secret',
         'paypal_currency' => 'Paypal currency',
         'paypal_payment_name' => 'Paypal payment name',
-        'objects' => 'Objects',
+        'objects' => 'Devices',
         'duration_value' => 'Duration',
         'permissions' => 'Permissions',
         'plan' => 'Plan',
