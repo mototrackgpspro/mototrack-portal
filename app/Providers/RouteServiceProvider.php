@@ -28,6 +28,14 @@ class RouteServiceProvider extends ServiceProvider {
         }
 
         parent::boot();
+
+        // MotoTrack ERP API (separate from /api): its artisan commands
+        if ($this->app->runningInConsole()) {
+            $this->commands([
+                \App\ErpApi\Console\ErpClientCommand::class,
+                \App\ErpApi\Console\ErpDispatchAlertsCommand::class,
+            ]);
+        }
     }
 
     /**
@@ -40,6 +48,7 @@ class RouteServiceProvider extends ServiceProvider {
     {
         $this->mapWebRoutes();
         $this->mapApiRoutes();
+        $this->mapErpApiRoutes();
     }
 
     /**
@@ -69,6 +78,14 @@ class RouteServiceProvider extends ServiceProvider {
             ->middleware('api')
             ->namespace($this->namespace)
             ->group(base_path('routes/api.php'));
+    }
+
+    /**
+     * MotoTrack ERP API: /erp-api/v1/... (own tokens, no session, no CSRF).
+     */
+    protected function mapErpApiRoutes()
+    {
+        Route::group([], base_path('routes/erp_api.php'));
     }
 
     protected function mapAppRoutes()

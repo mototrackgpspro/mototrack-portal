@@ -673,7 +673,7 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth', 'auth.manager', 'act
         Route::post('objects/{id}/payment', ['as' => 'objects.payment.store', 'uses' => 'ObjectsController@paymentStore']);
 
         # Admin bulk payment
-        Route::get('objects/bulk_payment', ['as' => 'objects.bulk_payment.modal2', 'uses' => 'ObjectsController@bulkPaymentModal']);
+        Route::get('objects/bulk_payment', ['as' => 'objects.bulk_payment.modal', 'uses' => 'ObjectsController@bulkPaymentModal']);
         Route::post('objects/bulk_payment', ['as' => 'objects.bulk_payment.store', 'uses' => 'ObjectsController@bulkPaymentStore']);
 
         # User secondary credentials
