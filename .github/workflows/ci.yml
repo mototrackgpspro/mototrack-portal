@@ -1,43 +1,128 @@
 name: CI
 
+# Runs on every push to a branch other than main, on pull requests, and (as the first step of the deploy)
+# on every push to main. A red CI means nothing is deployed.
 on:
   push:
-    branches: [main, master]
+    branches-ignore: [main]
   pull_request:
-    branches: [main, master]
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
-  test:
+  checks:
+    name: Checks
     runs-on: ubuntu-latest
-
+    timeout-minutes: 30
+    env:
+      PHP_VERSION: '8.5'
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.1'
-          extensions: dom, curl, mbstring, zip, pdo, pdo_mysql, sqlite, pdo_sqlite, bcmath, gd, exif, pcntl
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: dom, curl, mbstring, zip, pdo, pdo_mysql, sqlite3, pdo_sqlite, bcmath, gd, exif, pcntl, redis, intl, xml
           coverage: none
+          tools: composer:v2
 
-      - name: Cache Composer Dependencies
-        uses: actions/cache@v4
-        with:
-          path: vendor
-          key: composer-${{ hashFiles('composer.lock') }}
-
-      - name: Install Dependencies
-        run: composer install --no-interaction --prefer-dist --no-progress --ignore-platform-req=php
-
-      - name: Prepare Environment
+      - name: Repository hygiene (no .env, no merge conflicts, no forbidden commands)
         run: |
-          cp .env .env.backup
-          cp .env.example .env || true
-          php artisan key:generate
-          sed -i 's/CACHE_DRIVER=.*/CACHE_DRIVER=array/' .env
-          sed -i 's/SESSION_DRIVER=.*/SESSION_DRIVER=file/' .env
-          sed -i 's/GEOCODER_CACHE_DRIVER=.*/GEOCODER_CACHE_DRIVER=array/' .env
-          sed -i 's/QUEUE_CONNECTION=.*/QUEUE_CONNECTION=sync/' .env
+          set -u
+          fail=0
+          if git ls-files --error-unmatch .env >/dev/null 2>&1; then
+            echo "::error::.env is committed to git. Run: git rm --cached .env  (and change any password that was in it)"; fail=1
+          fi
+          if git grep -nIE '^(<<<<<<< |>>>>>>> )' -- ':!vendor' ':!node_modules' ':!*.md' >/tmp/markers.txt 2>/dev/null; then
+            echo "::error::Merge conflict markers found:"; cat /tmp/markers.txt; fail=1
+          fi
+          # commands that must never run on this project (comment lines are ignored)
+          for f in $(git ls-files 'scripts/*.sh' 'deploy.sh' 'ci-cd/*.yml' '.github/workflows/*.yml' 2>/dev/null); do
+            if grep -nEv '^[[:space:]]*#' "$f" | grep -E 'artisan[[:space:]]+(cache:clear|config:clear|config:cache|route:cache|optimize|optimize:clear|migrate:(fresh|refresh|reset|rollback)|db:(seed|wipe))'; then
+              echo "::error::Forbidden command in $f (cache / config / optimize clear, migrate fresh / reset, seed, wipe)"; fail=1
+            fi
+          done
+          exit $fail
 
-      - name: Verify Code Syntax
-        run: find app Tobuli -name "*.php" -exec php -l {} \; 2>&1 | grep -v "No syntax errors" || true
+      - name: Migrations added in this change must not change existing data
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          else
+            base="${{ github.event.before }}"
+          fi
+          if [ -z "$base" ] || echo "$base" | grep -qE '^0+$' || ! git cat-file -e "$base" 2>/dev/null; then
+            base="$(git merge-base origin/main HEAD 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -n1)"
+          fi
+          files="$(git diff --name-only --diff-filter=AM "$base" HEAD -- database/migrations | grep '\.php$' || true)"
+          if [ -z "$files" ]; then echo "No new or changed migrations."; exit 0; fi
+          echo "$files"
+          php scripts/migration-guard.php $files
+
+      - name: Install dependencies
+        run: |
+          if [ ! -f vendor/autoload.php ]; then
+            composer install --no-interaction --prefer-dist --no-progress --no-scripts --ignore-platform-reqs
+          fi
+          if [ ! -x vendor/bin/phpunit ]; then
+            composer install --no-interaction --prefer-dist --no-progress --no-scripts --ignore-platform-reqs
+          fi
+          composer dump-autoload -o --no-scripts --no-interaction
+
+      - name: PHP syntax of every project file
+        run: |
+          find . -name '*.php' -not -name '*.blade.php' \
+            -not -path './vendor/*' -not -path './node_modules/*' -not -path './storage/*' -not -path './bootstrap/cache/*' \
+            -print0 | xargs -0 -n1 -P4 php -l > /tmp/lint.txt 2>&1 || true
+          if grep -v '^No syntax errors' /tmp/lint.txt | grep -q .; then
+            grep -v '^No syntax errors' /tmp/lint.txt
+            echo "::error::PHP syntax errors (above)"; exit 1
+          fi
+          echo "All PHP files OK ($(grep -c '^No syntax errors' /tmp/lint.txt) files)"
+
+      - name: Every Blade view compiles to valid PHP
+        run: |
+          cat > /tmp/blade_check.php <<'PHP'
+          <?php
+          require getcwd() . '/vendor/autoload.php';
+          $compiler = new Illuminate\View\Compilers\BladeCompiler(new Illuminate\Filesystem\Filesystem(), sys_get_temp_dir());
+          $bad = 0; $n = 0;
+          $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(getcwd(), FilesystemIterator::SKIP_DOTS));
+          foreach ($it as $f) {
+              $p = $f->getPathname();
+              if (substr($p, -10) !== '.blade.php') continue;
+              if (preg_match('#/(vendor|node_modules|storage)/#', $p)) continue;
+              $n++;
+              $php = $compiler->compileString(file_get_contents($p));
+              $tmp = tempnam(sys_get_temp_dir(), 'bl'); file_put_contents($tmp, $php);
+              $out = []; exec('php -l ' . escapeshellarg($tmp) . ' 2>&1', $out, $rc); unlink($tmp);
+              if ($rc !== 0) { $bad++; echo "BLADE ERROR in $p\n" . implode("\n", $out) . "\n"; }
+          }
+          echo "$n blade views checked, $bad with errors\n";
+          exit($bad ? 1 : 0);
+          PHP
+          php /tmp/blade_check.php
+
+      - name: Application boots
+        run: |
+          cp .env.example .env 2>/dev/null || : > .env
+          echo "APP_KEY=base64:$(openssl rand -base64 32)" >> .env
+          set +e
+          out="$(php artisan --version 2>&1)"; rc=$?
+          echo "$out" | tail -n 15
+          if [ $rc -ne 0 ]; then
+            # the app reads settings from MySQL while booting; CI has no database, so a database error is not a code error
+            if echo "$out" | grep -qiE 'SQLSTATE|Connection refused|could not find driver|Access denied|Unknown database|doesn.t exist'; then
+              echo "::notice::Boot needs the production database - skipped (syntax, autoload and Blade checks above cover the code)."
+              exit 0
+            fi
+            echo "::error::The application does not boot"; exit 1
+          fi
+
+      - name: Unit tests
+        run: vendor/bin/phpunit --no-coverage

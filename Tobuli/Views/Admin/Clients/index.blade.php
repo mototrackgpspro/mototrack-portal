@@ -102,6 +102,13 @@
                         <i class="icon user-add" title="{{ trans('admin.add_new_user') }}"></i>
                     </a>
                 </li>
+                @if (Auth::User()->isAdmin())
+                <li role="presentation" class="">
+                    <a href="javascript:" type="button" class="" data-modal="{{ $section }}_create_staff" data-url="{{ route('admin.clients.create_staff') }}">
+                        <i class="fa fa-user-secret" title="Add staff"></i>
+                    </a>
+                </li>
+                @endif
                 @if( Auth::User()->perm('devices', 'edit') )
                 <li role="presentation" class="">
                     <a href="javascript:" type="button" class="" data-modal="devices_create" data-url="{{ route("devices.create") }}">
@@ -254,6 +261,10 @@
     });
 
     function {{ $section }}_edit_modal_callback() {
+        tables.get('table_{{ $section }}');
+    }
+
+    function {{ $section }}_create_staff_modal_callback() {
         tables.get('table_{{ $section }}');
     }
 

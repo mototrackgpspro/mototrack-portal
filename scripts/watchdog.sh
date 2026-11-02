@@ -4,7 +4,7 @@
 #
 # What it does:
 #  1. Traccar service down            -> restart it
-#  2. gpswox-insert / events not RUNNING -> rebuild autoload + caches, restart them
+#  2. gpswox-insert / events not RUNNING -> rebuild autoload, restart them (never touches the config / app cache)
 #  3. No new position saved for STALE_MIN minutes -> restart workers + alert
 #  4. Sends a Telegram alert (optional) so you know before customers call
 
@@ -37,7 +37,6 @@ repair_app() {
     cd "$APP" || return
     sudo -u www-data composer dump-autoload -o -q 2>/dev/null || composer dump-autoload -o -q
     php artisan up >/dev/null 2>&1
-    php artisan config:cache >/dev/null 2>&1
     chown -R www-data:www-data storage bootstrap/cache
 }
 

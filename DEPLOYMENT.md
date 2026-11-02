@@ -38,14 +38,13 @@ merge / push to main ──► CI checks ──► all green? ──► deploy o
 - `composer dump-autoload` and the app boots
 - PHP syntax of every project file
 - every Blade view compiles to valid PHP (the error names the source view)
-- the config can be cached
 - unit tests (`phpunit.xml`)
 
 **Deploy on the VPS** (`scripts/server-deploy.sh`):
 1. Stops if files were edited directly on the server, so they are never overwritten.
 2. Checks pending migrations with the data guard (see above). When migrations will run, it backs up the web database to `/var/backups/mototrack` (the last 10 are kept).
 3. Switches the code, rebuilds autoload (`composer install` runs only when `composer.lock` changed), checks the app boots and runs the migrations.
-4. Rebuilds the config and view caches. It never runs `cache:clear`, so the Redis position stack is safe.
+4. Clears the compiled Blade views only (`view:clear`). It never clears the app, config or route cache and never runs `optimize`, so the Redis position stack and the config stay safe.
 5. Fixes permissions on `storage` and `bootstrap/cache`, gracefully reloads php-fpm and checks that the site answers. Nothing is stopped.
 6. If anything fails, it puts the previous code back and the GitHub run turns red.
 
@@ -90,7 +89,7 @@ git config --global --add safe.directory /var/www/mototrack
 If the folder is **not** a git checkout yet (there is no `.git` folder):
 ```bash
 git init -q
-git remote add origin git@github.com:Codex-Software-BD/mototrac-gps-web.git
+git remote add origin git@github.com:codingspider/mototrack-portal.git
 git config core.fileMode false
 git fetch origin main
 git symbolic-ref HEAD refs/heads/main
@@ -99,7 +98,7 @@ git branch -u origin/main
 ```
 If it **is** already a git checkout:
 ```bash
-git remote set-url origin git@github.com:Codex-Software-BD/mototrac-gps-web.git
+git remote set-url origin git@github.com:codingspider/mototrack-portal.git
 git config core.fileMode false
 git fetch origin main
 git reset -q origin/main

@@ -629,6 +629,8 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth', 'auth.manager', 'act
         Route::get('users/clients/{id?}/report_types', ['as' => 'clients.report_types', 'uses' => 'ClientReportTypesController@get']);
         Route::get('users/clients/{id}/forwards', ['as' => 'clients.forwards', 'uses' => 'ClientForwardsController@get']);
         Route::get('users/clients/get_sub_regions', ['as' => 'clients.get_sub_regions', 'uses' => 'ClientsController@getSubRegions']);
+        Route::get('users/clients/staff/create', ['as' => 'clients.create_staff', 'uses' => 'ClientsController@createStaff']);
+        Route::post('users/clients/staff/store', ['as' => 'clients.store_staff', 'uses' => 'ClientsController@storeStaff']);
         Route::resource('clients', 'ClientsController', ['except' => ['index', 'destroy', 'update']]);
         Route::get('client/devices', ['as' => 'client.devices.index', 'uses' => 'ClientDevicesController@index']);
         Route::get('client/{user_id}/devices', ['as' => 'client.devices.get', 'uses' => 'ClientDevicesController@get']);

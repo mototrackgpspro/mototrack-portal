@@ -23,7 +23,9 @@
             @endif
             {!! tableHeader('validation.attributes.active') !!}
             {!! tableHeaderSort($items->sorting, 'devices.name', 'validation.attributes.name') !!}
+            {!! tableHeader('Customer') !!}
             {!! tableHeaderSort($items->sorting, 'devices.imei', 'validation.attributes.imei') !!}
+            {!! tableHeader('Phone') !!}
             {!! tableHeaderSort($items->sorting, 'traccar_devices.protocol', 'validation.attributes.device_protocol') !!}
             {!! tableHeader('global.online', 'style="text-align:center;"') !!}
             {!! tableHeaderSort($items->sorting, 'traccar_devices.server_time', 'admin.last_connection') !!}
@@ -36,7 +38,6 @@
             {!! tableHeader('Warranty') !!}
             {!! tableHeader('Payment Status') !!}
             {!! tableHeader('Payment') !!}
-            {!! tableHeader('validation.attributes.user') !!}
             {!! tableHeader('admin.actions', 'style="text-align: right;"') !!}
         </tr>
         </thead>
@@ -61,8 +62,34 @@
                     <td>
                         {{ $item->name }}
                     </td>
+                    @php
+                        $mtOwners = $item->users->filter(function ($u) {
+                            return !in_array((int) $u->group_id, [1, 3, 5, 6, 7], true) && auth()->user()->can('show', $u);
+                        });
+                        if ($mtOwners->isEmpty()) {
+                            $mtOwners = $item->users->filter(function ($u) {
+                                return auth()->user()->can('show', $u);
+                            });
+                        }
+                    @endphp
+                    <td class="user-list">
+                        @foreach ($mtOwners as $mtu)
+                            @php
+                                $mtName = $mtu->client ? trim(($mtu->client->first_name ?? '') . ' ' . ($mtu->client->last_name ?? '')) : '';
+                            @endphp
+                            <div title="{{ $mtu->email }}">
+                                <b>{{ $mtName !== '' ? $mtName : $mtu->email }}</b>
+                                @if ($mtu->phone_number)
+                                    <div class="text-muted" style="font-size:12px">{{ $mtu->phone_number }}</div>
+                                @endif
+                            </div>
+                        @endforeach
+                    </td>
                     <td>
                         {{ $item->imei }}
+                    </td>
+                    <td>
+                        {{ $item->sim_number }}
                     </td>
                     <td>
                         {{ $item->protocol }}
@@ -171,18 +198,6 @@
                         <td></td>
                     @endif
 
-                        @php
-                        $userList = $item->users->filter(function($value){
-                            return auth()->user()->can('show', $value);
-                        })->implode('email', ', ');
-                        @endphp
-
-
-                    <td class="user-list" title="{{ $userList }}">
-                        {{ $userList }}
-                    </td>
-
-
                     {{-- MotoTrack: every action as an icon button in the row (no dropdown); hover shows the name --}}
                     <td class="actions mt-row-actions">
                         <div class="mt-act-row">
@@ -226,7 +241,7 @@
             @endforeach
         @else
             <tr class="">
-                <td class="no-data" colspan="10">
+                <td class="no-data" colspan="15">
                     {!! trans('admin.no_data') !!}
                 </td>
             </tr>

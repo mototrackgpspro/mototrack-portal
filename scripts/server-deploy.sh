@@ -9,10 +9,11 @@
 # What it does:
 #   - refuses to start if files were edited directly on the server (they would be lost)
 #   - backs up the web database before new migrations run
-#   - switches the code, rebuilds autoload, checks the app boots, migrates, rebuilds caches
+#   - switches the code, rebuilds autoload, checks the app boots, migrates, clears compiled Blade views only
 #   - graceful php-fpm reload (running requests finish, the site never goes down), then checks the site answers
 #   - if ANY step fails: puts the previous code back, so the site keeps working
-#   - never runs `php artisan cache:clear` (with Redis it wipes the tracker's position stack)
+#   - never clears the app cache (with Redis it wipes the tracker's position stack), never clears or builds the
+#     config / route cache, never runs optimize - only `view:clear`
 #
 # Never touched:
 #   - .env: git never writes, replaces or deletes it (it is excluded from every code switch; a deploy of a
@@ -44,8 +45,8 @@ WORKERS="${WORKERS:-gpswox-insert mototrack-events:*}"     # supervisor programs
 RESTART_WORKERS="${RESTART_WORKERS:-0}"                     # 0 = never touch supervisor / workers
 RELOAD_PHP_FPM="${RELOAD_PHP_FPM:-1}"                       # graceful reload so php-fpm serves the new code
 MAINTENANCE="${MAINTENANCE:-0}"                             # 1 = maintenance mode while migrations run
-HEALTH_URL="${HEALTH_URL:-http://127.0.0.1/}"
-HEALTH_HOST="${HEALTH_HOST:-gps.mototrack24.com}"
+HEALTH_URL="${HEALTH_URL:-http://127.0.0.1/login}"
+HEALTH_HOST="${HEALTH_HOST:-mototrack24.com}"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/mototrack}"
 KEEP_BACKUPS="${KEEP_BACKUPS:-10}"
 DB_BACKUP="${DB_BACKUP:-1}"                                 # 1 = dump the web database before new migrations
@@ -120,12 +121,10 @@ switch_code() {
     done
 }
 
+# Only the compiled Blade views are cleared (they are rebuilt on the next request). The app cache, the config
+# cache and the route cache are never cleared or built: a stale or wiped cache has caused production errors.
 refresh_caches() {
-    php artisan config:clear
-    php artisan route:clear
     php artisan view:clear
-    php artisan config:cache
-    php artisan view:cache
 }
 
 fix_permissions() {

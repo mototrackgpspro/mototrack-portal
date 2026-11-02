@@ -1027,6 +1027,139 @@ class ClientsController extends BaseController
         return Redirect::route('home');
     }
 
+    /**
+     * MotoTrack: "Add staff" - a short form for office staff (Manager, Operator, Supervisor, Regional Head, Sales).
+     * No device plans, device limit, expiry date, maps or device list: only who they are, their role,
+     * their region (where it matters), a password and (for Manager / Operator / Supervisor) their permissions.
+     */
+    const STAFF_ROLES = [
+        PermissionService::GROUP_MANAGER         => 'Manager',
+        PermissionService::GROUP_OPERATOR        => 'Operator',
+        PermissionService::GROUP_SUPERVISOR      => 'Supervisor',
+        PermissionService::GROUP_REGIONAL_HEAD   => 'Regional Head',
+        PermissionService::GROUP_SALES           => 'Sales',
+    ];
+
+    /** Roles that work inside one region, so a region is required for them. */
+    const STAFF_REGION_ROLES = [
+        PermissionService::GROUP_MANAGER,
+        PermissionService::GROUP_REGIONAL_HEAD,
+        PermissionService::GROUP_SALES,
+    ];
+
+    /** Roles whose permissions are set here; Regional Head and Sales have fixed permissions in the staff panel. */
+    const STAFF_PERM_ROLES = [
+        PermissionService::GROUP_MANAGER,
+        PermissionService::GROUP_OPERATOR,
+        PermissionService::GROUP_SUPERVISOR,
+    ];
+
+    public function createStaff()
+    {
+        $this->checkException('users', 'create');
+        $this->assertCanAddStaff();
+
+        $roles = self::STAFF_ROLES;
+
+        $regions = Region::orderBy('title')
+            ->pluck('title', 'id')
+            ->prepend('-- ' . trans('admin.select') . ' --', '')
+            ->all();
+
+        return View::make('admin::Clients.create_staff')->with(compact('roles', 'regions'));
+    }
+
+    public function storeStaff()
+    {
+        $this->checkException('users', 'store');
+        $this->assertCanAddStaff();
+
+        $in = Request::all();
+        $role = (int) ($in['role_id'] ?? 0);
+
+        if (!array_key_exists($role, self::STAFF_ROLES)) {
+            throw new ValidationException(['role_id' => 'Choose a role.']);
+        }
+
+        $regionId = !empty($in['region_id']) ? (int) $in['region_id'] : null;
+
+        if (in_array($role, self::STAFF_REGION_ROLES, true) && !$regionId) {
+            throw new ValidationException(['region_id' => 'The region field is required for this role.']);
+        }
+
+        if ($regionId && !Region::where('id', $regionId)->exists()) {
+            throw new ValidationException(['region_id' => 'The selected region does not exist.']);
+        }
+
+        $input = [
+            'active'                => empty($in['active']) ? 0 : 1,
+            'group_id'              => $role,
+            'role_id'               => $role,
+            'username'              => $in['username'] ?? null,
+            'phone_number'          => $in['phone_number'] ?? null,
+            'email'                 => $in['email'] ?? null,
+            'password'              => $in['password'] ?? null,
+            'password_confirmation' => $in['password_confirmation'] ?? null,
+            'region_id'             => $regionId,
+            'sub_region_id'         => !empty($in['sub_region_id']) ? $in['sub_region_id'] : null,
+            'client'                => [
+                'first_name' => $in['client']['first_name'] ?? null,
+                'last_name'  => $in['client']['last_name'] ?? null,
+            ],
+            'user_type'             => 'individual',
+            'available_maps'        => settings('main_settings.available_maps'),
+            'account_created'       => !empty($in['account_created']) ? 1 : 0,
+        ];
+
+        $input = $this->normalizeContactInput($input);
+
+        $this->clientFormValidator->validate('create', $input);
+        $this->assertUniqueContacts($input);
+        $this->assertClientName($input, new \Tobuli\Entities\User());
+
+        beginTransaction();
+
+        try {
+            $user = $this->userService->create($input);
+            $user->markEmailAsVerified();
+
+            if (isset($input['client'])) {
+                $this->userClientService->setUser($user)->update($input['client']);
+            }
+
+            if (in_array($role, self::STAFF_PERM_ROLES, true) && !empty($in['perms']) && is_array($in['perms'])) {
+                $permissions = $this->permissionService->getByUser($user, $in['perms']);
+            } else {
+                $permissions = $this->permissionService->getUserDefaults();
+            }
+
+            $this->userService->setPermissions($user, $permissions);
+
+            // a Manager gets every vehicle of his region (same as the normal Add user form)
+            if ($role === PermissionService::GROUP_MANAGER) {
+                $this->assignRegionDevicesToManager($user->fresh());
+            }
+
+            commitTransaction();
+        } catch (\Exception $e) {
+            rollbackTransaction();
+            throw $e;
+        }
+
+        if (!empty($input['account_created'])) {
+            $this->notifyUser($input, 'account_created');
+        }
+
+        return Response::json(['status' => 1]);
+    }
+
+    private function assertCanAddStaff(): void
+    {
+        if (!$this->user->isAdmin()) {
+            throw new PermissionException();
+        }
+    }
+
     public function getPermissionsTable(BillingPlan $billingPlanRepo)
     {
         $user = User::find(request('user_id'));

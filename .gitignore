@@ -63,3 +63,8 @@ REBUILD_PLAN.md
 .DS_Store
 **/.DS_Store
 desktop.ini
+
+# backups made while editing files
+*.bak
+*.bak[0-9]*
+*.bak_*

@@ -18,13 +18,10 @@ if ! php artisan --version >/dev/null 2>&1; then
     exit 1
 fi
 
-echo "[4/6] Migrations + caches"
+echo "[4/6] Migrations + compiled views"
 php artisan migrate --force
-php artisan config:clear
 php artisan view:clear
-php artisan route:clear
-php artisan config:cache
-# NOTE: no 'cache:clear' - with Redis it can wipe the tracker's position stack
+# NOTE: never cache:clear (Redis position stack) and never config:clear / config:cache / optimize on this server
 
 echo "[5/6] Permissions (FTP uploads can leave wrong owner)"
 chown -R www-data:www-data storage bootstrap/cache app Tobuli staff config resources routes 2>/dev/null || true

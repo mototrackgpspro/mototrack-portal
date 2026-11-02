@@ -1,57 +1,58 @@
 name: Deploy to VPS
 
+# Push to main = CI checks first; only when every check and test is green does the deploy run.
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
 
 jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
   deploy:
+    name: Deploy
+    needs: ci
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
-
+    environment: production
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-
       - name: Setup SSH
-        run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H ${{ secrets.VPS_HOST }} >> ~/.ssh/known_hosts 2>/dev/null
-
-      - name: Sync Files via rsync
         env:
-          SSH_KEY: ~/.ssh/deploy_key
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          HOST: ${{ secrets.VPS_HOST }}
+          PORT: ${{ secrets.VPS_PORT }}
         run: |
-          rsync -avz --delete \
-            --exclude '.git' \
-            --exclude 'node_modules' \
-            --exclude 'vendor' \
-            --exclude '.env' \
-            --exclude 'storage/logs/*' \
-            --exclude 'storage/*.key' \
-            --exclude 'bootstrap/cache/*.php' \
-            -e "ssh -i $SSH_KEY -p ${{ secrets.VPS_PORT || 22 }}" \
-            ./ ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:${{ secrets.VPS_PATH }}
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$KNOWN_HOSTS" ]; then
+            printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::VPS_KNOWN_HOSTS is not set - trusting the host key on first contact. Set the secret."
+            ssh-keyscan -p "${PORT:-22}" "$HOST" > ~/.ssh/known_hosts 2>/dev/null
+          fi
 
-      - name: Deploy on VPS
-        uses: appleboy/ssh-action@v1
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_PORT || 22 }}
-          script: |
-            cd ${{ secrets.VPS_PATH }}
-            composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
-            php artisan config:clear
-            php artisan cache:clear
-            php artisan view:clear
-            php artisan route:clear
-            php artisan config:cache
-            php artisan route:cache
-            php artisan view:cache
-            sudo chown -R www-data:www-data storage bootstrap/cache
-            sudo chmod -R 775 storage bootstrap/cache
-            sudo service php-fpm restart
-            sudo service nginx restart
+      - name: Deploy on the VPS (safe deploy script, rolls back on any failure)
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          PORT: ${{ secrets.VPS_PORT }}
+          APP_PATH: ${{ secrets.VPS_PATH }}
+          SHA: ${{ github.sha }}
+        run: |
+          APP_PATH="${APP_PATH:-/var/www/mototrack}"
+          ssh -i ~/.ssh/deploy_key -p "${PORT:-22}" -o StrictHostKeyChecking=yes -o BatchMode=yes "$VPS_USER@$HOST" \
+            "set -e; cd '$APP_PATH'; \
+             git -c safe.directory='$APP_PATH' fetch --quiet origin main; \
+             git -c safe.directory='$APP_PATH' show '$SHA:scripts/server-deploy.sh' | tr -d '\r' > /tmp/mototrack-server-deploy.sh; \
+             APP_DIR='$APP_PATH' bash /tmp/mototrack-server-deploy.sh '$SHA'"

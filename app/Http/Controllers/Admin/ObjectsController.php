@@ -92,7 +92,7 @@ class ObjectsController extends BaseController
             ->accessibleDevices()
             ->traccarJoin()
             ->select(['devices.*', 'traccar_devices.server_time', 'traccar_devices.time'])
-            ->with(['users', 'traccar'])
+            ->with(['users.client', 'traccar'])
             ->search($input['search_phrase'] ?? '');
 
         // Activated / inactivated filter (used by the dashboard cards): filter_active=1 or filter_active=0
