@@ -67,7 +67,7 @@ class DevicePaymentsController extends Controller
             'allowed'  => $allowed,
             'currency' => settings('currency.symbol'),
             'selected' => $selected,
-            'isAdmin'  => $this->user->isAdmin(),
+            'isAdmin'  => $this->canMarkPaid(),   // view flag: true = no DGePay, saved as paid
         ]);
     }
 
@@ -141,7 +141,7 @@ class DevicePaymentsController extends Controller
         };
 
         // Admin: no DGePay. The payment is recorded as paid and the devices are activated right away.
-        if ($this->user->isAdmin()) {
+        if ($this->canMarkPaid()) {
             try {
                 $gateway = new DgepayGateway();
 
@@ -189,7 +189,7 @@ class DevicePaymentsController extends Controller
         }
 
         // only the person who paid (or an admin) can see this page
-        if ((int) $main->user_id !== (int) $this->user->id && !$this->user->isAdmin()) {
+        if ((int) $main->user_id !== (int) $this->user->id && !$this->canMarkPaid()) {
             return Redirect::route('payments.success');
         }
 
@@ -232,6 +232,15 @@ class DevicePaymentsController extends Controller
     }
 
     /** Admin and managers (reseller / operator / supervisor) pay for other people's devices. */
+    /**
+     * Only an Admin or a National user may record a payment without DGePay (it is saved as paid right away).
+     * A normal user, a Manager, an Operator or a Supervisor must pay through the DGePay gateway.
+     */
+    private function canMarkPaid(): bool
+    {
+        return $this->user->isAdmin() || $this->user->isNational();
+    }
+
     private function payerIsStaff(): bool
     {
         return $this->user->isAdmin() || $this->user->isManager();

@@ -388,6 +388,16 @@
 
             $form.on('submit', function (e) {
                 if ($btn.prop('disabled')) { e.preventDefault(); return; }
+
+                // Admin / National: no gateway, so ask before the payment is saved as paid
+                if (adminPay && !window.confirm('Record this payment WITHOUT DGePay?\n\n'
+                    + 'Vehicles: ' + $('#sumCount').text() + '\n'
+                    + 'Total: ' + $('#sumTotal').text() + '\n\n'
+                    + 'It will be saved as PAID and the vehicles will be activated right away.')) {
+                    e.preventDefault();
+                    return;
+                }
+
                 $qty.val(qty());
                 busy = true;
                 $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i>&nbsp; ' + (adminPay ? 'Saving...' : 'Redirecting to DGePay...'));
