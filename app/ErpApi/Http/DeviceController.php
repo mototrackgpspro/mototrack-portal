@@ -3,7 +3,9 @@
 namespace App\ErpApi\Http;
 
 use App\ErpApi\Support\ErpApiException;
+use App\ErpApi\Support\ErpSafe;
 use App\ErpApi\Support\ErpTime;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Http\Request;
 use Tobuli\Entities\Device;
 
@@ -30,10 +32,10 @@ class DeviceController extends BaseController
         $data = [];
 
         if ($request->has('plate_number')) {
-            $data['plate_number'] = $this->text($request->input('plate_number'), 'plate_number');
+            $data['plate_number'] = ErpSafe::text($request->input('plate_number'), 'plate_number');
         }
         if ($request->has('device_name')) {
-            $name = $this->text($request->input('device_name'), 'device_name');
+            $name = ErpSafe::text($request->input('device_name'), 'device_name');
             if ($name === '') {
                 throw new ErpApiException('INVALID_PARAMETER', 'device_name cannot be empty.', 422);
             }
@@ -51,24 +53,12 @@ class DeviceController extends BaseController
             $device->name = $data['device_name'];
         }
 
+        $old = ['plate_number' => $device->getOriginal('plate_number'), 'device_name' => $device->getOriginal('name')];
         $device->save();
 
+        Log::info('ERP API device update', ['client' => $this->client($request)->client_id, 'imei' => $device->imei, 'old' => $old, 'new' => $data]);
+
         return response()->json($this->present($device->fresh('traccar')));
-    }
-
-    private function text($value, string $field): string
-    {
-        if (!is_scalar($value)) {
-            throw new ErpApiException('INVALID_PARAMETER', "{$field} must be text.", 422);
-        }
-
-        $value = trim((string)$value);
-
-        if (mb_strlen($value) > 100) {
-            throw new ErpApiException('INVALID_PARAMETER', "{$field} can be at most 100 characters.", 422);
-        }
-
-        return $value;
     }
 
     private function present(Device $d): array

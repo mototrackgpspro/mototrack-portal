@@ -15,6 +15,7 @@ class TrackController extends BaseController
 {
     const MAX_RANGE = 86400;
     const MAX_PAGE  = 5000;
+    const MAX_PAGES = 500;
 
     public function index(Request $request)
     {
@@ -22,7 +23,7 @@ class TrackController extends BaseController
 
         [$from, $to] = $this->rangeParams($request, self::MAX_RANGE, '24 hours');
 
-        $page     = max(1, (int)$request->input('page', 1));
+        $page     = max(1, min((int)$request->input('page', 1), self::MAX_PAGES));
         $pageSize = (int)$request->input('page_size', 1000);
         $pageSize = max(1, min($pageSize ?: 1000, self::MAX_PAGE));
 

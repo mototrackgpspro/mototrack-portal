@@ -12,10 +12,16 @@ use Closure;
 class ErpErrorHandler
 {
     const TIME_LIMIT = 9;
+    const MAX_BODY   = 10240;
 
     public function handle($request, Closure $next)
     {
         @set_time_limit(self::TIME_LIMIT);
+
+        // the API only needs tiny JSON bodies: refuse anything big before it is read
+        if ((int)$request->headers->get('Content-Length') > self::MAX_BODY || strlen((string)$request->getContent()) > self::MAX_BODY) {
+            return self::error('PAYLOAD_TOO_LARGE', 'The request body can be at most 10 KB.', 413);
+        }
 
         // PHP kills a script that is too slow without any exception: answer with JSON ourselves
         register_shutdown_function(function () {

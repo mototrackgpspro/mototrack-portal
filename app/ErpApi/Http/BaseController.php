@@ -4,6 +4,7 @@ namespace App\ErpApi\Http;
 
 use App\ErpApi\Models\ErpClient;
 use App\ErpApi\Support\ErpApiException;
+use App\ErpApi\Support\ErpSafe;
 use App\ErpApi\Support\ErpTime;
 use Illuminate\Http\Request;
 use Tobuli\Entities\Device;
@@ -23,11 +24,7 @@ abstract class BaseController
 
     protected function findDevice(Request $request, $imei): Device
     {
-        $imei = trim((string)$imei);
-
-        if ($imei === '') {
-            throw new ErpApiException('INVALID_PARAMETER', 'imei is required.', 422);
-        }
+        $imei = ErpSafe::imei($imei);
 
         $device = $this->devices($request)->where('devices.imei', $imei)->first();
 
@@ -43,8 +40,11 @@ abstract class BaseController
     {
         $raw = $request->input('imei');
         $raw = is_array($raw) ? $raw : explode(',', (string)$raw);
+        $raw = array_slice($raw, 0, 200);   // never work on a huge list
 
-        return array_values(array_unique(array_filter(array_map('trim', $raw), 'strlen')));
+        return array_values(array_unique(array_filter(array_map(function ($v) {
+            return is_scalar($v) ? trim((string)$v) : '';
+        }, $raw), 'strlen')));
     }
 
     /** ISO 8601 parameter -> unix seconds */

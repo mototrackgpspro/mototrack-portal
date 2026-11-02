@@ -3,6 +3,7 @@
 namespace App\ErpApi\Console;
 
 use App\ErpApi\Models\ErpClient;
+use App\ErpApi\Support\ErpSafe;
 use App\ErpApi\Support\ErpTime;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
@@ -111,6 +112,15 @@ class ErpDispatchAlertsCommand extends Command
             'speed_kmh' => $event->speed !== null ? round((float)$event->speed, 1) : null,
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
+        // checked again at send time (DNS can change): only the public internet, and we connect to the checked address
+        $target = ErpSafe::resolveWebhook((string)$client->webhook_url);
+
+        if ($target['error']) {
+            $this->error("webhook of client #{$client->id} refused: " . $target['error']);
+
+            return false;
+        }
+
         $ch = curl_init($client->webhook_url);
         curl_setopt_array($ch, [
             CURLOPT_POST           => true,
@@ -118,6 +128,12 @@ class ErpDispatchAlertsCommand extends Command
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT        => 8,
             CURLOPT_CONNECTTIMEOUT => 4,
+            CURLOPT_FOLLOWLOCATION => false,                       // a redirect could lead to an internal address
+            CURLOPT_PROTOCOLS      => CURLPROTO_HTTPS,
+            CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_RESOLVE        => [$target['host'] . ':' . $target['port'] . ':' . $target['ip']],
             CURLOPT_HTTPHEADER     => [
                 'Content-Type: application/json',
                 'X-Event-Id: ' . $event->id,

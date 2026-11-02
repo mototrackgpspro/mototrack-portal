@@ -30,7 +30,7 @@ class ParkingController extends BaseController
 
         [$from, $to] = $this->rangeParams($request, self::MAX_RANGE, '7 days');
 
-        $minDuration = max(30, (int)$request->input('min_duration_sec', 120));
+        $minDuration = max(30, min(86400, (int)$request->input('min_duration_sec', 120)));
 
         $items = [];
 

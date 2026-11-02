@@ -3,6 +3,7 @@
 namespace App\ErpApi\Http;
 
 use App\ErpApi\Models\ErpClient;
+use App\ErpApi\Support\ErpSafe;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\View;
@@ -62,6 +63,10 @@ class ErpClientsAdminController
 
         if (!$user) {
             return back()->withInput()->with('error', 'Choose a customer account.');
+        }
+
+        if (!empty($data['webhook']) && ($problem = ErpSafe::webhookProblem($data['webhook']))) {
+            return back()->withInput()->with('error', $problem);
         }
 
         $secret  = Str::random(40);
@@ -128,6 +133,10 @@ class ErpClientsAdminController
             'webhook' => 'nullable|url|starts_with:https://|max:500',
             'rate'    => 'nullable|integer|min:10|max:2000',
         ]);
+
+        if (!empty($data['webhook']) && ($problem = ErpSafe::webhookProblem($data['webhook']))) {
+            return back()->withInput()->with('error', $problem);
+        }
 
         $client->webhook_url = !empty($data['webhook']) ? $data['webhook'] : null;
 
