@@ -79,11 +79,14 @@
     <a class="rail-item {{ request()->routeIs('admin.objects.*') ? 'active' : '' }}" href="{{ route('admin.objects.index') }}" title="Devices"><i class="fa fa-car"></i><span class="rail-label">Devices</span></a>
 @endif
 @if ($__railUser->isAdmin())
-    <a class="rail-item {{ request()->routeIs('admin.alert_center.*') ? 'active' : '' }}" href="{{ route('admin.alert_center.index') }}" title="Alerts"><i class="fa fa-bell"></i><span class="rail-label">Alerts</span></a>
+    <a class="rail-item {{ request()->routeIs('admin.alert_center.*') ? 'active' : '' }}" href="{{ (Route::has('admin.alert_center.index') ? route('admin.alert_center.index') : route('admin.events.index')) }}" title="Alerts"><i class="fa fa-bell"></i><span class="rail-label">Alerts</span></a>
 @endif
 @if ($__railUser->isAdmin() || ($__railUser->isManager() && $__railUser->canChangeAppearance()))
     <a class="rail-item {{ request()->routeIs('admin.sliders.*') ? 'active' : '' }}" href="{{ route('admin.sliders.index') }}" title="App Sliders"><i class="fa fa-sliders"></i><span class="rail-label">App Sliders</span></a>
 @endif
 @if ($__railUser->isAdmin())
     <a class="rail-item {{ request()->routeIs('admin.device_plan.*') ? 'active' : '' }}" href="{{ route('admin.device_plan.index') }}" title="Monthly Plans"><i class="fa fa-cubes"></i><span class="rail-label">Monthly Plans</span></a>
+@endif
+@if ($__railUser->isAdmin())
+    <a class="rail-item {{ request()->routeIs('admin.erp_clients.*') ? 'active' : '' }}" href="{{ route('admin.erp_clients.index') }}" title="API Clients"><i class="fa fa-plug"></i><span class="rail-label">API Clients</span></a>
 @endif

@@ -791,6 +791,13 @@ Route::group(['as' => 'admin.', 'prefix' => 'admin', 'middleware' => ['auth','au
     Route::get('alert-center', ['as' => 'alert_center.index', 'uses' => 'AlertCenterController@index']);
     Route::get('alert-center/items', ['as' => 'alert_center.items', 'uses' => 'AlertCenterController@items']);
     Route::get('alert-center/address', ['as' => 'alert_center.address', 'uses' => 'AlertCenterController@address']);
+    # MotoTrack: ERP API clients (portal)
+    Route::get('erp-clients', ['as' => 'erp_clients.index', 'uses' => '\App\ErpApi\Http\ErpClientsAdminController@index']);
+    Route::post('erp-clients', ['as' => 'erp_clients.store', 'uses' => '\App\ErpApi\Http\ErpClientsAdminController@store']);
+    Route::post('erp-clients/{id}/secret', ['as' => 'erp_clients.secret', 'uses' => '\App\ErpApi\Http\ErpClientsAdminController@secret']);
+    Route::post('erp-clients/{id}/toggle', ['as' => 'erp_clients.toggle', 'uses' => '\App\ErpApi\Http\ErpClientsAdminController@toggle']);
+    Route::post('erp-clients/{id}/webhook', ['as' => 'erp_clients.webhook', 'uses' => '\App\ErpApi\Http\ErpClientsAdminController@webhook']);
+    Route::post('erp-clients/{id}/delete', ['as' => 'erp_clients.delete', 'uses' => '\App\ErpApi\Http\ErpClientsAdminController@destroy']);
     # Billing
     Route::any('billing/index', ['as' => 'billing.index', 'uses' => 'BillingController@index']);
     Route::any('billing/plans', ['as' => 'billing.plans', 'uses' => 'BillingController@plans']);
