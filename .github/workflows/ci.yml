@@ -64,14 +64,13 @@ jobs:
           echo "$files"
           php scripts/migration-guard.php $files
 
-      - name: Install dependencies
+      - name: Install dependencies (always a clean install from composer.lock)
         run: |
-          if [ ! -f vendor/autoload.php ]; then
-            composer install --no-interaction --prefer-dist --no-progress --no-scripts --ignore-platform-reqs
-          fi
-          if [ ! -x vendor/bin/phpunit ]; then
-            composer install --no-interaction --prefer-dist --no-progress --no-scripts --ignore-platform-reqs
-          fi
+          # Never trust a vendor/ folder that came from git: it can be partial (e.g. missing sendgrid files).
+          rm -rf vendor
+          composer install --no-interaction --prefer-dist --no-progress --no-scripts --ignore-platform-reqs
+          test -f vendor/autoload.php
+          test -x vendor/bin/phpunit
           composer dump-autoload -o --no-scripts --no-interaction
 
       - name: PHP syntax of every project file
