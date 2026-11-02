@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 | Separate from the MotoTrack API (/api/...). Its own tokens, its own controllers.
 | HTTPS + JSON. All times are UTC (ISO 8601).
+
+only for Turbomill / Nawab. Not for MotoTrack.
 */
 Route::prefix('erp-api/v1')->middleware([ErpErrorHandler::class])->group(function () {
 
