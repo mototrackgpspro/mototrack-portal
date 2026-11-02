@@ -179,7 +179,7 @@ class Policy
 
     protected function ownership(User $user, Model $entity)
     {
-        if ($user->isSupervisor()) {
+        if ($user->isGlobalManager()) {
             return true;
         }
 

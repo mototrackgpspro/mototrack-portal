@@ -1053,6 +1053,7 @@ class ClientsController extends BaseController
         PermissionService::GROUP_MANAGER,
         PermissionService::GROUP_OPERATOR,
         PermissionService::GROUP_SUPERVISOR,
+        PermissionService::GROUP_NATIONAL,
     ];
 
     public function createStaff()

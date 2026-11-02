@@ -422,7 +422,7 @@ class User extends AbstractEntity implements
     public function accessibleDevices() {
         // Regional Head (staff module): on the read-only distance report pages only,
         // "my devices" = the vehicles of the customers in his region. Everywhere else unchanged.
-        if (in_array((int) $this->group_id, [7, 9], true)
+        if (in_array((int) $this->group_id, [7], true)
             && app()->providerIsLoaded(\Staff\StaffServiceProvider::class)
             && \Illuminate\Support\Str::is('reports.distance_report_*', (string) optional(request()->route())->getName())
         ) {
@@ -435,7 +435,7 @@ class User extends AbstractEntity implements
                 ->orderBy('devices.name', 'asc');
         }
 
-        if ($this->isAdmin() || $this->isSupervisor()) {
+        if ($this->isAdmin() || $this->isGlobalManager()) {
             $relation = $this->hasMany('Tobuli\Entities\Device', 'user_id', 'id')
                 ->orWhere(function ($query) {
                     $query->whereNull('user_id')->orWhere('user_id', '>', 0);
@@ -469,7 +469,7 @@ class User extends AbstractEntity implements
 
     public function accessibleDevicesWithGroups()
     {
-        if ($this->isAdmin() || $this->isSupervisor()) {
+        if ($this->isAdmin() || $this->isGlobalManager()) {
             return $this->hasMany('Tobuli\Entities\Device', 'user_id', 'id')
                 ->select('devices.*', 'user_device_pivot.group_id')
                 ->orWhere(function ($query) {
@@ -667,9 +667,21 @@ class User extends AbstractEntity implements
         return $this->group_id === 5;
     }
 
+    /** National: works in the normal admin portal like a Manager, but over every region (not one region). */
+    public function isNational()
+    {
+        return (int) $this->group_id === 9;
+    }
+
+    /** Supervisor or National: sees the devices and users of ALL regions. */
+    public function isGlobalManager()
+    {
+        return $this->isSupervisor() || $this->isNational();
+    }
+
     public function isManager()
     {
-        return $this->isReseller() || $this->isOperator() || $this->isSupervisor();
+        return $this->isReseller() || $this->isOperator() || $this->isSupervisor() || $this->isNational();
     }
 
     public function isDemo()
@@ -920,6 +932,13 @@ class User extends AbstractEntity implements
 
         if ($user->isSupervisor()) {
             return $query->where('users.group_id', '!=', 1);
+        }
+
+        // National: every customer of every region, and himself
+        if ($user->isNational()) {
+            return $query->where(function ($q) use ($user) {
+                return $q->where('users.group_id', 2)->orWhere('users.id', $user->id);
+            });
         }
 
         if ($user->isManager()) {

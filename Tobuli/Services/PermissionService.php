@@ -288,12 +288,12 @@ class PermissionService
             case self::GROUP_USER:
             case self::GROUP_REGIONAL_HEAD:
             case self::GROUP_SALES:
-            case self::GROUP_NATIONAL:
                 $role = 'user';
                 break;
             case self::GROUP_MANAGER:
             case self::GROUP_OPERATOR:
             case self::GROUP_SUPERVISOR:
+            case self::GROUP_NATIONAL:
                 $role = 'manager';
                 break;
             case self::GROUP_DEMO:

@@ -118,7 +118,7 @@
 </div>
 
 <div class="mt-section" id="staff-fixed-note" style="display:none">
-    <div class="text-muted">Regional Head, Sales and National use their own staff panel (<code>/staff</code>) with fixed permissions, so there is nothing to tick.</div>
+    <div class="text-muted">Regional Head and Sales use their own staff panel (<code>/staff</code>) with fixed permissions, so there is nothing to tick.</div>
 </div>
 
 <div class="mt-section">
@@ -154,7 +154,7 @@
     $(function () {
         var $m = $('#clients_create_staff');
         var regionRoles = ['3', '7', '8'];
-        var permRoles = ['3', '5', '6'];
+        var permRoles = ['3', '5', '6', '9'];
         var permsUrl = '{{ route("admin.clients.get_permissions_table") }}';
         var origRole = '{{ (int) $item->group_id }}';
         var userId = '{{ $item->id }}';
@@ -162,7 +162,7 @@
         function syncRole() {
             var r = String($('#staff_role_id').val() || '');
             $('#staff-region-row').toggle(regionRoles.indexOf(r) !== -1);
-            $('#staff-fixed-note').toggle(r === '7' || r === '8' || r === '9');
+            $('#staff-fixed-note').toggle(r === '7' || r === '8');
 
             if (permRoles.indexOf(r) !== -1) {
                 $('#staff-perms-section').show();

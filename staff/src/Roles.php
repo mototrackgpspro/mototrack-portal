@@ -5,7 +5,7 @@ namespace Staff;
 use Tobuli\Entities\User;
 
 /**
- * The two staff roles added by this module (stored in users.group_id like the built-in roles).
+ * The staff roles of this module (National now works in the normal admin portal like a Manager over all regions, so it is not confined to /staff) (stored in users.group_id like the built-in roles).
  */
 class Roles
 {
@@ -16,7 +16,7 @@ class Roles
 
     public static function isStaff($user): bool
     {
-        return $user instanceof User && in_array((int) $user->group_id, [self::REGIONAL_HEAD, self::SALES, self::NATIONAL], true);
+        return $user instanceof User && in_array((int) $user->group_id, [self::REGIONAL_HEAD, self::SALES], true);
     }
 
     /** Regional Head or National: the "head" pages (customers, vehicles, payments, reports). */

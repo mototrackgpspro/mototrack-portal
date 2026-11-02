@@ -15,6 +15,11 @@ class UserPolicy extends Policy
             return true;
         }
 
+        // National: every customer (User role) of every region, and himself; not other staff
+        if ($user->isNational() && (int) $entity->group_id === 2) {
+            return true;
+        }
+
         if ($user->isManager() && $user->id == $entity->manager_id)
             return true;
 

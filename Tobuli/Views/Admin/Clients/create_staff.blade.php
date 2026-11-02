@@ -157,7 +157,7 @@
     $(function () {
         var $m = $('#clients_create_staff');
         var regionRoles = ['3', '7', '8'];
-        var permRoles = ['3', '5', '6'];
+        var permRoles = ['3', '5', '6', '9'];
         var permsUrl = '{{ route("admin.clients.get_permissions_table") }}';
 
         function syncRole() {
