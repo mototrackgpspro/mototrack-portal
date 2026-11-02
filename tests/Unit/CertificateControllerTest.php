@@ -65,6 +65,7 @@ class CertificateControllerTest extends TestCase
         $property->setAccessible(true);
         $property->setValue($controller, new class {
             public function perm($resource, $action) { return true; }
+            public function isAdmin() { return true; }
             public function accessibleDevices() {
                 return new class {
                     public function with($relations) { return $this; }
