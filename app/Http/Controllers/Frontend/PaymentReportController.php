@@ -78,6 +78,9 @@ class PaymentReportController extends Controller
                 $join->on('ls.order_id', '=', 'orders.id');
             })
             ->leftJoin('subscriptions', 'subscriptions.id', '=', 'ls.subscription_id')
+            // a payment taken by an Admin / National user (no DGePay) is saved with the receiver as the subscription user
+            ->leftJoin('users as rcv', 'rcv.id', '=', 'subscriptions.user_id')
+            ->leftJoin('clients as rcl', 'rcl.id', '=', 'rcv.client_id')
             ->where('orders.entity_type', 'device')
             ->whereNotNull('orders.paid_at')
             ->select(
@@ -95,6 +98,9 @@ class PaymentReportController extends Controller
                 'subscriptions.gateway',
                 'subscriptions.gateway_id',
                 'subscriptions.expiration_date as valid_until',
+                'rcv.email as receiver_email',
+                'rcv.phone_number as receiver_phone',
+                DB::raw("TRIM(CONCAT(COALESCE(rcl.first_name, ''), ' ', COALESCE(rcl.last_name, ''))) AS receiver_name"),
                 DB::raw("TRIM(CONCAT(COALESCE(clients.first_name, ''), ' ', COALESCE(clients.last_name, ''))) AS customer_name")
             );
 
@@ -114,7 +120,7 @@ class PaymentReportController extends Controller
         }
 
         // admin sees every payment (and can pick a customer); other users see the payments for their own devices
-        $isAdmin = $this->user->isAdmin();
+        $isAdmin = $this->user->isAdmin() || $this->user->isNational();
         $ownerId = $isAdmin ? $customerId : (int) $this->user->id;
 
         if (!$isAdmin) {
@@ -144,6 +150,9 @@ class PaymentReportController extends Controller
 
             $validUntil = $row->valid_until ?: $row->device_expiration;
 
+            // direct payment = recorded by an Admin / National user without DGePay (transaction id MOTO-<order>-adm...)
+            $direct = strpos((string) $row->gateway_id, '-adm') !== false;
+
             $rows[] = [
                 'order_id'      => (int) $row->order_id,
                 'device_id'     => (int) $row->device_id,
@@ -154,7 +163,9 @@ class PaymentReportController extends Controller
                 'plan'          => $row->plan_title ?: '-',
                 'paid_at'       => Carbon::parse($row->paid_at)->format('Y-m-d h:i A'),
                 'valid_until'   => $this->dateOrDash($validUntil),
-                'method'        => $row->gateway ? ucfirst($row->gateway) : '-',
+                'method'        => $direct ? 'Direct' : ($row->gateway ? ucfirst($row->gateway) : '-'),
+                // who took the payment: only for direct payments (Admin / National); DGePay payments are online
+                'received_by'   => $direct ? ($row->receiver_name ?: ($row->receiver_email ?: ($row->receiver_phone ?: 'Admin'))) : '-',
                 'transaction'   => $row->gateway_id ?: '-',
                 'amount'        => number_format($amount, 2),
             ];

@@ -292,6 +292,7 @@
                     <th>Plan</th>
                     <th>Valid Until</th>
                     <th>Method</th>
+                    <th>Received By</th>
                     <th>Transaction ID</th>
                     <th class="num">Amount</th>
                 </tr>
@@ -309,19 +310,20 @@
                         <td>{{ $row['plan'] }}</td>
                         <td style="white-space:nowrap">{{ $row['valid_until'] }}</td>
                         <td><span class="status-badge status-paid">{{ $row['method'] }}</span></td>
+                        <td>{{ $row['received_by'] }}</td>
                         <td style="font-size:12px">{{ $row['transaction'] }}</td>
                         <td class="num" style="white-space:nowrap">{{ $currency }} {{ $row['amount'] }}</td>
                     </tr>
                 @empty
                     <tr>
-                        <td class="no-data" colspan="10">{!! trans('admin.no_data') !!}</td>
+                        <td class="no-data" colspan="11">{!! trans('admin.no_data') !!}</td>
                     </tr>
                 @endforelse
                 </tbody>
 
                 <tfoot>
                 <tr>
-                    <td colspan="9">Total Paid Amount ({{ number_format($paymentsCount) }} payments)</td>
+                    <td colspan="10">Total Paid Amount ({{ number_format($paymentsCount) }} payments)</td>
                     <td class="num" style="white-space:nowrap">{{ $currency }} {{ number_format($totalPaidAmount, 2) }}</td>
                 </tr>
                 </tfoot>
