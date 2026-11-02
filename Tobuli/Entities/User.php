@@ -422,7 +422,7 @@ class User extends AbstractEntity implements
     public function accessibleDevices() {
         // Regional Head (staff module): on the read-only distance report pages only,
         // "my devices" = the vehicles of the customers in his region. Everywhere else unchanged.
-        if ((int) $this->group_id === 7
+        if (in_array((int) $this->group_id, [7, 9], true)
             && app()->providerIsLoaded(\Staff\StaffServiceProvider::class)
             && \Illuminate\Support\Str::is('reports.distance_report_*', (string) optional(request()->route())->getName())
         ) {

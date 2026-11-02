@@ -134,6 +134,7 @@ return array(
     'group_6' => 'Supervisor',
     'group_7' => 'Regional Head',
     'group_8' => 'Sales',
+    'group_9' => 'National',
     'user_created_before_days' => 'User created before days',
     'reminders_trans' => 'Reminders translations',
     'passwords_trans' => 'Passwords translations',

@@ -1038,6 +1038,7 @@ class ClientsController extends BaseController
         PermissionService::GROUP_SUPERVISOR      => 'Supervisor',
         PermissionService::GROUP_REGIONAL_HEAD   => 'Regional Head',
         PermissionService::GROUP_SALES           => 'Sales',
+        PermissionService::GROUP_NATIONAL        => 'National',
     ];
 
     /** Roles that work inside one region, so a region is required for them. */

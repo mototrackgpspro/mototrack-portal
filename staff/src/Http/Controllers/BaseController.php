@@ -22,6 +22,7 @@ abstract class BaseController extends Controller
             view()->share('staffRole', Roles::label($this->user));
             view()->share('isHead', Roles::isRegionalHead($this->user));
             view()->share('isSales', Roles::isSales($this->user));
+            view()->share('canEdit', Roles::canEdit($this->user));
 
             return $next($request);
         });

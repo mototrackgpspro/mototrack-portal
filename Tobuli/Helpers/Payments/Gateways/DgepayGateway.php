@@ -558,6 +558,54 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
         return $paymentUrl;
     }
 
+    /**
+     * MotoTrack: payment recorded by an ADMIN, without going to DGePay.
+     * Writes exactly the same data as a DGePay payment (a subscription per order with the "dgepay" gateway and a
+     * "MOTO-..." transaction id, orders marked paid, devices activated with the new expiry date), so reports,
+     * the success page and the payment history show it like any other payment.
+     * Call it inside a database transaction: if any device cannot be activated it throws, and nothing is saved.
+     *
+     * @param Order[] $orders
+     * @return string the transaction id
+     */
+    public function recordAdminPayment(array $orders, $user): string
+    {
+        $orders = array_values($orders);
+
+        if (empty($orders)) {
+            throw new Exception('No orders to pay');
+        }
+
+        $unique_txn_id = "MOTO-" . $orders[0]->id . "-adm" . uniqid();
+
+        $subscriptions = [];
+
+        foreach ($orders as $i => $order) {
+            $subscriptions[] = $this->storeSubscription($user, $order, $i === 0 ? $unique_txn_id : $unique_txn_id . '-D' . $i);
+        }
+
+        foreach ($subscriptions as $subscription) {
+            if (!$this->activateOrderOnce($subscription)) {
+                throw new Exception('Device activation failed for order ' . $subscription->order_id);
+            }
+        }
+
+        return $unique_txn_id;
+    }
+
+    /** MotoTrack: after an admin payment is saved - writes the log line and sends the customer SMS (same as DGePay). */
+    public function notifyPaid(string $unique_txn_id): void
+    {
+        $main = Subscription::where('gateway', 'dgepay')->where('gateway_id', $unique_txn_id)->with('order')->first();
+
+        if (!$main) {
+            return;
+        }
+
+        $this->logRenewals($unique_txn_id);
+        $this->sendPaymentSms($main);
+    }
+
     /** MotoTrack (mobile app): the main + linked subscriptions of a payment, for the result screen. */
     public function paymentSubscriptions($unique_txn_id)
     {

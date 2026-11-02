@@ -1434,6 +1434,7 @@ function listsTranslations()
         '4' => trans('admin.group_4'),
         '7' => trans('admin.group_7'),
         '8' => trans('admin.group_8'),
+        '9' => trans('admin.group_9'),
     ]);
 
     Config::set('tobuli.units_of_distance', [

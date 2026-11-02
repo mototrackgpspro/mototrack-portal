@@ -34,7 +34,7 @@ class DashboardController extends BaseController
 
         return view('staff::dashboard', [
             'region'       => $this->scope->regionTitle(),
-            'hasRegion'    => (bool) $this->scope->regionId(),
+            'hasRegion'    => $this->scope->hasScope(),
             'customers'    => count($this->scope->customerIds()),
             'vehicles'     => count($deviceIds),
             'due'          => count($due),

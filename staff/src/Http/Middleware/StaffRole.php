@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Auth;
 use Staff\Roles;
 
 /**
- * Route guard: staff.role:head | staff.role:sales | staff.role:any
+ * Route guard: staff.role:head | staff.role:editor | staff.role:sales | staff.role:any
  */
 class StaffRole
 {
@@ -16,6 +16,7 @@ class StaffRole
         $user = Auth::user();
 
         $ok = ($role === 'head' && Roles::isRegionalHead($user))
+            || ($role === 'editor' && Roles::canEdit($user))
             || ($role === 'sales' && Roles::isSales($user))
             || ($role === 'any' && Roles::isStaff($user));
 

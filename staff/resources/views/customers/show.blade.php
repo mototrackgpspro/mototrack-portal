@@ -59,7 +59,7 @@
                             <td>@include('staff::partials.vehicle_badges', ['v' => $v, 'part' => 'account'])</td>
                             <td>@include('staff::partials.vehicle_badges', ['v' => $v, 'part' => 'payment'])</td>
                             @if ($isHead)
-                                <td class="staff-actions"><a class="staff-btn staff-btn-edit" title="Edit icon / plate" href="{{ route('staff.vehicles.edit', $v['id']) }}"><i class="fa fa-pencil"></i> Edit</a></td>
+                                <td class="staff-actions">@if ($canEdit)<a class="staff-btn staff-btn-edit" title="Edit icon / plate" href="{{ route('staff.vehicles.edit', $v['id']) }}"><i class="fa fa-pencil"></i> Edit</a>@endif</td>
                             @endif
                         </tr>
                     @empty

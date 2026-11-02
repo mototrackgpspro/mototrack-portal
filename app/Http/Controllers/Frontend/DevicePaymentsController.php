@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Frontend;
 use App\Http\Controllers\Controller;
 use Exception;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redirect;
 use Illuminate\Support\Facades\Validator;
 use Tobuli\Entities\Device;
@@ -17,6 +18,11 @@ use Tobuli\Helpers\Payments\Gateways\DgepayGateway;
  * Customer "Pay for Devices": the logged-in user selects one or more of his own devices,
  * picks a device plan and pays the total in one DGePay payment.
  * All selected devices are activated when DGePay confirms the payment.
+ *
+ * Plans follow the USER, not the device type: a normal user sees the plans assigned to him
+ * (Admin -> Users -> Device plans, or every plan when none is assigned); for a device paid by an admin or a manager
+ * the plans of the device's customer apply. When the logged-in user is an ADMIN the payment is recorded directly
+ * (same data as a DGePay payment) and DGePay is not used.
  */
 class DevicePaymentsController extends Controller
 {
@@ -35,17 +41,20 @@ class DevicePaymentsController extends Controller
             $devices = $extra->concat($devices)->values();
         }
 
-        $plans = DevicePlan::active()->with('deviceTypes:id')->orderBy('price')->get();
+        // normal user: only his plans; admin / manager: every plan, limited per device by the device's customer
+        $plans = $this->payerIsStaff()
+            ? DevicePlan::active()->orderBy('price')->get()
+            : DevicePlan::active()->forUser($this->user)->orderBy('price')->get();
 
-        // which of the user's devices each plan can be used for (plans can be limited to device types)
+        $planIdsByDevice = $this->planIdsByDevice($devices->pluck('id')->all());
+
+        // which of the listed devices each plan can be used for
         $allowed = [];
 
         foreach ($plans as $plan) {
-            $typeIds = $plan->deviceTypes->pluck('id')->all();
-
             $allowed[$plan->id] = $devices
-                ->filter(function ($device) use ($typeIds) {
-                    return empty($typeIds) || in_array($device->device_type_id, $typeIds);
+                ->filter(function ($device) use ($plan, $planIdsByDevice) {
+                    return in_array((int) $plan->id, $planIdsByDevice[(int) $device->id] ?? [], true);
                 })
                 ->pluck('id')
                 ->values()
@@ -58,6 +67,7 @@ class DevicePaymentsController extends Controller
             'allowed'  => $allowed,
             'currency' => settings('currency.symbol'),
             'selected' => $selected,
+            'isAdmin'  => $this->user->isAdmin(),
         ]);
     }
 
@@ -98,9 +108,11 @@ class DevicePaymentsController extends Controller
                 ->with('message', trans('front.plan_not_found'));
         }
 
-        // the plan must be available for every selected device (same rule as the single-device flow)
+        // the plan must be available for every selected device (plans follow the user, not the device type)
+        $planIdsByDevice = $this->planIdsByDevice($devices->pluck('id')->all());
+
         foreach ($devices as $device) {
-            if (!DevicePlan::active()->forDevice($device)->where('id', $plan->id)->exists()) {
+            if (!in_array((int) $plan->id, $planIdsByDevice[(int) $device->id] ?? [], true)) {
                 return Redirect::route('payments.devices')
                     ->withInput()
                     ->with('message', "The plan \"{$plan->title}\" is not available for \"{$device->name}\".");
@@ -111,18 +123,47 @@ class DevicePaymentsController extends Controller
         $quantity = max(1, min(12, (int) $request->input('quantity', 1)));
         $price    = round((float) $plan->price * $quantity, 2);
 
-        $orders = [];
+        $makeOrders = function () use ($devices, $plan, $price) {
+            $orders = [];
 
-        foreach ($devices as $device) {
-            $orders[] = Order::create([
-                'user_id'     => $this->user->id,
-                'plan_id'     => $plan->id,
-                'plan_type'   => 'device_plan',
-                'price'       => $price,
-                'entity_id'   => $device->id,
-                'entity_type' => 'device',
-            ]);
+            foreach ($devices as $device) {
+                $orders[] = Order::create([
+                    'user_id'     => $this->user->id,
+                    'plan_id'     => $plan->id,
+                    'plan_type'   => 'device_plan',
+                    'price'       => $price,
+                    'entity_id'   => $device->id,
+                    'entity_type' => 'device',
+                ]);
+            }
+
+            return $orders;
+        };
+
+        // Admin: no DGePay. The payment is recorded as paid and the devices are activated right away.
+        if ($this->user->isAdmin()) {
+            try {
+                $gateway = new DgepayGateway();
+
+                $txn = DB::transaction(function () use ($makeOrders, $gateway) {
+                    return $gateway->recordAdminPayment($makeOrders(), $this->user);
+                });
+            } catch (Exception $exception) {
+                \Log::error('DevicePayments admin payment error: ' . $exception->getMessage());
+
+                return Redirect::route('payments.devices')
+                    ->withInput()
+                    ->with('message', 'The payment could not be saved, nothing was changed. Please try again.');
+            }
+
+            \Log::info('DevicePayments: admin payment recorded', ['txn' => $txn, 'admin_id' => $this->user->id, 'devices' => $devices->pluck('id')->all()]);
+
+            $gateway->notifyPaid($txn);
+
+            return Redirect::route('payments.devices.success', ['txn' => $txn]);
         }
+
+        $orders = $makeOrders();
 
         try {
             return (new DgepayGateway())->checkoutMultiple($orders, $this->user);
@@ -188,6 +229,62 @@ class DevicePaymentsController extends Controller
             'txn'      => $txn,
             'currency' => settings('currency.symbol'),
         ]);
+    }
+
+    /** Admin and managers (reseller / operator / supervisor) pay for other people's devices. */
+    private function payerIsStaff(): bool
+    {
+        return $this->user->isAdmin() || $this->user->isManager();
+    }
+
+    /**
+     * [device id => ids of the active plans that may be used for it].
+     * Normal user: his own plans for every device. Admin / manager: the plans of the device's customer
+     * (every plan when the device has no customer or the customer has no plan assigned).
+     */
+    private function planIdsByDevice(array $deviceIds): array
+    {
+        $cache  = [];
+        $planIds = function (\Tobuli\Entities\User $user) use (&$cache) {
+            return $cache[$user->id] ?? ($cache[$user->id] = DevicePlan::active()->forUser($user)->pluck('id')->map(function ($id) { return (int) $id; })->all());
+        };
+
+        $all = DevicePlan::active()->pluck('id')->map(function ($id) { return (int) $id; })->all();
+        $out = [];
+
+        if (!$this->payerIsStaff()) {
+            $mine = $planIds($this->user);
+
+            foreach ($deviceIds as $id) {
+                $out[(int) $id] = $mine;
+            }
+
+            return $out;
+        }
+
+        $owners = DB::table('user_device_pivot')
+            ->join('users', 'users.id', '=', 'user_device_pivot.user_id')
+            ->whereIn('user_device_pivot.device_id', $deviceIds ?: [0])
+            ->where('users.group_id', 2)
+            ->whereNull('users.deleted_at')
+            ->orderBy('users.id')
+            ->get(['user_device_pivot.device_id', 'users.id as user_id']);
+
+        $ownerOf = [];
+
+        foreach ($owners as $row) {
+            $ownerOf[(int) $row->device_id] = $ownerOf[(int) $row->device_id] ?? (int) $row->user_id;
+        }
+
+        $users = \Tobuli\Entities\User::whereIn('id', array_values($ownerOf) ?: [0])->get()->keyBy('id');
+
+        foreach ($deviceIds as $id) {
+            $owner = $users->get($ownerOf[(int) $id] ?? 0);
+
+            $out[(int) $id] = $owner ? $planIds($owner) : $all;
+        }
+
+        return $out;
     }
 
     /**

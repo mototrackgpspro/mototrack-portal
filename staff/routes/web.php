@@ -20,9 +20,13 @@ Route::group(['prefix' => 'staff', 'as' => 'staff.', 'middleware' => ['auth', 's
     // Regional Head only
     Route::group(['middleware' => 'staff.role:head'], function () {
         Route::get('vehicles', [VehiclesController::class, 'index'])->name('vehicles.index');
+        Route::get('payments', [PaymentsController::class, 'index'])->name('payments.index');
+    });
+
+    // Regional Head only (National is read-only)
+    Route::group(['middleware' => 'staff.role:editor'], function () {
         Route::get('vehicles/{id}/edit', [VehiclesController::class, 'edit'])->name('vehicles.edit')->where('id', '[0-9]+');
         Route::put('vehicles/{id}', [VehiclesController::class, 'update'])->name('vehicles.update')->where('id', '[0-9]+');
-        Route::get('payments', [PaymentsController::class, 'index'])->name('payments.index');
     });
 
     // Sales only

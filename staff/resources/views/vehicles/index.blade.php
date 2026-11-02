@@ -67,7 +67,9 @@
                             <td>@include('staff::partials.vehicle_badges', ['v' => $v, 'part' => 'account'])</td>
                             <td>@include('staff::partials.vehicle_badges', ['v' => $v, 'part' => 'payment'])</td>
                             <td class="staff-actions">
+                                @if ($canEdit)
                                 <a class="staff-btn staff-btn-edit" title="Edit icon / plate" href="{{ route('staff.vehicles.edit', $v['id']) }}"><i class="fa fa-pencil"></i> Edit</a>
+                                @endif
                                 @if ($v['owner_id'])
                                     <a class="staff-btn staff-btn-pay" href="{{ route('staff.pay.create', ['customer_id' => $v['owner_id'], 'device_id' => [$v['id']]]) }}"><i class="fa fa-money"></i> Pay</a>
                                 @endif

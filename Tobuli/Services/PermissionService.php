@@ -15,6 +15,7 @@ class PermissionService
     const GROUP_SUPERVISOR = 6;
     const GROUP_REGIONAL_HEAD = 7;
     const GROUP_SALES = 8;
+    const GROUP_NATIONAL = 9;
 
     public function addToAll($name)
     {
@@ -287,6 +288,7 @@ class PermissionService
             case self::GROUP_USER:
             case self::GROUP_REGIONAL_HEAD:
             case self::GROUP_SALES:
+            case self::GROUP_NATIONAL:
                 $role = 'user';
                 break;
             case self::GROUP_MANAGER:

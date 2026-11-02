@@ -35,6 +35,18 @@ class Scope
         return $this->staff;
     }
 
+    /** National: sees every region. */
+    public function isNational(): bool
+    {
+        return Roles::isNational($this->staff);
+    }
+
+    /** True when the user has something to see (a region, or National). */
+    public function hasScope(): bool
+    {
+        return $this->isNational() || (bool) $this->regionId();
+    }
+
     public function regionId(): ?int
     {
         return $this->staff->region_id ? (int) $this->staff->region_id : null;
@@ -42,6 +54,10 @@ class Scope
 
     public function regionTitle(): string
     {
+        if ($this->isNational()) {
+            return 'All regions';
+        }
+
         return optional($this->staff->region)->title ?? '';
     }
 
@@ -58,6 +74,12 @@ class Scope
     public function regionCustomerIds(): array
     {
         return $this->remember('region_customers', function () {
+            if ($this->isNational()) {
+                return DB::table('users')
+                    ->where('group_id', self::CUSTOMER_GROUP)
+                    ->pluck('id')->map('intval')->all();
+            }
+
             if (!$this->regionId()) {
                 return [];
             }
@@ -111,6 +133,11 @@ class Scope
     public function deviceIds(): array
     {
         return $this->remember('devices', function () {
+            if ($this->isNational()) {
+                // every vehicle in the system
+                return DB::table('devices')->pluck('id')->map('intval')->all();
+            }
+
             return $this->devicesOfCustomers($this->customerIds());
         });
     }

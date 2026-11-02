@@ -123,7 +123,7 @@
         <div class="pay-hero">
             <div>
                 <h2>Pay for Devices</h2>
-                <p>Select your vehicles, choose a plan and pay securely with DGePay.</p>
+                <p>{{ !empty($isAdmin) ? 'Select vehicles, choose a plan and record the payment. It is saved as paid and the vehicles are activated right away.' : 'Select your vehicles, choose a plan and pay securely with DGePay.' }}</p>
             </div>
             <div class="steps"><span>1. Vehicles</span><span>2. Plan</span><span>3. Pay</span></div>
         </div>
@@ -214,7 +214,7 @@
                     </div>
 
                     <button type="submit" class="pay-btn" id="payBtn" disabled>
-                        <i class="fa fa-lock"></i>&nbsp; Pay with DGePay
+                        <i class="fa fa-lock"></i>&nbsp; {{ !empty($isAdmin) ? 'Mark as paid & activate' : 'Pay with DGePay' }}
                     </button>
                     <div class="pay-hint" id="payHint">Select at least one vehicle and a plan.</div>
                 </div>
@@ -232,6 +232,7 @@
 
             var allowed  = {!! json_encode($allowed) !!};      // plan id => device ids the plan can be used for
             var currency = {!! json_encode((string) $currency) !!};
+            var adminPay = {!! json_encode(!empty($isAdmin)) !!};   // admin: no DGePay, payment is saved as paid
             var $rows  = $form.find('.dev-row');
             var $plans = $form.find('.plan-opt');
             var $all   = $('#devAll');
@@ -341,7 +342,7 @@
                 $hint.toggleClass('is-warning', warn).text(
                     notice ||
                     (!ids.length ? 'Select at least one vehicle.' :
-                    (!$plan.length ? 'Choose a plan.' : 'You will be redirected to DGePay to complete the payment.'))
+                    (!$plan.length ? 'Choose a plan.' : (adminPay ? 'The payment will be saved as paid and the vehicles activated now.' : 'You will be redirected to DGePay to complete the payment.')))
                 );
             }
 
@@ -389,7 +390,7 @@
                 if ($btn.prop('disabled')) { e.preventDefault(); return; }
                 $qty.val(qty());
                 busy = true;
-                $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i>&nbsp; Redirecting to DGePay...');
+                $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i>&nbsp; ' + (adminPay ? 'Saving...' : 'Redirecting to DGePay...'));
             });
 
             update();
