@@ -242,17 +242,25 @@ class ObjectsController extends BaseController
             'id'     => 'required|array',
             'id.*'   => 'integer',
             'active' => 'required|boolean',
+            'expiration_date' => 'nullable|date_format:Y-m-d',
         ]);
 
         if ($validator->fails()) {
             throw new ValidationException($validator->messages());
         }
 
+        $update = ['devices.active' => $this->data['active']];
+
+        // Activation with a new expiry date: every selected device gets that date (end of day)
+        if ($this->data['active'] && !empty($this->data['expiration_date'])) {
+            $update['devices.expiration_date'] = $this->data['expiration_date'] . ' 23:59:59';
+        }
+
         $this->user
             ->accessibleDevices()
             ->whereIn('id', $this->data['id'])
             ->clearOrdersBy()
-            ->update(['devices.active' => $this->data['active']]);
+            ->update($update);
 
         $devices = $this->user
             ->accessibleDevices()
