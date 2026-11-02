@@ -30,12 +30,12 @@ class ErpClientCommand extends Command
     public function handle()
     {
         switch ($this->argument('action')) {
-            case 'create':  return $this->create();
-            case 'list':    return $this->list();
-            case 'secret':  return $this->secret();
-            case 'webhook': return $this->webhook();
-            case 'disable': return $this->toggle(false);
-            case 'enable':  return $this->toggle(true);
+            case 'create':  return $this->doCreate();
+            case 'list':    return $this->doList();
+            case 'secret':  return $this->doSecret();
+            case 'webhook': return $this->doWebhook();
+            case 'disable': return $this->doToggle(false);
+            case 'enable':  return $this->doToggle(true);
         }
 
         $this->error('Unknown action. Use: create, list, secret, webhook, disable, enable.');
@@ -43,7 +43,7 @@ class ErpClientCommand extends Command
         return 1;
     }
 
-    private function create()
+    private function doCreate()
     {
         $user = User::find((int)$this->option('user'));
 
@@ -83,7 +83,7 @@ class ErpClientCommand extends Command
         return 0;
     }
 
-    private function list()
+    private function doList()
     {
         $rows = ErpClient::with('user')->orderBy('id')->get()->map(function ($c) {
             return [$c->id, $c->client_id, $c->name, $c->user_id, $c->user ? $c->user->devices()->count() : 0,
@@ -95,7 +95,7 @@ class ErpClientCommand extends Command
         return 0;
     }
 
-    private function find(): ?ErpClient
+    private function doFind(): ?ErpClient
     {
         $c = ErpClient::where('client_id', $this->option('id'))->first();
 
@@ -106,9 +106,9 @@ class ErpClientCommand extends Command
         return $c;
     }
 
-    private function secret()
+    private function doSecret()
     {
-        if (!$c = $this->find()) {
+        if (!$c = $this->doFind()) {
             return 1;
         }
 
@@ -123,9 +123,9 @@ class ErpClientCommand extends Command
         return 0;
     }
 
-    private function webhook()
+    private function doWebhook()
     {
-        if (!$c = $this->find()) {
+        if (!$c = $this->doFind()) {
             return 1;
         }
 
@@ -145,9 +145,9 @@ class ErpClientCommand extends Command
         return 0;
     }
 
-    private function toggle(bool $on)
+    private function doToggle(bool $on)
     {
-        if (!$c = $this->find()) {
+        if (!$c = $this->doFind()) {
             return 1;
         }
 
