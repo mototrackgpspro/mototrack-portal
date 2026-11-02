@@ -25,7 +25,7 @@
             {!! tableHeaderSort($items->sorting, 'devices.name', 'validation.attributes.name') !!}
             {!! tableHeader('Customer') !!}
             {!! tableHeaderSort($items->sorting, 'devices.imei', 'validation.attributes.imei') !!}
-            {!! tableHeader('Phone') !!}
+            {!! tableHeader('Device Phone') !!}
             {!! tableHeaderSort($items->sorting, 'traccar_devices.protocol', 'validation.attributes.device_protocol') !!}
             {!! tableHeader('global.online', 'style="text-align:center;"') !!}
             {!! tableHeaderSort($items->sorting, 'traccar_devices.server_time', 'admin.last_connection') !!}
@@ -80,7 +80,7 @@
                             <div title="{{ $mtu->email }}">
                                 <b>{{ $mtName !== '' ? $mtName : $mtu->email }}</b>
                                 @if ($mtu->phone_number)
-                                    <div class="text-muted" style="font-size:12px">{{ $mtu->phone_number }}</div>
+                                    <div style="font-size:12px;font-weight:bold;color:#000">{{ $mtu->phone_number }}</div>
                                 @endif
                             </div>
                         @endforeach
