@@ -37,6 +37,37 @@ class DevicesSidebarController extends AbstractSidebarItemsController
         return parent::items();
     }
 
+    /**
+     * MotoTrack: device counters of the list (all devices of the account, also the ones that never
+     * connected). Expired devices are not counted; "not connected" devices count as offline.
+     */
+    public function counts()
+    {
+        $this->resolveUserFilter();
+        $this->filterAll = true;
+
+        $result = ['all' => 0, 'online' => 0, 'offline' => 0, 'expired' => 0];
+
+        $this->getGroupItemsQuery(0, null)->get()->each(function ($device) use (&$result) {
+            if ($device->isExpired()) {
+                $result['expired']++;
+                return;
+            }
+
+            $status = $device->getStatus();
+
+            if ($status === Device::STATUS_OFFLINE || $status === Device::STATUS_BLOCKED) {
+                $result['offline']++;
+            } else {
+                $result['online']++;
+            }
+
+            $result['all']++;
+        });
+
+        return response()->json($result);
+    }
+
     public function groups()
     {
         $this->resolveUserFilter();
@@ -77,6 +108,52 @@ class DevicesSidebarController extends AbstractSidebarItemsController
             $result->appends(['user_id' => request('user_id')]);
 
         return $result;
+    }
+
+    /**
+     * MotoTrack: the map sidebar search also finds a device by its customer - name, phone or
+     * email - and by device id or customer id, besides the usual device name, IMEI, plate number, SIM.
+     */
+    protected function applySearch($query, $search)
+    {
+        $search = trim((string) $search);
+
+        if ($search === '') {
+            return $query;
+        }
+
+        $like = '%' . addcslashes($search, '%_\\') . '%';
+        $isId = ctype_digit($search);
+
+        return $query->where(function ($q) use ($search, $like, $isId) {
+            // device name, IMEI, plate number, SIM number ... (Device::$searchable)
+            $q->where(function ($q) use ($search) {
+                $q->search($search);
+            });
+
+            if ($isId) {
+                $q->orWhere('devices.id', (int) $search);
+            }
+
+            // customer attached to the device
+            $q->orWhereHas('users', function ($u) use ($search, $like, $isId) {
+                $u->where(function ($u) use ($search, $like, $isId) {
+                    $u->where('users.phone_number', 'like', $like)
+                        ->orWhere('users.alt_phone_number', 'like', $like)
+                        ->orWhere('users.email', 'like', $like)
+                        ->orWhere('users.username', 'like', $like)
+                        ->orWhereHas('client', function ($c) use ($like) {
+                            $c->where('first_name', 'like', $like)
+                                ->orWhere('last_name', 'like', $like)
+                                ->orWhereRaw("CONCAT_WS(' ', first_name, last_name) LIKE ?", [$like]);
+                        });
+
+                    if ($isId) {
+                        $u->orWhere('users.id', (int) $search);
+                    }
+                });
+            });
+        });
     }
 
     private function resolveUserFilter()
@@ -121,7 +198,7 @@ class DevicesSidebarController extends AbstractSidebarItemsController
                 }]);
 
             if ($search) {
-                $query->search($search);
+                $this->applySearch($query, $search);
             }
 
             if ($this->filterAll) {
@@ -160,7 +237,7 @@ class DevicesSidebarController extends AbstractSidebarItemsController
             }]);
 
         if ($search) {
-            $query->search($search);
+            $this->applySearch($query, $search);
         }
 
         //optimization form db index

@@ -63,6 +63,8 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         return ['status' => settings('main_settings.allow_users_registration') ? 1 : 0];
     });
     Route::get('app-settings', ['as' => 'api.app_settings', 'uses' => 'V1\AppSettingsController@index']);
+    // device picture coloured with a status colour, the same look as the web map (mobile app map markers)
+    Route::get('device-icon', ['as' => 'api.device_icon', 'uses' => 'V1\DeviceIconController@show'])->middleware('throttle:600,1');
     Route::get('legal-pages', ['as' => 'api.legal_pages.index', 'uses' => 'V1\LegalPagesController@index']);
     Route::get('legal-pages/{slug}', ['as' => 'api.legal_pages.show', 'uses' => 'V1\LegalPagesController@show']);
     Route::any('register', ['as' => 'api.register', 'uses' => 'ApiController@RegistrationController#store']);
@@ -70,6 +72,12 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
     # Amar Team (sales / inventory): approved sales push the customer, device and SIM here (signed webhook)
     # No throttle here: it needs the cache (Redis) and the request is already protected by the HMAC signature
     Route::post('webhooks/amar-team', ['as' => 'api.webhooks.amar_team', 'uses' => 'AmarTeamWebhookController@handle']);
+    # Active device plans for the Amar Team sale form (signed the same way, empty body)
+    Route::get('webhooks/amar-team/device-plans', ['as' => 'api.webhooks.amar_team.device_plans', 'uses' => 'AmarTeamWebhookController@devicePlans']);
+    # Paid device renewals (app payments) for the Amar Team payment sync (signed the same way, read only)
+    Route::get('webhooks/amar-team/payments', ['as' => 'api.webhooks.amar_team.payments', 'uses' => 'AmarTeamWebhookController@payments']);
+    // Amar Team keeps its zones / sub zones in sync with the regions / sub regions (signed GET, read only)
+    Route::get('webhooks/amar-team/regions', ['as' => 'api.webhooks.amar_team.regions', 'uses' => 'AmarTeamWebhookController@regions']);
 
     Route::any('login', [
         'as' => 'api.login',
@@ -202,7 +210,7 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         Route::any('send_test_sms', ['as' => 'api.send_test_sms', 'uses' => 'ApiController@SmsGatewayController#sendTestSms']);
 
         Route::any('get_user_gprs_templates', ['as' => 'api.get_user_gprs_templates', 'uses' => 'ApiController@UserGprsTemplatesController#index']);
-        Route::any('add_user_gprs_template_data', ['as' => 'api.add_user_gprs_template', 'uses' => 'ApiController@UserGprsTemplatesController#create']);
+        Route::any('add_user_gprs_template_data', ['as' => 'api.add_user_gprs_template_data', 'uses' => 'ApiController@UserGprsTemplatesController#create']);
         Route::any('add_user_gprs_template', ['as' => 'api.add_user_gprs_template', 'uses' => 'ApiController@UserGprsTemplatesController#store']);
         Route::any('edit_user_gprs_template_data', ['as' => 'api.edit_user_gprs_template_data', 'uses' => 'ApiController@UserGprsTemplatesController#edit']);
         Route::any('edit_user_gprs_template', ['as' => 'api.edit_user_gprs_template', 'uses' => 'ApiController@UserGprsTemplatesController#update']);
@@ -210,7 +218,7 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         Route::any('destroy_user_gprs_template', ['as' => 'api.destroy_user_gprs_template', 'uses' => 'ApiController@UserGprsTemplatesController#destroy']);
 
         Route::any('get_user_sms_templates', ['as' => 'api.get_user_sms_templates', 'uses' => 'ApiController@UserSmsTemplatesController#index']);
-        Route::any('add_user_sms_template_data', ['as' => 'api.add_user_sms_template', 'uses' => 'ApiController@UserSmsTemplatesController#create']);
+        Route::any('add_user_sms_template_data', ['as' => 'api.add_user_sms_template_data', 'uses' => 'ApiController@UserSmsTemplatesController#create']);
         Route::any('add_user_sms_template', ['as' => 'api.add_user_sms_template', 'uses' => 'ApiController@UserSmsTemplatesController#store']);
         Route::any('edit_user_sms_template_data', ['as' => 'api.edit_user_sms_template_data', 'uses' => 'ApiController@UserSmsTemplatesController#edit']);
         Route::any('edit_user_sms_template', ['as' => 'api.edit_user_sms_template', 'uses' => 'ApiController@UserSmsTemplatesController#update']);
@@ -277,7 +285,7 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
             Route::get('sharing/{id}', ['as' => 'api.sharing.show', 'uses' => 'SharingController@show']);
             Route::put('sharing/{id}', ['as' => 'api.sharing.update', 'uses' => 'SharingController@update']);
             Route::delete('sharing/{id}', ['as' => 'api.sharing.delete', 'uses' => 'SharingController@delete']);
-            Route::put('sharing/{id}/devices', ['as' => 'api.sharing.delete', 'uses' => 'SharingController@updateDevices']);
+            Route::put('sharing/{id}/devices', ['as' => 'api.sharing.devices', 'uses' => 'SharingController@updateDevices']);
 
             # Checklists
             Route::get('checklists/types', ['as' => 'api.checklists.types', 'uses' => 'ChecklistController@getTypes']);
@@ -286,7 +294,7 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
             Route::patch('checklists/templates/{template_id}', ['as' => 'api.checklists.templates.update', 'uses' => 'ChecklistTemplateController@update']);
             Route::delete('checklists/templates', ['as' => 'api.checklists.templates.destroy', 'uses' => 'ChecklistTemplateController@destroy']);
             Route::get('checklists/completed', ['as' => 'api.checklists.completed', 'uses' => 'ChecklistController@getCompleted']);
-            Route::get('checklists/failed', ['as' => 'api.checklists.completed', 'uses' => 'ChecklistController@getFailed']);
+            Route::get('checklists/failed', ['as' => 'api.checklists.failed', 'uses' => 'ChecklistController@getFailed']);
             Route::get('checklists/{service_id}', ['as' => 'api.checklists.index', 'uses' => 'ChecklistController@index']);
             Route::post('checklists/{service_id}', ['as' => 'api.checklists.store', 'uses' => 'ChecklistController@store']);
             Route::delete('checklists', ['as' => 'api.checklists.destroy', 'uses' => 'ChecklistController@destroy']);
@@ -318,7 +326,7 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
 
             # Custom fields
             Route::get('device/custom_fields', ['as' => 'api.custom_fields.index', 'uses' => 'CustomFieldsController@getCustomFields', 'model' => 'device']);
-            Route::get('user/custom_fields', ['as' => 'api.custom_fields.index', 'uses' => 'CustomFieldsController@getCustomFields', 'model' => 'user']);
+            Route::get('user/custom_fields', ['as' => 'api.custom_fields.user', 'uses' => 'CustomFieldsController@getCustomFields', 'model' => 'user']);
 
             # Task sets
             Route::get('task_sets', ['uses' => 'TaskSetsController@index']);
@@ -378,6 +386,6 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth.api', 'active_subscrip
     Route::post('device/{device}/expiration', ['as' => 'api.admin.device.expiration.store', 'uses' => 'Api\Admin\DevicesController@expiration']);
 });
 
-Route::get('/doc', ['as' => 'testing', 'uses' => function () {
+Route::get('/doc', ['as' => 'api.doc', 'uses' => function () {
     echo '<iframe style="position:fixed; top:0; left:0; bottom:0; right:0; width:100%; height:100%; border:none; margin:0; padding:0; overflow:hidden; z-index:999999;" src="https://gpswox.api-docs.io"></iframe>';
 }]);

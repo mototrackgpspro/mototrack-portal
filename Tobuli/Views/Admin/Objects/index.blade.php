@@ -50,6 +50,21 @@
                         <i class="fa fa-credit-card" title="{{ trans('admin.bulk_payment') }}"></i>
                     </a>
                 </li>
+                <li role="presentation" class="">
+                    <a href="javascript:" type="button" class="" data-multi="set_active">
+                        <i class="fa fa-check-circle" title="Activate selected devices"></i>
+                    </a>
+                </li>
+                <li role="presentation" class="">
+                    <a href="javascript:" type="button" class="" data-multi="set_inactive">
+                        <i class="fa fa-ban" title="Inactivate selected devices"></i>
+                    </a>
+                </li>
+                <li role="presentation" class="">
+                    <a href="javascript:" type="button" class="" data-act-filtered="1">
+                        <i class="fa fa-bolt" title="Activate ALL devices in the current list (all pages, current filters)"></i>
+                    </a>
+                </li>
                 @endif
                 @if(config('addon.devices_bulk_delete') && Auth::User()->isAdmin())
                     <li role="presentation" class="">
@@ -89,6 +104,15 @@
                 </div>
                 @endif
                 <div class="form-group">
+                    <label>{{ trans('validation.attributes.user') }}</label>
+                    <select name="filter_user" class="form-control" data-filter="true">
+                        <option value="">All users</option>
+                        @foreach ($userOptions as $u)
+                            <option value="{{ $u['id'] }}" {{ request('filter_user') == $u['id'] ? 'selected' : '' }}>{{ $u['label'] }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="form-group">
                     <label>{{ trans('validation.attributes.plate_number') }}</label>
                     <input type="text" name="filter_plate" value="{{ request('filter_plate') }}" class="form-control" data-filter="true">
                 </div>
@@ -127,6 +151,32 @@
         window.location.href = '{{ route('payments.devices') }}?' + ids.map(function (id) {
             return 'device_id%5B%5D=' + encodeURIComponent(id);
         }).join('&');
+    }, true);
+
+    // Activate every device matching the current filters (all pages), e.g. all vehicles of one user.
+    document.addEventListener('click', function (e) {
+        var t = e.target.closest ? e.target.closest('[data-act-filtered]') : null;
+        if (!t) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        var box = document.getElementById('table_{{ $section }}');
+        var total = parseInt($('#table_{{ $section }} .table_error').attr('data-total') || '0', 10);
+        if (!total) { alert('No devices in the list.'); return; }
+        if (!confirm('Activate ALL ' + total + ' devices in the current list (every page, current filters)?')) return;
+
+        var data = {_token: '{{ csrf_token() }}', all_filtered: 1};
+        $(box).find('[data-filter]').each(function () {
+            if (this.name && this.name.indexOf('sorting') !== 0 && this.value !== '') data[this.name] = this.value;
+        });
+
+        $.ajax({
+            url: '{{ route("admin.objects.set_active", 1) }}',
+            method: 'POST',
+            data: data,
+            success: function () { tables.get('table_{{ $section }}'); },
+            error: function () { alert('Activation failed. Please try again.'); }
+        });
     }, true);
 
     tables.set_config('table_{{ $section }}', {

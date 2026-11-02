@@ -1,0 +1,669 @@
+<?php namespace App\Http\Controllers\Admin;
+
+use App\Events\Device\DeviceDisabled;
+use App\Events\Device\DeviceEnabled;
+use App\Exceptions\ResourseNotFoundException;
+use Carbon\Carbon;
+use CustomFacades\Repositories\DeviceRepo;
+use CustomFacades\Repositories\UserRepo;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Facades\Response;
+use Illuminate\Support\Facades\View;
+use Illuminate\Support\Facades\Validator;
+use Tobuli\Entities\Device;
+use Tobuli\Entities\DevicePlan;
+use Tobuli\Entities\Order;
+use Tobuli\Entities\Subscription;
+use Tobuli\Exceptions\ValidationException;
+use Tobuli\Exporters\EntityManager\Device\ExportManager;
+use Tobuli\Helpers\Tracker;
+use Tobuli\Importers\Device\DeviceImporter;
+use Tobuli\Importers\Importer;
+use Tobuli\Repositories\Device\DeviceRepositoryInterface as DeviceRepoInterface;
+use Tobuli\Services\DeviceService;
+use Tobuli\Validation\ClientFormValidator;
+
+class ObjectsController extends BaseController
+{
+    /**
+     * @var ClientFormValidator
+     */
+    private $clientFormValidator;
+
+    private $section = 'objects';
+
+    private $deviceService;
+
+    /**
+     * @var DeviceRepoInterface
+     */
+    private $device;
+
+    function __construct(
+        ClientFormValidator $clientFormValidator,
+        DeviceService $deviceService,
+        DeviceRepoInterface $device
+    ) {
+        parent::__construct();
+        $this->clientFormValidator = $clientFormValidator;
+        $this->deviceService = $deviceService;
+        $this->device = $device;
+    }
+
+    public function index()
+    {
+        $input = array_merge(['limit' => 25], request()->input());
+        $sort = $input['sorting'] ?? ['sort_by' => 'name', 'sort' => 'asc'];
+
+        $query = $this->user
+            ->accessibleDevices()
+            ->traccarJoin()
+            ->select(['devices.*', 'traccar_devices.server_time', 'traccar_devices.time'])
+            ->with(['users', 'traccar'])
+            ->search($input['search_phrase'] ?? '');
+
+        // Activated / inactivated filter (used by the dashboard cards): filter_active=1 or filter_active=0
+        if (isset($input['filter_active']) && in_array((string) $input['filter_active'], ['0', '1'], true)) {
+            $query->where('devices.active', (int) $input['filter_active']);
+        }
+
+        if (!empty($input['filter_plate'])) {
+            $query->where('devices.plate_number', 'like', '%' . $input['filter_plate'] . '%');
+        }
+
+        if (!empty($input['filter_status'])) {
+            $now = now()->format('Y-m-d H:i:s');
+            $in30 = now()->addDays(30)->format('Y-m-d H:i:s');
+
+            switch ($input['filter_status']) {
+                case 'active':
+                    $query->where('devices.expiration_date', '!=', '0000-00-00 00:00:00')
+                          ->where('devices.expiration_date', '!=', '0000-00-00')
+                          ->whereNotNull('devices.expiration_date')
+                          ->where('devices.expiration_date', '>', $now);
+                    break;
+                case 'expired':
+                    $query->where('devices.expiration_date', '!=', '0000-00-00 00:00:00')
+                          ->where('devices.expiration_date', '!=', '0000-00-00')
+                          ->whereNotNull('devices.expiration_date')
+                          ->where('devices.expiration_date', '<=', $now);
+                    break;
+                case 'expiring':
+                    $query->where('devices.expiration_date', '!=', '0000-00-00 00:00:00')
+                          ->where('devices.expiration_date', '!=', '0000-00-00')
+                          ->whereNotNull('devices.expiration_date')
+                          ->where('devices.expiration_date', '>', $now)
+                          ->where('devices.expiration_date', '<=', $in30);
+                    break;
+                case 'unlimited':
+                    $query->where(function ($q) {
+                        $q->whereNull('devices.expiration_date')
+                          ->orWhere('devices.expiration_date', '0000-00-00 00:00:00')
+                          ->orWhere('devices.expiration_date', '0000-00-00');
+                    });
+                    break;
+            }
+        }
+
+        if (!empty($input['filter_expiry_from'])) {
+            $query->where('devices.expiration_date', '>=', $input['filter_expiry_from'] . ' 00:00:00');
+        }
+
+        if (!empty($input['filter_expiry_to'])) {
+            $query->where('devices.expiration_date', '<=', $input['filter_expiry_to'] . ' 23:59:59');
+        }
+
+        $monthStart = now()->startOfMonth()->format('Y-m-d H:i:s');
+        $monthEnd = now()->endOfMonth()->format('Y-m-d H:i:s');
+
+        $items = $query->clearOrdersBy()
+            ->toPaginator($input['limit'], $sort['sort_by'], $sort['sort']);
+
+        $deviceIds = $items->pluck('id')->toArray();
+
+        $paidDeviceIds = \DB::table('orders')
+            ->where('entity_type', 'device')
+            ->whereIn('entity_id', $deviceIds)
+            ->whereNotNull('paid_at')
+            ->where('paid_at', '>=', $monthStart)
+            ->where('paid_at', '<=', $monthEnd)
+            ->pluck('entity_id')
+            ->toArray();
+
+        $section = $this->section;
+
+        return View::make('admin::' . ucfirst($this->section) . '.' . (Request::ajax() ? 'table' : 'index'))
+            ->with(compact('items', 'section', 'paidDeviceIds'));
+    }
+
+    public function create()
+    {
+        $managers = UserRepo::getOtherManagers(0)
+            ->pluck('email', 'id')
+            ->prepend('-- ' . trans('admin.select') . ' --', '0')
+            ->all();
+
+        return View::make('admin::' . ucfirst($this->section) . '.create')->with(compact('managers'));
+    }
+
+    public function destroy()
+    {
+        if (config('addon.object_delete_pass') && isAdmin() && request('password') != config('addon.object_delete_pass')) {
+            return ['status' => 0, 'errors' => ['message' => trans('front.login_failed')]];
+        }
+
+        $ids = Request::input('ids');
+
+        if (is_array($ids) && count($ids)) {
+            foreach ($ids as $id) {
+                $item = DeviceRepo::find($id);
+
+                if (empty($item) || ( ! $this->user->can('remove', $item)))
+                    continue;
+
+                $this->deviceService->delete($item);
+            }
+        }
+
+        return Response::json(['status' => 1]);
+    }
+
+    public function doDestroy()
+    {
+        $validator = Validator::make($this->data, [
+            'id'     => 'required|array',
+            'id.*'   => 'integer',
+        ]);
+
+        if ($validator->fails()) {
+            throw new ValidationException($validator->messages());
+        }
+
+        return view('admin::Objects.destroy', ['ids' => $this->data['id']]);
+    }
+
+    public function setActiveMulti($active)
+    {
+        $this->data['active'] = (bool)$active;
+
+        $validator = Validator::make($this->data, [
+            'id'     => 'required|array',
+            'id.*'   => 'integer',
+            'active' => 'required|boolean',
+        ]);
+
+        if ($validator->fails()) {
+            throw new ValidationException($validator->messages());
+        }
+
+        $this->user
+            ->accessibleDevices()
+            ->whereIn('id', $this->data['id'])
+            ->clearOrdersBy()
+            ->update(['devices.active' => $this->data['active']]);
+
+        $devices = $this->user
+            ->accessibleDevices()
+            ->whereIn('id', $this->data['id'])
+            ->with('users')
+            ->get();
+
+        foreach ($devices as $device) {
+            event($device->active ? new DeviceEnabled($device) : new DeviceDisabled($device));
+            $this->sendActivationSms($device, $this->data['active']);
+        }
+
+        return Response::json(['status' => 1]);
+    }
+
+    public function restartTraccar()
+    {
+        $tracker = new Tracker();
+        $tracker->actor($this->user)->restart();
+
+        return redirect()->back();
+    }
+
+    public function import()
+    {
+        $collisionOptions = DeviceImporter::getCollisionOptions();
+
+        return View::make('admin::' . ucfirst($this->section) . '.import')
+            ->with(compact('collisionOptions'));
+    }
+
+    public function importSet()
+    {
+        $validator = Validator::make(request()->all(), ['file' => 'required']);
+
+        if ($validator->fails())
+            throw new ValidationException($validator->messages());
+
+        $file = Request::file('file');
+
+        if ( ! $file->isValid())
+            return;
+
+        $manager = new \Tobuli\Importers\Device\DeviceImportManager();
+        $manager->import($file->getPathName(), request()->only(Importer::ON_COLLISION));
+
+        return Response::json(['status' => 1]);
+    }
+
+    public function export()
+    {
+        $devices = $this->user->accessibleDevices();
+        $devicesCheck = clone $devices;
+
+        if ($devicesCheck->count() === 0) {
+            return Response::json(['status' => 1]);
+        }
+
+        /** @var \Tobuli\Entities\Device $firstDevice */
+        $firstDevice = $devicesCheck->first();
+        $fields = request()->get('fields', []);
+
+        if (!$firstDevice)
+            return Response::json(['status' => 0]);
+
+        foreach ($fields as $index => $field) {
+            if (!$this->user->can('view', $firstDevice, $field)) {
+                unset($fields[$index]);
+            }
+        }
+
+        $relations = $firstDevice->getRelationsForAttributes($fields);
+
+        if (\count($relations)) {
+            $devices->with($relations);
+        }
+
+        return (new ExportManager($devices->getQuery()))
+            ->download($fields, request('format'));
+    }
+
+    public function exportModal()
+    {
+        return view('admin::' . ucfirst($this->section) . '.export', [
+            'formats' => config('tobuli.exports.formats'),
+            'fields'  => \Tobuli\Entities\Device::getFields()
+        ]);
+    }
+
+    public function expiration(\Illuminate\Http\Request $request, $imei)
+    {
+        $validator = Validator::make($request->all(), [
+            'expiration_date' => 'required|date',
+        ]);
+
+        if ($validator->fails()) {
+            throw new ValidationException( $validator->messages() );
+        }
+
+        $device = $this->device->findWhere(['imei' => $imei]);
+
+        if ( ! $device)
+           throw new ResourseNotFoundException('global.device');
+
+        $device->update(['expiration_date' => $request->input('expiration_date')]);
+
+        return Response::json(['status' => 1]);
+    }
+
+    public function bulkDelete()
+    {
+        if ( ! $this->user->isAdmin())
+            throw new AuthorizationException();
+
+        $validator = Validator::make(request()->all(), ['file' => 'required']);
+
+        if ($validator->fails())
+            throw new ValidationException($validator->messages());
+
+        $file = request()->file('file');
+
+        if (is_null($file) || $file->getClientOriginalExtension() != 'csv')
+            throw new ValidationException('Only CSV');
+
+        $source = file_get_contents($file);
+        $rows = str_getcsv($source, "\n");
+
+        if (empty($rows)) {
+            return null;
+        }
+        $headers = array_shift($rows);
+        $imeis = $rows;
+
+        $errors_count = 0;
+        $content = trans('admin.logs') . " <br>";
+
+        if (is_array($imeis) && count($imeis)) {
+            foreach ($imeis as $imei) {
+                $device = DeviceRepo::whereImei($imei);
+
+                if (empty($device)) {
+                    $content .= trans('validation.attributes.imei') . "($imei) ". trans('global.not_found') ."<br>";
+                    $errors_count++;
+                    continue;
+                }
+
+                if ($this->removeDevice($device) == false) {
+                    $content .= trans('global.device') . "($imei) " . trans('global.failed') . "<br>";
+                    $errors_count++;
+                }
+            }
+        }
+
+        $content .= "<br>" . trans('global.successful') . " " . lcfirst(trans('global.count')) . ": " . (count($imeis) - $errors_count);
+        $content .= "<br>" . trans('global.failed') . " " . lcfirst(trans('global.count')) . ":  $errors_count";
+
+        return Response::json([
+            'status'  => 0,
+            'content' => $content,
+            'trigger' => 'bulk_delete_object',
+        ]);
+    }
+
+    public function bulkDeleteModal()
+    {
+        return view('admin::' . ucfirst($this->section) . '.bulk_delete');
+    }
+
+    public function deactivateModal()
+    {
+        $id = request('id');
+        return view('admin::Objects.deactivate', ['id' => $id]);
+    }
+
+    public function paymentModal($id)
+    {
+        $device = Device::find($id);
+
+        if (!$device || !$this->user->can('edit', $device)) {
+            return Response::json(['status' => 0, 'errors' => ['message' => 'Unauthorized']]);
+        }
+
+        $plans = DevicePlan::active()->forDevice($device)->orderBy('price')->get();
+
+        return view('admin::Objects.admin_payment', compact('device', 'plans'));
+    }
+
+    public function paymentStore(\Illuminate\Http\Request $request, $id)
+    {
+        $device = Device::find($id);
+
+        if (!$device || !$this->user->can('edit', $device)) {
+            return Response::json(['status' => 0, 'errors' => ['message' => 'Unauthorized']]);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'plan_id'      => 'required_without:custom_price|exists:device_plans,id',
+            'custom_price' => 'required_without:plan_id|numeric|min:0',
+            'gateway'      => 'nullable|string',
+        ]);
+
+        if ($validator->fails()) {
+            return Response::json(['status' => 0, 'errors' => $validator->errors()]);
+        }
+
+        $planId = $request->input('plan_id');
+        $plan = $planId ? DevicePlan::find($planId) : null;
+        $price = $plan ? $plan->price : $request->input('custom_price', 0);
+
+        $order = Order::create([
+            'user_id'     => $this->user->id,
+            'plan_id'     => $planId,
+            'plan_type'   => 'device_plan',
+            'price'       => $price,
+            'entity_id'   => $device->id,
+            'entity_type' => 'device',
+            'paid_at'     => Carbon::now()->format('Y-m-d H:i:s'),
+        ]);
+
+        $gatewayId = 'ADMIN-' . $order->id . '-' . uniqid();
+
+        $subscription = Subscription::create([
+            'user_id'    => $this->user->id,
+            'gateway'    => 'admin',
+            'gateway_id' => $gatewayId,
+            'order_id'   => $order->id,
+        ]);
+
+        $subscription->activateEntity();
+
+        $this->sendPaymentSms($subscription, $gatewayId);
+
+        return Response::json(['status' => 1, 'message' => 'Payment recorded successfully']);
+    }
+
+    public function bulkPaymentModal()
+    {
+        $ids = array_values(array_filter((array) request('id')));
+
+        if (empty($ids)) {
+            return view('admin::Objects.admin_bulk_payment', [
+                'devices' => collect(),
+                'plans' => collect(),
+            ]);
+        }
+
+        $devices = $this->user
+            ->accessibleDevices()
+            ->whereIn('id', $ids)
+            ->get();
+
+        if ($devices->isEmpty()) {
+            abort(403);
+        }
+
+        $plans = DevicePlan::active()->orderBy('price')->get();
+
+        return view('admin::Objects.admin_bulk_payment', compact('devices', 'plans'));
+    }
+
+    public function bulkPaymentStore(\Illuminate\Http\Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'id'      => 'required|array|min:1',
+            'id.*'    => 'integer',
+            'plan_id' => 'required|exists:device_plans,id',
+            'months'  => 'required|integer|min:1',
+        ]);
+
+        if ($validator->fails()) {
+            return Response::json(['status' => 0, 'errors' => $validator->errors()]);
+        }
+
+        $ids = array_values(array_filter($request->input('id')));
+        $plan = DevicePlan::find($request->input('plan_id'));
+        $months = (int) $request->input('months');
+
+        $devices = $this->user
+            ->accessibleDevices()
+            ->whereIn('id', $ids)
+            ->with('users')
+            ->get();
+
+        if ($devices->isEmpty()) {
+            return Response::json(['status' => 0, 'errors' => ['message' => 'Unauthorized']]);
+        }
+
+        $totalAmount = 0;
+
+        foreach ($devices as $device) {
+            $amount = round((float) $plan->price * $months, 2);
+            $totalAmount += $amount;
+
+            $order = Order::create([
+                'user_id'     => $this->user->id,
+                'plan_id'     => $plan->id,
+                'plan_type'   => 'device_plan',
+                'price'       => $amount,
+                'entity_id'   => $device->id,
+                'entity_type' => 'device',
+                'paid_at'     => Carbon::now()->format('Y-m-d H:i:s'),
+            ]);
+
+            $gatewayId = 'ADMIN-' . $order->id . '-' . uniqid();
+
+            $subscription = Subscription::create([
+                'user_id'    => $this->user->id,
+                'gateway'    => 'admin',
+                'gateway_id' => $gatewayId,
+                'order_id'   => $order->id,
+            ]);
+
+            $this->activateSubscriptionMonths($subscription, $plan, $months);
+            $this->sendActivationSms($device, true);
+        }
+
+        $this->sendBulkPaymentSms($devices, $plan, $months, round($totalAmount, 2));
+
+        return Response::json(['status' => 1, 'message' => 'Bulk payment recorded successfully']);
+    }
+
+    private function activateSubscriptionMonths($subscription, $plan, $months)
+    {
+        $entity = $subscription->order->entity;
+
+        if (!$entity) {
+            throw new ResourseNotFoundException(trans('global.' . $subscription->order->plan_type));
+        }
+
+        if (!$entity->isExpiredWithoutExtra() && $entity->plan_id == $plan->id) {
+            $startDate = Carbon::parse($entity->expiration_date);
+        } else {
+            $startDate = Carbon::now();
+        }
+
+        switch ($plan->duration_type) {
+            case 'days':
+                $startDate->addDays($plan->duration_value * $months);
+                break;
+            case 'months':
+                $startDate->addMonths($plan->duration_value * $months);
+                break;
+            case 'years':
+                $startDate->addYears($plan->duration_value * $months);
+                break;
+        }
+
+        $expirationDate = $startDate->toDateTimeString();
+
+        $entity->activate($plan, $expirationDate);
+
+        $subscription->update([
+            'active'          => true,
+            'expiration_date' => $expirationDate,
+        ]);
+
+        $subscription->order->update([
+            'paid_at' => date('Y-m-d H:i:s'),
+        ]);
+    }
+
+    private function sendPaymentSms($subscription, $txnId)
+    {
+        try {
+            $user = $subscription->user;
+
+            if (!$user || empty($user->phone_number)) {
+                return;
+            }
+
+            $order = $subscription->order;
+            $plan = $order->plan;
+            $planName = $plan ? $plan->title : 'Plan';
+            $amount = $order->price;
+
+            $body = "Payment successful!\n"
+                . "Plan: {$planName}\n"
+                . "Amount: {$amount}\n"
+                . "Transaction ID: {$txnId}\n"
+                . "Thank you for your payment.";
+
+            $smsConfig = settings('sms_gateway');
+            if (! $smsConfig || ! $smsConfig['enabled'] || ! $smsConfig['request_method']) {
+                return;
+            }
+
+            $smsManager = new \Tobuli\Helpers\SMS\SMSGatewayManager();
+            $sender = $smsManager->loadSender($this->user, $smsConfig);
+            $sender->send($user->phone_number, $body);
+        } catch (\Exception $e) {
+            \Log::error('ObjectsController: SMS send failed', [
+                'error' => $e->getMessage(),
+                'subscription_id' => $subscription->id ?? null,
+            ]);
+        }
+    }
+
+    private function sendBulkPaymentSms($devices, $plan, $months, $totalAmount)
+    {
+        try {
+            $user = $this->user;
+
+            if (!$user || empty($user->phone_number)) {
+                return;
+            }
+
+            $smsConfig = settings('sms_gateway');
+            if (! $smsConfig || ! $smsConfig['enabled'] || ! $smsConfig['request_method']) {
+                return;
+            }
+
+            $body = "Bulk payment successful!\n"
+                . "Plan: {$plan->title} ({$months} month(s))\n"
+                . "Devices: {$devices->count()}\n"
+                . "Total Amount: {$totalAmount}\n"
+                . "Thank you for your payment.";
+
+            $smsManager = new \Tobuli\Helpers\SMS\SMSGatewayManager();
+            $sender = $smsManager->loadSender($this->user, $smsConfig);
+            $sender->send($user->phone_number, $body);
+        } catch (\Exception $e) {
+            \Log::error('ObjectsController: Bulk SMS send failed', [
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    private function removeDevice($device)
+    {
+        try {
+            $this->deviceService->delete($device);
+        } catch (\Exception $e) {
+            return false;
+        }
+
+        return true;
+    }
+
+    private function sendActivationSms($device, $active)
+    {
+        try {
+            $deviceUser = $device->users->first();
+            if (! $deviceUser || empty($deviceUser->phone_number)) {
+                return;
+            }
+
+            $status = $active ? 'activated' : 'deactivated';
+            $body = "Device {$device->name} has been {$status} by the system.\nIMEI: {$device->imei}";
+
+            $smsConfig = settings('sms_gateway');
+            if (! $smsConfig || ! $smsConfig['enabled'] || ! $smsConfig['request_method']) {
+                return;
+            }
+
+            $smsManager = new \Tobuli\Helpers\SMS\SMSGatewayManager();
+            $sender = $smsManager->loadSender($this->user, $smsConfig);
+            $sender->send($deviceUser->phone_number, $body);
+        } catch (\Exception $e) {
+            \Log::error('ObjectsController: Activation SMS failed', [
+                'device_id' => $device->id ?? null,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+}

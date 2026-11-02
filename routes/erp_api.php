@@ -2,7 +2,6 @@
 
 use App\ErpApi\Http\AuthController;
 use App\ErpApi\Http\DeviceController;
-use App\ErpApi\Http\ErpClientsAdminController;
 use App\ErpApi\Http\FallbackController;
 use App\ErpApi\Http\LocationController;
 use App\ErpApi\Http\MileageController;
@@ -37,18 +36,4 @@ Route::prefix('erp-api/v1')->middleware([ErpErrorHandler::class])->group(functio
 
     // unknown address under /erp-api/v1: JSON error, not an HTML page
     Route::any('{any}', [FallbackController::class, 'notFound'])->where('any', '.*');
-});
-
-/*
-|--------------------------------------------------------------------------
-| Admin portal page: Setup -> "API Clients" (create / manage ERP API credentials). Admin only.
-|--------------------------------------------------------------------------
-*/
-Route::middleware(['web', 'auth', 'auth.admin'])->prefix('admin/erp-clients')->name('admin.erp_clients.')->group(function () {
-    Route::get('/', [ErpClientsAdminController::class, 'index'])->name('index');
-    Route::post('/', [ErpClientsAdminController::class, 'store'])->name('store');
-    Route::post('{id}/secret', [ErpClientsAdminController::class, 'secret'])->name('secret');
-    Route::post('{id}/toggle', [ErpClientsAdminController::class, 'toggle'])->name('toggle');
-    Route::post('{id}/webhook', [ErpClientsAdminController::class, 'webhook'])->name('webhook');
-    Route::post('{id}/delete', [ErpClientsAdminController::class, 'destroy'])->name('delete');
 });

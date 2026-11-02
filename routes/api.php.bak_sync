@@ -67,6 +67,10 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
     Route::get('legal-pages/{slug}', ['as' => 'api.legal_pages.show', 'uses' => 'V1\LegalPagesController@show']);
     Route::any('register', ['as' => 'api.register', 'uses' => 'ApiController@RegistrationController#store']);
 
+    # Amar Team (sales / inventory): approved sales push the customer, device and SIM here (signed webhook)
+    # No throttle here: it needs the cache (Redis) and the request is already protected by the HMAC signature
+    Route::post('webhooks/amar-team', ['as' => 'api.webhooks.amar_team', 'uses' => 'AmarTeamWebhookController@handle']);
+
     Route::any('login', [
         'as' => 'api.login',
         'uses' => 'ApiController@login',
@@ -75,8 +79,8 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         ]
     ]);
 
-    Route::get('password_reminder', 'Frontend\PasswordReminderController@create')->middleware('throttle:2,1');
-    Route::post('password_reminder', 'Frontend\PasswordReminderController@store')->middleware('throttle:2,1');
+    Route::get('password_reminder', 'Frontend\PasswordReminderController@create')->middleware('throttle:5,1,pwd_otp_send');
+    Route::post('password_reminder', 'Frontend\PasswordReminderController@store')->middleware('throttle:10,1,pwd_otp_reset');
 
     Route::group(['middleware' => ['auth.api', 'active_subscription']], function () {
         Route::get('point_in_geofences', ['as' => 'api.geofences_point_in', 'uses' => 'V1\GeofencesController@pointIn', 'middleware' => ['throttle:30,1']]);
@@ -258,6 +262,10 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
 
         # IPN - Mobile payment confirmation
         Route::post('ipn', ['as' => 'api.ipn.confirm', 'uses' => 'V1\IpnController@confirm']);
+
+        # MotoTrack: app payments started on the server (recorded like web payments)
+        Route::post('payments/checkout', ['as' => 'api.payments.checkout', 'uses' => 'V1\AppPaymentsController@checkout']);
+        Route::get('payments/status', ['as' => 'api.payments.status', 'uses' => 'V1\AppPaymentsController@status']);
 
         Route::group(['namespace' => 'Frontend'], function () {
             Route::get('devices/{device_id}/alerts', ['uses' => 'DeviceAlertsController@index']);

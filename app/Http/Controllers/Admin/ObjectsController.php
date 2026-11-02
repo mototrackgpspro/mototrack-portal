@@ -56,6 +56,38 @@ class ObjectsController extends BaseController
         $input = array_merge(['limit' => 25], request()->input());
         $sort = $input['sorting'] ?? ['sort_by' => 'name', 'sort' => 'asc'];
 
+        $query = $this->filteredQuery($input);
+
+        $monthStart = now()->startOfMonth()->format('Y-m-d H:i:s');
+        $monthEnd = now()->endOfMonth()->format('Y-m-d H:i:s');
+
+        $items = $query->clearOrdersBy()
+            ->toPaginator($input['limit'], $sort['sort_by'], $sort['sort']);
+
+        $deviceIds = $items->pluck('id')->toArray();
+
+        $paidDeviceIds = \DB::table('orders')
+            ->where('entity_type', 'device')
+            ->whereIn('entity_id', $deviceIds)
+            ->whereNotNull('paid_at')
+            ->where('paid_at', '>=', $monthStart)
+            ->where('paid_at', '<=', $monthEnd)
+            ->pluck('entity_id')
+            ->toArray();
+
+        $section = $this->section;
+        $userOptions = Request::ajax() ? collect() : $this->userFilterOptions();
+
+        return View::make('admin::' . ucfirst($this->section) . '.' . (Request::ajax() ? 'table' : 'index'))
+            ->with(compact('items', 'section', 'paidDeviceIds', 'userOptions'));
+    }
+
+    /**
+     * Devices list query with every list filter applied (shared by the table and the
+     * "activate all filtered" action).
+     */
+    private function filteredQuery(array $input)
+    {
         $query = $this->user
             ->accessibleDevices()
             ->traccarJoin()
@@ -114,27 +146,37 @@ class ObjectsController extends BaseController
             $query->where('devices.expiration_date', '<=', $input['filter_expiry_to'] . ' 23:59:59');
         }
 
-        $monthStart = now()->startOfMonth()->format('Y-m-d H:i:s');
-        $monthEnd = now()->endOfMonth()->format('Y-m-d H:i:s');
+        // Filter by account (customer): every vehicle that account can see
+        if (!empty($input['filter_user']) && ctype_digit((string) $input['filter_user'])) {
+            $query->whereIn('devices.id', function ($q) use ($input) {
+                $q->select('device_id')->from('user_device_pivot')->where('user_id', (int) $input['filter_user']);
+            });
+        }
 
-        $items = $query->clearOrdersBy()
-            ->toPaginator($input['limit'], $sort['sort_by'], $sort['sort']);
+        return $query;
+    }
 
-        $deviceIds = $items->pluck('id')->toArray();
+    /** Accounts for the "User" filter: every non-admin account that owns devices, with its device count. */
+    private function userFilterOptions()
+    {
+        $counts = \DB::table('user_device_pivot')
+            ->select('user_id', \DB::raw('COUNT(*) AS c'))
+            ->groupBy('user_id')
+            ->pluck('c', 'user_id');
 
-        $paidDeviceIds = \DB::table('orders')
-            ->where('entity_type', 'device')
-            ->whereIn('entity_id', $deviceIds)
-            ->whereNotNull('paid_at')
-            ->where('paid_at', '>=', $monthStart)
-            ->where('paid_at', '<=', $monthEnd)
-            ->pluck('entity_id')
-            ->toArray();
+        return \Tobuli\Entities\User::query()
+            ->whereIn('id', $counts->keys()->all() ?: [0])
+            ->where('group_id', '!=', 1)
+            ->with('client')
+            ->get()
+            ->map(function ($u) use ($counts) {
+                $name = $u->client ? trim(($u->client->first_name ?? '') . ' ' . ($u->client->last_name ?? '')) : '';
+                $label = $name !== '' ? $name : ($u->email ?: $u->phone_number);
 
-        $section = $this->section;
-
-        return View::make('admin::' . ucfirst($this->section) . '.' . (Request::ajax() ? 'table' : 'index'))
-            ->with(compact('items', 'section', 'paidDeviceIds'));
+                return ['id' => $u->id, 'label' => $label . ' (' . $counts[$u->id] . ')'];
+            })
+            ->sortBy('label', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
     }
 
     public function create()
@@ -186,6 +228,15 @@ class ObjectsController extends BaseController
     public function setActiveMulti($active)
     {
         $this->data['active'] = (bool)$active;
+
+        // "Activate all filtered": take every device matching the current list filters
+        if (!empty($this->data['all_filtered'])) {
+            $this->data['id'] = $this->filteredQuery($this->data)
+                ->clearOrdersBy()
+                ->select('devices.id')
+                ->pluck('devices.id')
+                ->all();
+        }
 
         $validator = Validator::make($this->data, [
             'id'     => 'required|array',

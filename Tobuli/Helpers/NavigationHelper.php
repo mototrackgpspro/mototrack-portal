@@ -109,11 +109,7 @@ function getNavigation() {
     }
 
     if (Auth::user()->isAdmin()) {
-        $items[] = [
-            'title' => '<i class="icon events"></i> ' . '<span class="text">Alerts</span>',
-            'route' => 'admin.events.index',
-            'childs' => []
-        ];
+        // MotoTrack: Alerts is in the left menu (rail), not in the top menu
 
         $items[3] = [
             'title' => '<i class="icon content"></i> ' . '<span class="text">Resources</span>',

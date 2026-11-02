@@ -1,4 +1,4 @@
-<div class="table_error"></div>
+<div class="table_error" data-total="{{ $items->total() }}"></div>
 <div class="table-responsive">
     <table class="table table-list" data-toggle="multiCheckbox">
         <thead>

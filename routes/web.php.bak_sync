@@ -220,6 +220,9 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::get('devices_config/index/{device_id?}', ['as' => 'device_config.index', 'uses' => 'DeviceConfigController@index']);
     Route::post('devices_config/configure', ['as' => 'device_config.configure', 'uses' => 'DeviceConfigController@configure']);
     Route::get('devices_config/getApnData/{id?}', ['as' => 'device_config.get_apn_data', 'uses' => 'DeviceConfigController@getApnData']);
+    Route::get('devices_config/sms_command/{device_id}/{command?}', ['as' => 'device_config.sms_command', 'uses' => 'DeviceConfigController@smsCommand']);
+    Route::post('devices_config/sms_command', ['as' => 'device_config.sms_command_send', 'uses' => 'DeviceConfigController@sendSmsCommand']);
+    Route::get('devices_config/sms_command_status/{log_id}', ['as' => 'device_config.sms_command_status', 'uses' => 'DeviceConfigController@smsCommandStatus']);
 
     # Alerts
     Route::get('alerts/edit/{id?}', ['as' => 'alerts.edit', 'uses' => 'AlertsController@edit']);
