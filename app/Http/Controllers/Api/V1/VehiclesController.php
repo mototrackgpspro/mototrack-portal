@@ -12,6 +12,8 @@ use FractalTransformer;
 
 class VehiclesController extends Controller
 {
+    use CachesApiJson;
+
     /**
      * Vehicle status labels returned in `items[].status`:
      *   Moving      - connected and speed >= device "min moving speed"
@@ -27,6 +29,13 @@ class VehiclesController extends Controller
     const STATUS_SUSPENDED  = 'Suspended';
 
     public function index()
+    {
+        return $this->cachedJson('vehicles', function () {
+            return $this->buildIndex();
+        });
+    }
+
+    protected function buildIndex()
     {
         $perPage = (int) request()->input('per_page', 20);
         $perPage = max(1, min($perPage ?: 20, 500));
@@ -143,21 +152,21 @@ class VehiclesController extends Controller
      *
      * { status: 1, hours: 3, items: [{ id: 5, last_moved_stamp: 1790493116, last_moved_time: '2026-10-12 14:36:35' }] }
      * `last_moved_stamp` is true unix seconds (Traccar's UTC times are read as UTC, see CustomerVehicleTransformer::utcStamp),
-     * like `last_position_stamp` in GET /vehicles. Vehicles that did not move are left out. Cached for 45 seconds.
+     * like `last_position_stamp` in GET /vehicles. Vehicles that did not move are left out. Cached for 10 minutes.
      */
     public function recentActivity()
     {
         $hours = (int) request('hours', 3);
         $hours = max(1, min($hours ?: 3, 24));
 
-        $key = 'vehicles:recent-activity:v5:' . $this->user->id . ':' . $hours;
+        $key = 'vehicles:recent-activity:v6:' . $this->user->id . ':' . $hours;
 
         // TEMPORARY: ?debug=1 shows what the server sees for each vehicle (no cache). Remove after checking.
         if (request('debug')) {
             return response()->json(['status' => 1, 'debug' => $this->recentActivityDebug($hours)], 200);
         }
 
-        $items = \Illuminate\Support\Facades\Cache::remember($key, 45, function () use ($hours) {
+        $items = \Illuminate\Support\Facades\Cache::remember($key, 600, function () use ($hours) {
             // Same clock as strtotime() / date() everywhere else in this app (and as the stored position times)
             $sinceStamp = time() - $hours * 3600;
             $since      = date('Y-m-d H:i:s', $sinceStamp);

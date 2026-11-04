@@ -13,7 +13,16 @@ use FractalTransformer;
 
 class SlidersController extends Controller
 {
+    use CachesApiJson;
+
     public function index()
+    {
+        return $this->cachedJson('sliders', function () {
+            return $this->buildIndex();
+        });
+    }
+
+    protected function buildIndex()
     {
         $items = Slider::where('active', 1)
             ->orderBy('order')

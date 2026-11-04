@@ -8,6 +8,8 @@ use Tobuli\Entities\Event;
 
 class NotificationsController extends Controller
 {
+    use CachesApiJson;
+
     /**
      * GET /api/notifications
      *
@@ -24,6 +26,13 @@ class NotificationsController extends Controller
      *   per_page   - default 20, max 100
      */
     public function index()
+    {
+        return $this->cachedJson('notifications', function () {
+            return $this->buildIndex();
+        });
+    }
+
+    protected function buildIndex()
     {
         $perPage = (int) request()->input('per_page', 20);
         $perPage = max(1, min($perPage ?: 20, 100));

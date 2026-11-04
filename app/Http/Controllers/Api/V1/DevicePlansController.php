@@ -7,7 +7,16 @@ use Tobuli\Entities\DevicePlan;
 
 class DevicePlansController extends Controller
 {
+    use CachesApiJson;
+
     public function index()
+    {
+        return $this->cachedJson('device-plans', function () {
+            return $this->buildIndex();
+        });
+    }
+
+    protected function buildIndex()
     {
         // MotoTrack: admin / manager see every plan; a normal user sees the plans assigned to them
         // (Admin -> Users -> Device plans), or every plan when none is assigned (DevicePlan::scopeForUser)

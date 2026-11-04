@@ -11,7 +11,16 @@ use FractalTransformer;
 
 class VehicleDetailsController extends Controller
 {
+    use CachesApiJson;
+
     public function index()
+    {
+        return $this->cachedJson('vehicle-details', function () {
+            return $this->buildIndex();
+        });
+    }
+
+    protected function buildIndex()
     {
         $deviceId = request()->input('device_id') ?: request()->input('vehicle_id');
 
