@@ -10,6 +10,9 @@ class DashboardController extends Controller
 {
     private $dashboardRedisUnavailable = false;
 
+    /** live (uncached) geocoder lookups still allowed while building one dashboard snapshot */
+    private $dashboardGeoBudget = 25;
+
     public function index()
     {
         if (!$this->user->perm('reports', 'view')) {
@@ -25,7 +28,7 @@ class DashboardController extends Controller
             settings('main_settings.default_object_online_timeout'),
             settings('main_settings.geocoders.primary'), Carbon::now()->format('Y-m-d'),
         ]));
-        $data = $this->dashboardRemember($key, 60, function () {
+        $data = $this->dashboardRemember($key, 180, function () {
             return $this->buildDashboardData();
         });
 
@@ -95,7 +98,7 @@ class DashboardController extends Controller
                     $offAddress = '';
                     if ($offLat && $offLng && ($offLat != 0 || $offLng != 0)) {
                         try {
-                            $geo = $this->dashboardAddress($offLat, $offLng);
+                            $geo = $this->dashboardAddress($offLat, $offLng, true);
                             if ($geo) {
                                 $arr = method_exists($geo, 'toArray') ? $geo->toArray() : (array) $geo;
                                 $offAddress = !empty($arr['address']) ? $arr['address'] : '';
@@ -136,7 +139,19 @@ class DashboardController extends Controller
         $recentPositions = [];
         $lastLocations = [];
 
+        // only the 15 most recent are shown, so look up addresses for those only (not for every device)
+        $recentCandidates = [];
         foreach ($devices->where('active', true) as $device) {
+            if (!$device->traccar) continue;
+            $st = $device->traccar->server_time;
+            if (!$st || substr($st, 0, 4) === '0000') continue;
+            $recentCandidates[] = ['device' => $device, 'ts' => strtotime($st)];
+        }
+        usort($recentCandidates, function ($a, $b) { return $b['ts'] - $a['ts']; });
+        $recentCandidates = array_slice($recentCandidates, 0, 15);
+
+        foreach ($recentCandidates as $__cand) {
+            $device = $__cand['device'];
             if (!$device->traccar) continue;
 
             $serverTime = $device->traccar->server_time;
@@ -281,12 +296,22 @@ class DashboardController extends Controller
         return $value;
     }
 
-    private function dashboardAddress($lat, $lng)
+    private function dashboardAddress($lat, $lng, $budgeted = false)
     {
         $key = 'dashboard:address:v1:' . sha1(json_encode([
             \Language::iso(), settings('main_settings.geocoders.primary'),
             round($lat, 6), round($lng, 6),
         ]));
+        if ($budgeted) {
+            // already known? use it. Otherwise only do a live lookup while the per-snapshot budget lasts,
+            // the rest fill in on the next loads (keeps the page fast)
+            try {
+                $known = \Illuminate\Support\Facades\Cache::store('redis')->get($key);
+                if ($known !== null) return (object) ['address' => $known];
+            } catch (\Exception $e) {}
+            if ($this->dashboardGeoBudget <= 0) return null;
+            $this->dashboardGeoBudget--;
+        }
         $address = $this->dashboardRemember($key, 30 * 24 * 60 * 60, function () use ($lat, $lng) {
             $geo = \CustomFacades\GeoLocation::byCoordinates($lat, $lng);
             if (!$geo) return null;
