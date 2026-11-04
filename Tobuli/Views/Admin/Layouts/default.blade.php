@@ -88,7 +88,7 @@
       position:absolute;
       top:0; bottom:0;
       left:0; right:0; /* sketch fills the whole logo area */
-      background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='215 -35 1387 732' preserveAspectRatio='none'%3E%3Cg fill='%23fff' stroke='%23fff' stroke-width='55' stroke-linejoin='round'%3E%3Cpath d='M252 662C272 540 285 420 300 380C312 345 330 315 357 295L480 205C600 138 780 50 900 4C935 -8 962 5 960 45C958 100 945 160 937 199C800 265 600 390 500 455C400 525 320 600 252 662Z'/%3E%3Cpath d='M705 330C800 270 870 230 937 199C1000 172 1100 133 1175 115C1205 110 1225 120 1224 150C1222 200 1210 250 1200 299L1195 305C1100 325 1000 375 930 410C850 462 780 505 705 560C690 565 668 555 662 525C658 480 670 420 690 375C695 355 700 340 705 330Z'/%3E%3Cpath d='M1000 413C1030 385 1060 355 1090 338C1250 285 1400 250 1565 239C1450 275 1300 365 1200 413C1120 460 1060 520 1030 550C1010 568 985 575 975 565C965 550 970 490 985 450C990 435 995 420 1000 413Z'/%3E%3C/g%3E%3C/svg%3E") left center / 100% 100% no-repeat;
+      background:none; /* old M-sketch removed */
       z-index:-1;
     }
 
@@ -124,7 +124,11 @@
         margin:0;
         padding:0;
         list-style:none;
+        justify-content:flex-end; /* menu starts from the right, like the objects page */
       }
+      /* bell sits first in the row, then the menu, then the account - all packed to the right */
+      body.admin-layout .top-nav .main-nav.has-bell > li.nav-bell{ order:0 !important; margin-left:0 !important; }
+      body.admin-layout .top-nav .main-nav.has-bell > li:last-child{ order:0 !important; margin-left:0 !important; }
       .main-nav > li{
         display:flex;
         align-items:stretch;
@@ -165,7 +169,7 @@
 
       /* account menu on the far right */
       .main-nav > li:last-child{
-        margin-left:auto;
+        margin-left:0;
         padding:0;
       }
       .main-nav > li:last-child > a{
