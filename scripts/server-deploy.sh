@@ -313,7 +313,7 @@ trap 'on_error $? $LINENO' ERR
 
 log "=== MotoTrack deploy: $TARGET ==="
 
-git_ fetch --quiet origin "$BRANCH"
+git_ fetch --quiet origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
 NEW="$(git_ rev-parse --verify --quiet "${TARGET}^{commit}")" || fail "Unknown commit: $TARGET"
 PREV="$(git_ rev-parse HEAD)"
 log "Running: ${PREV:0:8}  ->  New: ${NEW:0:8} $(git_ log -1 --format='%s (%an)' "$NEW")"
