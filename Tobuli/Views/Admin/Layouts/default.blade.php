@@ -126,9 +126,9 @@
         list-style:none;
         justify-content:flex-end; /* menu starts from the right, like the objects page */
       }
-      /* bell sits first in the row, then the menu, then the account - all packed to the right */
-      body.admin-layout .top-nav .main-nav.has-bell > li.nav-bell{ order:0 !important; margin-left:0 !important; }
-      body.admin-layout .top-nav .main-nav.has-bell > li:last-child{ order:0 !important; margin-left:0 !important; }
+      /* menu items, then the bell, then the account - all packed to the right */
+      body.admin-layout .top-nav .main-nav.has-bell > li.nav-bell{ order:1 !important; margin-left:0 !important; }
+      body.admin-layout .top-nav .main-nav.has-bell > li:last-child{ order:2 !important; margin-left:0 !important; }
       .main-nav > li{
         display:flex;
         align-items:stretch;

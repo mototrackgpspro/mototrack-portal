@@ -331,6 +331,9 @@
     @media (min-width: 768px){
         #header .top-nav .main-nav > li:hover > ul.dropdown-menu{ display:block; }
     }
+    /* menu items, then the bell, then the account */
+    #header .top-nav .main-nav.has-bell > li.nav-bell{ order:1 !important; margin-left:0 !important; }
+    #header .top-nav .main-nav.has-bell > li:last-child{ order:2 !important; }
     @media (max-width: 1500px){ #header .top-nav .main-nav > li:last-child > a{ max-width:200px; padding-right:36px; } }
     @media (max-width: 1199px){ #header .top-nav .main-nav > li:last-child > a{ max-width:160px; padding-right:32px; } #header .top-nav .main-nav > li:last-child::after{ right:14px; } }
     @media (max-width: 991px){ #header .top-nav .main-nav > li:last-child > a{ max-width:130px; } }
