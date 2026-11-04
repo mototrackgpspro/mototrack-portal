@@ -50,6 +50,25 @@ class CustomerVehicleTransformer extends BaseTransformer {
     }
 
     /**
+     * Same relations as before, but only the ones the vehicles do not have yet (loadMissing), so a list that already
+     * loaded them is not loaded a second time. The data is identical.
+     */
+    public static function loadRelations(&$data)
+    {
+        if ($data instanceof \Illuminate\Database\Eloquent\Collection) {
+            $loads = static::requireLoads();
+
+            if ($loads) {
+                $data->loadMissing($loads);
+            }
+
+            return;
+        }
+
+        parent::loadRelations($data);
+    }
+
+    /**
      * Device map icon as shown on the web map (status-specific image when the icon has one).
      */
     public static function iconData(Device $device): array

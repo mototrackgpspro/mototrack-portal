@@ -95,7 +95,6 @@ class VehiclesController extends Controller
 
         // only the vehicles of the requested page are turned into API items (the heavy part)
         $pageDevices = $devices->slice(($page - 1) * $perPage, $perPage)->values();
-        $pageDevices->load(['driver', 'deviceType', 'icon']);
 
         $labels = [];
         foreach ($pageDevices as $device) {

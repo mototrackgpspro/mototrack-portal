@@ -12,6 +12,7 @@ class DevicePlansController extends Controller
         // MotoTrack: admin / manager see every plan; a normal user sees the plans assigned to them
         // (Admin -> Users -> Device plans), or every plan when none is assigned (DevicePlan::scopeForUser)
         $items = DevicePlan::active()
+            ->with('deviceTypes')
             ->forUser($this->user)
             ->orderBy('price', 'asc') // MotoTrack: cheapest plan first
             ->orderBy('id')

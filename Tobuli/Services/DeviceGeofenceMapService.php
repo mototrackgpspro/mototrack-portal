@@ -76,10 +76,17 @@ class DeviceGeofenceMapService
             ->get()
             ->keyBy('id');
 
+        // each geofence is formatted once, even when many vehicles use it
+        $formatted = [];
+
         foreach ($links as $deviceId => $ids) {
             foreach (array_keys($ids) as $geofenceId) {
                 if ($geofences->has($geofenceId)) {
-                    $result[$deviceId][] = $this->format($geofences->get($geofenceId));
+                    if (!isset($formatted[$geofenceId])) {
+                        $formatted[$geofenceId] = $this->format($geofences->get($geofenceId));
+                    }
+
+                    $result[$deviceId][] = $formatted[$geofenceId];
                 }
             }
         }
