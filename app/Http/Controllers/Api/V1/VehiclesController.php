@@ -163,7 +163,7 @@ class VehiclesController extends Controller
             $since      = date('Y-m-d H:i:s', $sinceStamp);
             $found      = [];
 
-            $devices = $this->user->devices()->with('traccar')->get();
+            $devices = $this->user->devices()->with(['traccar', 'sensors'])->get();
 
             // 4) alerts that mean the vehicle moved, one query for all vehicles
             $eventMoves = $this->lastMovingEventStamps($devices->pluck('id')->all(), $sinceStamp);
