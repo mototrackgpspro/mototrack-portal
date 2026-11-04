@@ -40,10 +40,11 @@ class VehiclesController extends Controller
             $statusFilter = strtolower(self::STATUS_IDLING);
         }
 
+        // Light first pass: only what the summary and the status need (live row + sensors).
+        // driver / type / icon are loaded later, for the vehicles of the requested page only.
         $devices = $this->user
             ->devices()
-            // icon is loaded here too, otherwise it is one query per vehicle
-            ->with(['traccar', 'driver', 'deviceType', 'sensors', 'icon'])
+            ->with(['traccar', 'sensors'])
             ->orderBy('devices.name', 'asc')
             ->get();
 
@@ -54,11 +55,12 @@ class VehiclesController extends Controller
             'suspended' => 0,
         ];
 
-        // status is calculated once per device and used for both the summary and the item
-        $labels = [];
+        // raw status is calculated once per device and used for both the summary and the item label
+        $raws = [];
 
         foreach ($devices as $device) {
             $raw = $device->getStatus();
+            $raws[$device->id] = $raw;
 
             if (!$device->active) {
                 $summary['suspended']++;
@@ -67,8 +69,6 @@ class VehiclesController extends Controller
             } else {
                 $summary['offline']++;
             }
-
-            $labels[$device->id] = $this->statusLabel($device, $raw);
         }
 
         // optional search by vehicle name or IMEI (partial, case-insensitive);
@@ -84,29 +84,38 @@ class VehiclesController extends Controller
             })->values();
         }
 
+        // status filter: decided from the status label, before anything is built for the response
+        if ($statusFilter !== '') {
+            $devices = $devices->filter(function ($device) use ($raws, $statusFilter) {
+                return strtolower($this->statusLabel($device, $raws[$device->id])) === $statusFilter;
+            })->values();
+        }
+
+        $total = $devices->count();
+
+        // only the vehicles of the requested page are turned into API items (the heavy part)
+        $pageDevices = $devices->slice(($page - 1) * $perPage, $perPage)->values();
+        $pageDevices->load(['driver', 'deviceType', 'icon']);
+
+        $labels = [];
+        foreach ($pageDevices as $device) {
+            $labels[$device->id] = $this->statusLabel($device, $raws[$device->id]);
+        }
+
         $items = FractalTransformer::setSerializer(WithoutDataArraySerializer::class)
-            ->collection($devices, CustomerVehicleTransformer::class)
+            ->collection($pageDevices, CustomerVehicleTransformer::class)
             ->toArray();
 
         // geofences linked to each device (via alerts or geofences.device_id), for drawing on the map
         $geofences = (new DeviceGeofenceMapService($this->user))
-            ->forDevices($devices->pluck('id')->all());
+            ->forDevices($pageDevices->pluck('id')->all());
 
-        $items = array_map(function ($item, $device) use ($labels, $geofences) {
+        $paged = array_map(function ($item, $device) use ($labels, $geofences) {
             $item['status'] = $labels[$device->id];
             $item['geofences'] = $geofences[$device->id] ?? [];
 
             return $item;
-        }, $items, $devices->values()->all());
-
-        if ($statusFilter !== '') {
-            $items = array_values(array_filter($items, function ($item) use ($statusFilter) {
-                return strtolower($item['status']) === $statusFilter;
-            }));
-        }
-
-        $total = count($items);
-        $paged = array_slice($items, ($page - 1) * $perPage, $perPage);
+        }, $items, $pageDevices->all());
 
         return response()->json([
             'status'  => 1,
