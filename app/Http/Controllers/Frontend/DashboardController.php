@@ -147,8 +147,8 @@ class DashboardController extends Controller
             if (!$st || substr($st, 0, 4) === '0000') continue;
             $recentCandidates[] = ['device' => $device, 'ts' => strtotime($st)];
         }
-        usort($recentCandidates, function ($a, $b) { return $b['ts'] - $a['ts']; });
-        $recentCandidates = array_slice($recentCandidates, 0, 15);
+        // the Last Locations / Recent Activity tables were removed from the dashboard (page speed): nothing to build
+        $recentCandidates = [];
 
         foreach ($recentCandidates as $__cand) {
             $device = $__cand['device'];
