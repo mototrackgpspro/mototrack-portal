@@ -306,6 +306,34 @@
         }
         #header .top-nav .main-nav > li > ul.dropdown-menu > li > a:hover{ background:rgba(255,255,255,.12) !important; color:#fff !important; }
     }
+
+    /* ===== top menu = same as the admin pages: account menu is the LAST item, menus open on hover ===== */
+    #header .top-nav .main-nav > li:nth-last-child(2){ margin-left:0; }
+    #header .top-nav .main-nav > li:nth-last-child(2) > a{ font-weight:400; padding-right:20px; }
+    #header .top-nav .main-nav > li:nth-last-child(2)::after{ display:none; }
+    #header .top-nav .main-nav .icon.content{ flex:0 0 auto !important; padding:0 !important; min-width:0; margin:0 !important; min-height:0 !important; }
+    #header .top-nav .main-nav > li > a > i[class=""],
+    #header .top-nav .main-nav > li > a > i.selected{ display:none; }
+    #header .top-nav .main-nav > li:last-child{ margin-left:auto; padding:0; }
+    #header .top-nav .main-nav > li:last-child > a{
+        display:block; line-height:var(--topnav-h); max-width:230px; padding:0 40px 0 20px;
+        overflow:hidden; text-overflow:ellipsis; font-weight:700; font-size:var(--ui-font); color:#fff;
+    }
+    #header .top-nav .main-nav > li:last-child > a .caret{ display:none; }
+    #header .top-nav .main-nav > li:last-child::after{
+        content:""; position:absolute; right:20px; top:50%; margin-top:-3px;
+        border-left:7px solid transparent; border-right:7px solid transparent; border-top:8px solid #fff; pointer-events:none;
+    }
+    #header .top-nav .main-nav > li:last-child > ul.dropdown-menu{ left:auto; right:0; }
+    #header .top-nav .main-nav > li > ul.dropdown-menu > li > a{ padding:9px 16px; font-size:12.5px; color:var(--text-dark, #1f2937); }
+    #header .top-nav .main-nav > li > ul.dropdown-menu > li > a .icon{ margin-right:8px; color:var(--blue-accent, #e11d2e); font-size:13px; }
+    #header .top-nav .main-nav > li > ul.dropdown-menu > li > a:hover{ background:var(--blue-soft, #fdecee); color:var(--navy, #b8141f); }
+    @media (min-width: 768px){
+        #header .top-nav .main-nav > li:hover > ul.dropdown-menu{ display:block; }
+    }
+    @media (max-width: 1500px){ #header .top-nav .main-nav > li:last-child > a{ max-width:200px; padding-right:36px; } }
+    @media (max-width: 1199px){ #header .top-nav .main-nav > li:last-child > a{ max-width:160px; padding-right:32px; } #header .top-nav .main-nav > li:last-child::after{ right:14px; } }
+    @media (max-width: 991px){ #header .top-nav .main-nav > li:last-child > a{ max-width:130px; } }
 </style>
 
 <script>
@@ -377,214 +405,13 @@
         </button>
 
         <ul class="nav navbar-nav navbar-right main-nav">
-            @if (isAdmin())
-                <li>
-                    <a href="{!!route('admin')!!}" role="button" rel="tooltip" data-placement="bottom" title="{!!trans('global.admin')!!}">
-                        <span class="icon admin"></span>
-                        <span class="text">{!!trans('global.admin')!!}</span>
-                    </a>
-                </li>
+            {{-- the same top menu as the admin pages (Map, Users, Staff, Devices, Videos, Resources, Setup, Logs, account) --}}
+            @if (app()->providerIsLoaded(\Staff\StaffServiceProvider::class) && \Staff\Roles::isStaff(Auth::user()))
+                @include('staff::partials.nav')
+            @else
+                @include('Frontend.Layouts.partials.notification_bell')
+                {!! getNavigation() !!}
             @endif
-
-            @if (config('addon.external_url') && settings('external_url.enabled') && Auth::user()->perm('external_url', 'view'))
-                <li>
-                    <a href="{!! (new \Tobuli\Helpers\TextBuilder\UserExternalUrlBuilder())
-                                    ->build(settings('external_url.external_url'), Auth::user()) !!}"
-                       target="_blank" role="button" rel="tooltip" data-placement="bottom"
-                       title="{!! trans('front.external_url') !!}">
-                        <span class="icon external-link"></span>
-                        <span class="text">{!!trans('front.external_url')!!}</span>
-                    </a>
-                </li>
-            @endif
-
-            <li class="dropdown">
-                <a href="javascript:" class="dropdown-toggle" role="button" data-toggle="dropdown" id="dropTools" rel="tooltip" data-placement="bottom" title="{!!trans('front.tools')!!}">
-                    <span class="icon tools"></span>
-                    <span class="text">{!!trans('front.tools')!!}</span>
-                </a>
-                <ul class="dropdown-menu dropdown-menu-left" role="menu" aria-labelledby="dropTools">
-                    @if ( isAdmin() && Auth::User()->perm('alerts', 'view') )
-                    <li>
-                        <a href="javascript:" data-url="{!! route('alerts.index_modal') !!}" data-modal="alerts" role="button">
-                            <span class="icon alerts"></span>
-                            <span class="text">{!!trans('front.alerts')!!}</span>
-                        </a>
-                    </li>
-                    @endif
-                    @if ( Auth::User()->perm('geofences', 'view') )
-                    <li>
-                        <a href="javascript:" onclick="app.geofences.list();app.openTab('geofencing_tab');">
-                            <span class="icon geofences"></span>
-                            <span class="text">{!!trans('front.geofencing')!!}</span>
-                        </a>
-                    </li>
-                    @endif
-                    @if ( Auth::User()->perm('routes', 'view') )
-                    <li>
-                        <a href="javascript:" onclick="app.routes.list();app.openTab('routes_tab');">
-                            <span class="icon routes"></span>
-                            <span class="text">{!!trans('front.routes')!!}</span>
-                        </a>
-                    </li>
-                    @endif
-                    @if (isAdmin())
-                    @if ( Auth::User()->perm('reports', 'view') )
-                    <li>
-                        <a href="javascript:" data-url="{!!route('reports.create')!!}" data-modal="reports_create" role="button">
-                            <span class="icon reports"></span>
-                            <span class="text">{!!trans('front.reports')!!}</span>
-                        </a>
-                    </li>
-                    @endif
-                    @endif
-                    <li>
-                        <a href="#objects_tab" data-toggle="tab" onclick="app.ruler();">
-                            <span class="icon ruler"></span>
-                            <span class="text">{!!trans('front.ruler')!!}</span>
-                        </a>
-                    </li>
-                    @if ( Auth::User()->perm('poi', 'view') )
-                    <li>
-                        <a href="javascript:" onClick="app.pois.list();app.openTab('pois_tab');">
-                            <span class="icon poi"></span>
-                            <span class="text">{!!trans('front.poi')!!}</span>
-                        </a>
-                    </li>
-                    @endif
-                    <li>
-                        <a href="javascript:" data-toggle="modal" data-target="#showPoint">
-                            <span class="icon point"></span>
-                            <span class="text">{!!trans('front.show_point')!!}</span>
-
-                        </a>
-                    </li>
-                    <li>
-                        <a href="javascript:" data-toggle="modal" data-target="#showAddress">
-                            <span class="icon address"></span>
-                            <span class="text">{!! trans('front.show_address') !!}</span>
-                        </a>
-                    </li>
-                    @if (isAdmin())
-                    @if ( Auth::User()->perm('send_command', 'view') )
-                    <li>
-                        <a href="javascript:" data-url="{{ route('send_command.create') }}" data-modal="send_command">
-                            <span class="icon send-command"></span>
-                            <span class="text">{!!trans('front.send_command')!!}</span>
-                        </a>
-                    </li>
-                    @endif
-                    @if( Auth::User()->perm('device_expenses', 'view') && expensesTypesExist())
-                    <li>
-                        <a href="javascript:" data-url="{{ route('device_expenses.modal') }}" data-modal="devices_expenses">
-                            <span class="icon money"></span>
-                            <span class="text">{!!trans('front.expenses')!!}</span>
-                        </a>
-                    </li>
-                    @endif
-                    @endif
-                    @if ( isAdmin() && Auth::User()->perm('sharing', 'view') )
-                    <li>
-                        <a href="javascript:" data-url="{{ route('sharing.index') }}" data-modal="sharing">
-                            <span class="icon sharing"></span>
-                            <span class="text">{!!trans('front.sharing')!!}</span>
-                        </a>
-                    </li>
-                    @endif
-                    @if (Auth::user()->able('configure_device'))
-                    <li>
-                        <a href="javascript:" data-url="{{ route('device_config.index') }}" data-modal="device_config"  role="button">
-                            <span class="icon devices"></span>
-                            <span class="text">{!!trans('front.device_configuration')!!}</span>
-                        </a>
-                    </li>
-                    @endif
-                    @if (Auth::user()->perm('call_actions', 'view') && Auth::user()->perm('events', 'view'))
-                    <li>
-                        <a href="javascript:" data-url="{{ route('call_actions.index') }}" data-modal="call_actions">
-                            <span class="icon call_action"></span>
-                            <span class="text">{!! trans('front.call_actions') !!}</span>
-                        </a>
-                    </li>
-                    @endif
-                    @if ( Auth::User()->perm('forwards', 'view') )
-                    <li>
-                        <a href="javascript:" data-url="{{ route('forwards.index') }}" data-modal="forwards">
-                            <span class="icon forwards"></span>
-                            <span class="text">{!! trans('front.forwards') !!}</span>
-                        </a>
-                    </li>
-                    @endif
-                </ul>
-            </li>
-
-            @if (isAdmin())
-            <li>
-                <a href="javascript:" data-url="{!!route('my_account_settings.edit')!!}" data-modal="my_account_settings_edit" role="button" rel="tooltip" data-placement="bottom" title="{!!trans('front.setup')!!}">
-                    <span class="icon setup"></span>
-                    <span class="text">{!!trans('front.setup')!!}</span>
-                </a>
-            </li>
-            @endif
-
-            @include('Frontend.Layouts.partials.notification_bell')
-
-            <li class="dropdown">
-                <a href="javascript:" class="dropdown-toggle" role="button" id="dropMyAccount" data-toggle="dropdown" rel="tooltip" data-placement="bottom" title="{!!trans('front.my_account')!!}">
-                    <span class="icon account"></span>
-                    <span class="text">{!!trans('front.my_account')!!}</span>
-                </a>
-                <ul class="dropdown-menu dropdown-menu-right" role="menu" aria-labelledby="dropMyAccount">
-                    <li>
-                        <a href="javascript:" data-url="{{ route('subscriptions.index') }}" data-modal="subscriptions_edit">
-                            <span class="icon membership"></span>
-                            <span class="text">{!!trans('front.subscriptions')!!}</span>
-                        </a>
-                    </li>
-                    @if (Auth::User()->perm('custom_device_add', 'view'))
-                        <li>
-                            <a href="javascript:" data-url="{{ route('devices.subscriptions') }}" data-modal="device_subscriptions_index">
-                                <span class="icon device"></span>
-                                <span class="text">{!!trans('admin.device_plans')!!}</span>
-                            </a>
-                        </li>
-                    @elseif (settings('main_settings.enable_device_plans') ?? false)
-                    <li>
-                        <a href="javascript:" data-url="{{ route('device_plans.index') }}" data-modal="device_plans_index">
-                            <span class="icon device"></span>
-                            <span class="text">{!!trans('admin.device_plans')!!}</span>
-                        </a>
-                    </li>
-                    @endif
-                    <li>
-                        @if (isPublic())
-                        <a href="{{ config('tobuli.frontend_change_password').auth()->user()->email }}">
-                            <span class="icon password"></span>
-                            <span class="text">{!!trans('front.change_password')!!}</span>
-                        </a>
-                        @else
-                        <a href="javascript:" data-url="{{ route('my_account.edit') }}" data-modal="subscriptions_edit">
-                            <span class="icon password"></span>
-                            <span class="text">{!!trans('front.change_password')!!}</span>
-                        </a>
-                        @endif
-                    </li>
-                    <li>
-                        <a href="{!!route('logout')!!}">
-                            <span class="icon logout"></span>
-                            <span class="text">{!!trans('global.log_out')!!}</span>
-                        </a>
-                    </li>
-                </ul>
-            </li>
-            <li class="language-selection">
-                <a href="javascript:" data-url="{{ route('languages.index') }}" data-modal="language-selection">
-                    <span class="icon">
-                        <img src="{{ Language::flag() }}" alt="Language" class="img-thumbnail">
-                    </span>
-                    <span class="text">{!!trans('global.language')!!}</span>
-                </a>
-            </li>
         </ul>
     </nav>
 </div>
