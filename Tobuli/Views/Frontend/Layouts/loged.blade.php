@@ -29,6 +29,46 @@
     @include('Frontend.Layouts.partials.user_list_panel')
 @endif
 @include('Frontend.Layouts.partials.theme_red')
+
+{{-- Click a vehicle in the list: the map shows only that vehicle (live status / movement keep updating).
+     Click it again (or the chip on the map) to show all vehicles. Display only: no data or tracking logic is touched,
+     nothing is saved - it just hides the other markers while one vehicle is selected. --}}
+<style>
+    body.mt-isolate .leaflet-marker-pane .leaf-device-marker:not(.leaf-device-selected),
+    body.mt-isolate .leaflet-marker-pane .marker-cluster{ display:none !important; }
+    #mtIsolateChip{
+        display:none; position:fixed; top:calc(var(--topnav-h, 56px) + 14px); left:50%; transform:translateX(-50%);
+        z-index:1200; background:#fff; color:#1f2937; border:1px solid #e5e7eb; border-radius:999px;
+        padding:7px 8px 7px 16px; font-size:13px; font-weight:600; box-shadow:0 6px 18px rgba(0,0,0,.15);
+        align-items:center; gap:10px; white-space:nowrap;
+    }
+    body.mt-isolate #mtIsolateChip{ display:flex; }
+    #mtIsolateChip button{
+        border:0; background:#e11d2e; color:#fff; border-radius:999px; padding:5px 12px; font-size:12px; font-weight:700; cursor:pointer;
+    }
+</style>
+<script>
+(function () {
+    function selected() {
+        try { return window.app && app.devices && app.devices.getSelected ? app.devices.getSelected() : null; } catch (e) { return null; }
+    }
+    function init() {
+        var chip = document.createElement('div');
+        chip.id = 'mtIsolateChip';
+        chip.innerHTML = '<span>Showing 1 vehicle</span><button type="button">Show all</button>';
+        document.body.appendChild(chip);
+        chip.querySelector('button').addEventListener('click', function () {
+            var id = selected();
+            try { if (id) app.devices.select(id); } catch (e) {}   // same call as clicking the selected row again
+        });
+        setInterval(function () {
+            document.body.classList.toggle('mt-isolate', !!selected());
+        }, 400);
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
+
 @include('Frontend.Layouts.partials.map_footer')
 
 <div id="sidebar">
