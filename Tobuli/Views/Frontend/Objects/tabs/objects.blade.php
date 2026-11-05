@@ -77,7 +77,7 @@
     </div>
     {{-- MotoTrack: device counters + online / offline filter --}}
     <div id="mt-status-bar" class="mt-status-bar">
-        <span class="mt-chip" data-mode="all" title="All devices (expired devices are not listed)">All <b id="mt-cnt-all">0</b></span>
+        <span class="mt-chip" data-mode="all" title="All devices (online + offline)">All <b id="mt-cnt-all">0</b></span>
         <span class="mt-chip mt-on active" data-mode="online" title="Online devices (moving, stopped, ignition on)"><i class="mt-dot"></i> Online <b id="mt-cnt-on">0</b></span>
         <span class="mt-chip mt-off" data-mode="offline" title="Offline devices"><i class="mt-dot"></i> Offline <b id="mt-cnt-off">0</b></span>
         <span class="mt-tools">
@@ -102,7 +102,7 @@
     (function () {
         var mode = 'online', sortOn = false, seq = 0, timer = null, counts = null, countsAt = 0;
 
-        // exact counters from the server (includes devices that never connected; expired are left out)
+        // exact counters from the server (includes devices that never connected and expired devices, both counted offline)
         function fetchCounts() {
             if (!window.app || !app.urls || !app.urls.devicesSidebar) return;
             countsAt = Date.now();
@@ -129,8 +129,7 @@
             $.each(app.devices.getItems() || [], function (i, d) {
                 if (!d || !d.options) return;
                 var o = d.options();
-                if (o.expired) { r.map[o.id] = 'expired'; return; }   // expired devices are never listed
-                var off = isOffline(o);
+                var off = !!o.expired || isOffline(o);   // expired devices are listed as offline
                 r.map[o.id] = off;
                 off ? r.off++ : r.on++;
             });
@@ -146,8 +145,7 @@
 
             $items.each(function () {
                 var id = $(this).attr('data-device-id'), off = st.map[id], show = true;
-                if (off === 'expired' || this.getAttribute('data-expired') === '1') show = false;
-                else if (mode !== 'all') show = (mode === 'offline') === (off === undefined ? true : off);   // never connected = offline
+                if (mode !== 'all') show = (mode === 'offline') === (off === undefined ? true : off);   // never connected = offline
                 this.style.display = show ? '' : 'none';
                 if (this.getAttribute('data-mt-i') === null) this.setAttribute('data-mt-i', ++seq);
             });
