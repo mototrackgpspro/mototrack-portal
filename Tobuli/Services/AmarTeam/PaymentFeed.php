@@ -9,7 +9,7 @@ use Tobuli\Services\PermissionService;
 /**
  * Paid device renewals for Amar Team (GET api/webhooks/amar-team/payments).
  *
- * Every paid device order (orders.entity_type = device, paid_at set), oldest first, after a cursor:
+ * Today's paid device orders (orders.entity_type = device, paid_at set today), oldest first, after a cursor:
  *   paid_at > since, or paid_at = since and order id > after_id
  * Amar Team keeps the last (paid_at, id) it saved and asks for the next page every few minutes.
  *
@@ -27,7 +27,13 @@ class PaymentFeed
     public function page(?string $since, int $afterId, int $limit): array
     {
         $limit = max(1, min(self::MAX_LIMIT, $limit));
-        $since = $this->validDate($since) ?: '2000-01-01 00:00:00';
+        // only today's payments (portal time): an older cursor is moved up to the start of today
+        $todayStart = date('Y-m-d 00:00:00');
+        $since = $this->validDate($since) ?: $todayStart;
+        if ($since < $todayStart) {
+            $since = $todayStart;
+            $afterId = 0;
+        }
 
         $orders = Order::query()
             ->where('entity_type', 'device')
@@ -68,6 +74,7 @@ class PaymentFeed
             ->join('users as u', 'u.id', '=', 'p.user_id')
             ->whereIn('p.device_id', $deviceIds)
             ->where('u.group_id', '!=', PermissionService::GROUP_ADMIN)
+            ->orderByRaw('(u.group_id = 2) desc')   // a real customer first, then staff/other roles
             ->orderBy('u.id')
             ->get(['p.device_id', 'u.id', 'u.username', 'u.phone_number', 'u.email'])
             ->groupBy('device_id')

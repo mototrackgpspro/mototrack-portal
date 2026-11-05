@@ -11,7 +11,7 @@ class ClientFormValidator extends Validator {
         'create' => [
             'active' => 'boolean',
             'email' => 'nullable|email|unique:users,email|unique_table_msg:user_secondary_credentials,email',
-            'phone_number' => 'required|string|max:32',
+            'phone_number' => 'required|string|max:32|unique:users,phone_number',
             'username' => 'required|string|max:50|unique:users,username',
             'password' => 'required|confirmed',
             'available_maps' => 'required|array',
@@ -25,7 +25,7 @@ class ClientFormValidator extends Validator {
         'update' => [
             'active' => 'boolean',
             'email' => 'nullable|email|unique:users,email,%s|unique_table_msg:user_secondary_credentials,email',
-            'phone_number' => 'required|string|max:32',
+            'phone_number' => 'required|string|max:32|unique:users,phone_number,%s',
             'username' => 'required|string|max:50|unique:users,username,%s',
             'password' => 'confirmed|required_if:send_account_password_changed_email,1',
             'password_generate' => 'required_with:send_account_password_changed_email',

@@ -24,7 +24,8 @@ use Tobuli\Services\UserService;
 /**
  * Amar Team "sale.approved": a sale with a device was approved in Amar Team.
  *
- * 1. user (customer): reuse by customer code (stored as the username) or phone number, else create
+ * 1. user (customer): reuse by phone number (or by customer code, for users created before the phone number became
+ *    the username), else create. A new user's username is the customer's phone number (01XXXXXXXXX), not the customer code.
  * 2. device: reuse by IMEI (must not belong to another customer), else create; put it under the user
  * 3. SIM: stored on the device; the activation SMS is sent to it (same commands as "Add device")
  * 4. zone / sub zone of the customer -> Region / SubRegion of the user: by the portal ids Amar Team sends
@@ -241,9 +242,9 @@ class SaleApprovedHandler
         }
 
         if ($user = $byPhone->first()) {
-            // existing customer without a username yet: give them the customer code
-            if (empty($user->username) && $username && ! $this->usernameTaken($username)) {
-                $user->username = $username;
+            // existing customer without a username yet: give them the phone number
+            if (empty($user->username) && ! $this->usernameTaken($customer['phone'])) {
+                $user->username = $customer['phone'];
                 $user->save();
             }
 
@@ -254,11 +255,20 @@ class SaleApprovedHandler
             throw new WebhookException("No portal user for customer {$customer['code']} / {$customer['phone']}.", 404);
         }
 
+        // a phone number and a username are never shared: refuse instead of making a second account (or a "-2" name)
+        if ($deleted = $this->usersByPhone($customer['phone'], true)->first()) {
+            throw new WebhookException("The phone number {$customer['phone']} belongs to a deleted portal account (#{$deleted->id}). Restore that account instead of making a new one.", 409);
+        }
+
+        if ($this->usernameTaken($customer['phone'])) {
+            throw new WebhookException("The username {$customer['phone']} is already used by another portal account.", 409);
+        }
+
         $input = [
             'active'         => 1,
             'group_id'       => PermissionService::GROUP_USER,
             'manager_id'     => null,
-            'username'       => $this->freeUsername($username, $customer['phone']),
+            'username'       => $customer['phone'], // phone number, not the customer code (checked unique above)
             'phone_number'   => $customer['phone'],
             'email'          => $this->freeEmail($customer['email']),
             'user_type'      => $customer['customer_type'] ?: ($customer['company_name'] !== '' ? 'corporate' : 'individual'),
@@ -288,11 +298,13 @@ class SaleApprovedHandler
         return [$user->fresh(), true];
     }
 
-    private function usersByPhone(string $phone)
+    private function usersByPhone(string $phone, bool $onlyDeleted = false)
     {
         $clean = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone_number, ' ', ''), '-', ''), '+', ''), '(', ''), ')', ''), '.', '')";
 
-        return User::query()
+        $query = $onlyDeleted ? User::onlyTrashed() : User::query();
+
+        return $query
             ->whereNotNull('phone_number')
             ->where('phone_number', '!=', '')
             ->whereRaw("RIGHT($clean, 10) = ?", [substr($phone, -10)])
