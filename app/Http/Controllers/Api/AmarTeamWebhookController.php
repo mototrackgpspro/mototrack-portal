@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Tobuli\Entities\DevicePlan;
 use Tobuli\Entities\Region;
 use Tobuli\Services\AmarTeam\PaymentFeed;
@@ -52,7 +53,11 @@ class AmarTeamWebhookController extends Controller
 
     private function process(Request $request, SaleApprovedHandler $handler)
     {
-        $secret = (string) config('services.amar_team.webhook_secret');
+        if ($blocked = $this->guard($request)) {
+                return $blocked;
+            }
+
+            $secret = (string) config('services.amar_team.webhook_secret');
 
         if ($secret === '') {
             return $this->fail('Amar Team webhook is not configured on the portal (AMAR_TEAM_WEBHOOK_SECRET is empty).', 503);
@@ -61,8 +66,12 @@ class AmarTeamWebhookController extends Controller
         $body = $request->getContent();
 
         if (! $this->signatureIsValid($request, $body, $secret)) {
-            return $this->fail('Bad signature', 401);
+            $this->noteBadSignature($request);
+
+                return $this->fail('Bad signature', 401);
         }
+
+        Log::info('AmarTeamWebhook accepted', ['ip' => $this->clientIp($request), 'delivery_id' => $request->header('X-Mototrack-Delivery')]);
 
         $payload = json_decode($body, true);
 
@@ -107,7 +116,7 @@ class AmarTeamWebhookController extends Controller
             'imei'       => isset($payload['device']['imei']) ? substr((string) $payload['device']['imei'], 0, 64) : null,
             'status'     => 'processing',
             'error'      => null,
-            'payload'    => $body,
+            'payload'    => $this->maskedBody($payload, $body),
             'updated_at' => now(),
         ];
 
@@ -168,6 +177,10 @@ class AmarTeamWebhookController extends Controller
     public function devicePlans(Request $request)
     {
         try {
+            if ($blocked = $this->guard($request)) {
+                return $blocked;
+            }
+
             $secret = (string) config('services.amar_team.webhook_secret');
 
             if ($secret === '') {
@@ -175,6 +188,8 @@ class AmarTeamWebhookController extends Controller
             }
 
             if (! $this->signatureIsValid($request, $request->getContent(), $secret)) {
+                $this->noteBadSignature($request);
+
                 return $this->fail('Bad signature', 401);
             }
 
@@ -217,6 +232,10 @@ class AmarTeamWebhookController extends Controller
     public function regions(Request $request)
     {
         try {
+            if ($blocked = $this->guard($request)) {
+                return $blocked;
+            }
+
             $secret = (string) config('services.amar_team.webhook_secret');
 
             if ($secret === '') {
@@ -224,6 +243,8 @@ class AmarTeamWebhookController extends Controller
             }
 
             if (! $this->signatureIsValid($request, $request->getContent(), $secret)) {
+                $this->noteBadSignature($request);
+
                 return $this->fail('Bad signature', 401);
             }
 
@@ -262,6 +283,10 @@ class AmarTeamWebhookController extends Controller
     public function payments(Request $request, PaymentFeed $feed)
     {
         try {
+            if ($blocked = $this->guard($request)) {
+                return $blocked;
+            }
+
             $secret = (string) config('services.amar_team.webhook_secret');
 
             if ($secret === '') {
@@ -269,6 +294,8 @@ class AmarTeamWebhookController extends Controller
             }
 
             if (! $this->signatureIsValid($request, $request->getContent(), $secret)) {
+                $this->noteBadSignature($request);
+
                 return $this->fail('Bad signature', 401);
             }
 
@@ -295,6 +322,118 @@ class AmarTeamWebhookController extends Controller
         return $timestamp !== ''
             && hash_equals($expected, (string) $request->header('X-Mototrack-Signature'))
             && abs(time() - (int) $timestamp) <= 300;
+    }
+
+    // ------------------------------------------------------------------ MotoTrack hardening
+
+    /**
+     * Optional allow-list: AMAR_TEAM_ALLOWED_IPS in .env, comma separated IPs or CIDR ranges
+     * (e.g. "203.0.113.10,198.51.100.0/24"). Empty = no IP restriction (the signature is still required).
+     * Also stops an address that keeps sending bad signatures (10 per minute).
+     */
+    private function guard(Request $request)
+    {
+        $ip = $this->clientIp($request);
+
+        $list = array_filter(array_map('trim', explode(',', (string) config('services.amar_team.allowed_ips', env('AMAR_TEAM_ALLOWED_IPS', '')))));
+
+        if ($list && ! $this->ipInList($ip, $list)) {
+            Log::warning('AmarTeamWebhook blocked (IP not allowed)', ['ip' => $ip, 'path' => $request->path()]);
+
+            return $this->fail('Forbidden', 403);
+        }
+
+        if (RateLimiter::tooManyAttempts('amar-team-bad:' . $ip, 10)) {
+            Log::warning('AmarTeamWebhook blocked (too many bad signatures)', ['ip' => $ip, 'path' => $request->path()]);
+
+            return $this->fail('Too many requests', 429);
+        }
+
+        return null;
+    }
+
+    private function noteBadSignature(Request $request): void
+    {
+        $ip = $this->clientIp($request);
+
+        RateLimiter::hit('amar-team-bad:' . $ip, 60);
+        Log::warning('AmarTeamWebhook bad signature', ['ip' => $ip, 'path' => $request->path(), 'user_agent' => substr((string) $request->userAgent(), 0, 120)]);
+    }
+
+    /** the real caller: behind Cloudflare the address is in CF-Connecting-IP (trusted only when the request came from Cloudflare) */
+    private function clientIp(Request $request): string
+    {
+        $remote = (string) $request->server('REMOTE_ADDR');
+        $cf     = (string) $request->header('CF-Connecting-IP');
+
+        if ($cf !== '' && filter_var($cf, FILTER_VALIDATE_IP) && $this->ipInList($remote, self::CLOUDFLARE_RANGES)) {
+            return $cf;
+        }
+
+        return $remote;
+    }
+
+    /** published Cloudflare ranges (https://www.cloudflare.com/ips/) */
+    const CLOUDFLARE_RANGES = [
+        '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18',
+        '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17',
+        '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
+        '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32',
+        '2a06:98c0::/29', '2c0f:f248::/32',
+    ];
+
+    private function ipInList(string $ip, array $list): bool
+    {
+        foreach ($list as $entry) {
+            if (strpos($entry, '/') === false) {
+                if ($ip === $entry) {
+                    return true;
+                }
+
+                continue;
+            }
+
+            list($subnet, $bits) = explode('/', $entry, 2);
+
+            $ipBin = @inet_pton($ip);
+            $netBin = @inet_pton($subnet);
+
+            if ($ipBin === false || $netBin === false || strlen($ipBin) !== strlen($netBin)) {
+                continue;
+            }
+
+            $bits  = (int) $bits;
+            $bytes = intdiv($bits, 8);
+            $rest  = $bits % 8;
+
+            if ($bytes && substr($ipBin, 0, $bytes) !== substr($netBin, 0, $bytes)) {
+                continue;
+            }
+
+            if ($rest) {
+                $mask = (0xFF << (8 - $rest)) & 0xFF;
+
+                if ((ord($ipBin[$bytes]) & $mask) !== (ord($netBin[$bytes]) & $mask)) {
+                    continue;
+                }
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /** the stored copy of the push never keeps the customer's password in plain text */
+    private function maskedBody(array $payload, string $body): string
+    {
+        if (isset($payload['account']['password']) && $payload['account']['password'] !== null) {
+            $payload['account']['password'] = '***';
+
+            return json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }
+
+        return $body;
     }
 
     private function markFailed(string $deliveryId, string $message): void

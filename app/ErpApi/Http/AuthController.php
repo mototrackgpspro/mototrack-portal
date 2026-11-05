@@ -5,6 +5,7 @@ namespace App\ErpApi\Http;
 use App\ErpApi\Models\ErpClient;
 use App\ErpApi\Models\ErpToken;
 use App\ErpApi\Support\ErpApiException;
+use App\ErpApi\Support\ErpSafe;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
@@ -30,9 +31,19 @@ class AuthController extends BaseController
             throw new ErpApiException('INVALID_PARAMETER', 'client_id and client_secret are required.', 422);
         }
 
+        // wrong secrets for one client_id: 10 per minute, whatever address they come from (before the slow hash check)
+        $failKey = 'erp_auth_fail:' . md5($clientId) . ':' . date('YmdHi');
+
+        if ((int)Cache::get($failKey, 0) >= 10) {
+            throw new ErpApiException('RATE_LIMITED', 'Too many failed logins for this client. Try again in a minute.', 429, ['Retry-After' => 60 - (int)date('s')]);
+        }
+
         $client = ErpClient::where('client_id', $clientId)->first();
 
         if (!$client || !Hash::check($secret, $client->client_secret_hash)) {
+            Cache::add($failKey, 0, 120);
+            Cache::increment($failKey);
+
             throw new ErpApiException('INVALID_CREDENTIALS', 'client_id or client_secret is wrong.', 401);
         }
 
@@ -104,7 +115,7 @@ class AuthController extends BaseController
     /** login attempts: 20 per minute per IP */
     private function throttle(Request $request): void
     {
-        $key = 'erp_auth:' . $request->ip() . ':' . date('YmdHi');
+        $key = 'erp_auth:' . ErpSafe::clientIp($request) . ':' . date('YmdHi');
 
         Cache::add($key, 0, 120);
 
