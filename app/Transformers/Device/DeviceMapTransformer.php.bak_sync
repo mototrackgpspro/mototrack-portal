@@ -55,4 +55,5 @@ class DeviceMapTransformer extends DeviceTransformer  {
             'inaccuracy' => is_null($inaccuracy) ? null : intval($inaccuracy),
         ];
     }
+    
 }
