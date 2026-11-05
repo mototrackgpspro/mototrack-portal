@@ -329,12 +329,27 @@ for f in "${PROTECTED_FILES[@]}"; do
 done
 git_ restore -h >/dev/null 2>&1 || [ $? -eq 129 ] || fail "git is too old (needs 2.23+ for 'git restore')."
 
-# files edited directly on the server would be overwritten - stop and show them
+# Files edited directly on the server (they are never part of a deploy): they used to stop the deploy. Now they are
+# saved first - a patch + a copy of every file in $BACKUP_DIR/server-edits-<time>/ - and then put back to what git has,
+# so a push always deploys by itself. File-mode (chmod) differences are ignored.
 # (vendor/ is ignored: autoload files are rebuilt on every deploy; .env is protected)
-DIRTY="$(git_ status --porcelain --untracked-files=no -- . ':(exclude)vendor' ':(exclude).env')"
+DIRTY="$(git_ -c core.fileMode=false status --porcelain --untracked-files=no -- . ':(exclude)vendor' ':(exclude).env')"
 if [ -n "$DIRTY" ]; then
-    echo "$DIRTY"
-    fail "These tracked files were changed on the server. Commit them to git (or undo them with: git checkout -- <file>) and deploy again."
+    SAVE_DIR="$BACKUP_DIR/server-edits-$(date +%Y%m%d-%H%M%S)"
+    mkdir -p "$SAVE_DIR"
+    chmod 700 "$BACKUP_DIR" "$SAVE_DIR" 2>/dev/null || true
+    log "Files changed directly on the server ($(printf '%s\n' "$DIRTY" | wc -l) files) - saved to $SAVE_DIR, then put back to git's version:"
+    printf '%s\n' "$DIRTY" | head -n 40
+    git_ -c core.fileMode=false diff HEAD -- . ':(exclude)vendor' ':(exclude).env' > "$SAVE_DIR/changes.patch" || true
+    printf '%s\n' "$DIRTY" | while IFS= read -r line; do
+        f="${line:3}"; f="${f##* -> }"; f="${f#\"}"; f="${f%\"}"
+        if [ -f "$f" ]; then mkdir -p "$SAVE_DIR/files/$(dirname "$f")"; cp -p "$f" "$SAVE_DIR/files/$f" || true; fi
+    done
+    git_ -c core.fileMode=false restore --source=HEAD --staged --worktree -- . ':(exclude)vendor' ':(exclude).env'
+    if [ -n "$(git_ -c core.fileMode=false status --porcelain --untracked-files=no -- . ':(exclude)vendor' ':(exclude).env')" ]; then
+        fail "Could not put the server files back to git's version (see the list above)."
+    fi
+    log "Server files are back to git's version; the deploy goes on."
 fi
 
 PRE_HEALTH=0
