@@ -280,7 +280,7 @@ class ObjectsController extends Controller {
             ->where('group_id', '!=', 1)
             ->with('client:id,first_name,last_name')
             ->orderBy('email')
-            ->get(['id', 'email', 'manager_id', 'client_id', 'region_id', 'sub_region_id']);
+            ->get(['id', 'email', 'phone_number', 'username', 'alt_phone_number', 'manager_id', 'client_id', 'region_id', 'sub_region_id']);
 
         $counts = DB::table('user_device_pivot')
             ->select('user_id', DB::raw('COUNT(*) as total'), DB::raw('SUM(active) as active'))
@@ -327,6 +327,8 @@ class ObjectsController extends Controller {
                 'id'       => $user->id,
                 'name'     => $name,
                 'email'    => $user->email,
+                // searched by the account list box: phone, username, alternative phone
+                'search'   => trim(implode(' ', array_filter([$user->phone_number, $user->username, $user->alt_phone_number]))),
                 'children' => [],
                 'active'   => (int) ($counts[$user->id]->active ?? 0),
                 'total'    => (int) ($counts[$user->id]->total ?? 0),

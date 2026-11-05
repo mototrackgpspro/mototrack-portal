@@ -11,7 +11,7 @@
             @endforeach
         </div>
     @else
-        <a href="{{ route('objects.index', ['user_id' => $user['id']]) }}" class="user-item">
+        <a href="{{ route('objects.index', ['user_id' => $user['id']]) }}" class="user-item" data-search="{{ $user['search'] ?? '' }}">
             {{ $user['name'] ?? $user['email'] }}<span class="user-count">({{ $user['active'] }}/{{ $user['total'] }})</span>
         </a>
     @endif

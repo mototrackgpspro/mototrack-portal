@@ -268,7 +268,8 @@
             }
 
             if (!children.length) {
-                var txt = node.querySelector(':scope > .user-item').textContent.toLowerCase();
+                var item = node.querySelector(':scope > .user-item');
+                var txt = item.textContent.toLowerCase() + ' ' + (item.getAttribute('data-search') || '').toLowerCase();
                 var match = txt.indexOf(term) >= 0;
                 node.style.display = match ? '' : 'none';
                 return match;
