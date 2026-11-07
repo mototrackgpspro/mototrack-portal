@@ -65,8 +65,17 @@ class ObjectsController extends Controller {
 
         $user = $this->user;
 
-        if ($user->isAdmin() && request('user_id')) {
-            $target = \Tobuli\Entities\User::find(request('user_id'));
+        $allAccounts = request('account') === 'all' && ($this->user->isAdmin() || $this->user->perm('users', 'view'));
+
+        if (request('user_id')) {
+            $target = null;
+
+            if ($this->user->isAdmin()) {
+                $target = \Tobuli\Entities\User::find(request('user_id'));
+            } elseif ($this->user->perm('users', 'view')) {
+                // Account List of a National / Supervisor / manager: only an account he may see
+                $target = \Tobuli\Entities\User::userAccessible($this->user)->where('users.id', (int) request('user_id'))->first();
+            }
 
             if ($target)
                 $user = $target;
@@ -75,7 +84,7 @@ class ObjectsController extends Controller {
         $full   = request()->get('full');
         $cursor = request()->get('cursor');
 
-        if ($this->user->isAdmin() && request('account') === 'all') {
+        if ($allAccounts) {
             $userIds = \Tobuli\Entities\User::userAccessible($this->user)
                 ->where('group_id', '!=', 1)
                 ->pluck('id')
@@ -121,7 +130,7 @@ class ObjectsController extends Controller {
                 ->cursorPaginate(500);
         }
 
-        if ($this->user->isAdmin() && request('account') === 'all') {
+        if ($allAccounts) {
             $pagination->appends(['account' => 'all']);
         }
 

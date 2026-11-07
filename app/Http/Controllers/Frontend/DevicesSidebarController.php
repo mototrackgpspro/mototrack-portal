@@ -80,7 +80,7 @@ class DevicesSidebarController extends AbstractSidebarItemsController
     {
         $groups = parent::getGroups();
 
-        if ($this->user->isAdmin() && request('account') === 'all') {
+        if ($this->allAccounts()) {
             $groups->setCollection($groups->getCollection()->map(function (array $group) {
                 $group['next'] .= (strpos($group['next'], '?') !== false ? '&' : '?') . 'account=all';
 
@@ -103,7 +103,7 @@ class DevicesSidebarController extends AbstractSidebarItemsController
     {
         $result = parent::getGroupItems($groupId, $search);
 
-        if ($this->user->isAdmin() && request('account') === 'all')
+        if ($this->allAccounts())
             $result->appends(['account' => 'all']);
         elseif (request('user_id'))
             $result->appends(['user_id' => request('user_id')]);
@@ -157,23 +157,43 @@ class DevicesSidebarController extends AbstractSidebarItemsController
         });
     }
 
+    /** the logged in user switched the list to one account of the Account List */
+    private bool $switched = false;
+
+    /**
+     * Admin, or a user who may see the Account List (National, Supervisor, manager ...): "All Accounts" lists the
+     * devices of every account he can access (User::userAccessible).
+     */
+    private function allAccounts(): bool
+    {
+        return request('account') === 'all'
+            && ! $this->switched
+            && ($this->user->isAdmin() || $this->user->perm('users', 'view'));
+    }
+
     private function resolveUserFilter()
     {
-        if ( ! $this->user->isAdmin())
-            return;
-
         if ( ! request('user_id'))
             return;
 
-        $target = User::find(request('user_id'));
+        if ($this->user->isAdmin()) {
+            $target = User::find(request('user_id'));
+        } elseif ($this->user->perm('users', 'view')) {
+            // only an account he is allowed to see (National: every customer)
+            $target = User::userAccessible($this->user)->where('users.id', (int) request('user_id'))->first();
+        } else {
+            return;
+        }
 
-        if ($target)
+        if ($target) {
             $this->user = $target;
+            $this->switched = true;
+        }
     }
 
     protected function getGroupItemsQuery($groupId, $search)
     {
-        if ($this->user->isAdmin() && request('account') === 'all') {
+        if ($this->allAccounts()) {
             $userIds = User::userAccessible($this->user)
                 ->where('group_id', '!=', 1)
                 ->pluck('id')
