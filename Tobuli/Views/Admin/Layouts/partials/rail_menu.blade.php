@@ -123,3 +123,6 @@
 @if ($__railUser->isAdmin())
     <a class="rail-item {{ request()->routeIs('admin.erp_clients.*') ? 'active' : '' }}" href="{{ route('admin.erp_clients.index') }}" title="API Clients"><i class="fa fa-plug"></i><span class="rail-label">API Clients</span></a>
 @endif
+@if ($__railUser->isAdmin())
+    <a class="rail-item {{ request()->routeIs('admin.server_status.*') ? 'active' : '' }}" href="{{ route('admin.server_status.index') }}" title="Server Status"><i class="fa fa-heartbeat"></i><span class="rail-label">Server Status</span></a>
+@endif

@@ -39,7 +39,7 @@ class DevicesSidebarController extends AbstractSidebarItemsController
 
     /**
      * MotoTrack: device counters of the list (all devices of the account, also the ones that never
-     * connected). Expired devices are not counted; "not connected" devices count as offline.
+     * connected). Expired and "not connected" devices count as offline, so All = Online + Offline.
      */
     public function counts()
     {
@@ -49,14 +49,15 @@ class DevicesSidebarController extends AbstractSidebarItemsController
         $result = ['all' => 0, 'online' => 0, 'offline' => 0, 'expired' => 0];
 
         $this->getGroupItemsQuery(0, null)->get()->each(function ($device) use (&$result) {
-            if ($device->isExpired()) {
+            $expired = $device->isExpired();
+
+            if ($expired) {
                 $result['expired']++;
-                return;
             }
 
             $status = $device->getStatus();
 
-            if ($status === Device::STATUS_OFFLINE || $status === Device::STATUS_BLOCKED) {
+            if ($expired || $status === Device::STATUS_OFFLINE || $status === Device::STATUS_BLOCKED) {
                 $result['offline']++;
             } else {
                 $result['online']++;

@@ -1,0 +1,337 @@
+<?php
+/**
+ * MotoTrack server monitor - collector.
+ *
+ * Run by root's cron every minute (see DEPLOYMENT notes in the Server Status page):
+ *   * * * * * /usr/bin/php /var/www/mototrack/scripts/monitor-collect.php >> /var/log/mototrack-monitor.log 2>&1
+ *
+ * READ ONLY. It looks at the services, the data flow, the scheduler and the deploy, and writes the result to
+ *   storage/app/monitor/status.json
+ * which the admin page "Server Status" shows. It never restarts, changes, clears or deletes anything, does not
+ * boot Laravel (so it leaves no root-owned files behind) and holds no secrets: only the DB name is read from .env.
+ */
+
+date_default_timezone_set('Asia/Dhaka');
+
+$APP = dirname(__DIR__);
+$OUT_DIR = $APP . '/storage/app/monitor';
+$started = microtime(true);
+$groups = [];
+
+// ---------------------------------------------------------------- helpers
+
+/** Runs a fixed command with a time limit and returns its trimmed output (empty when it fails). */
+function sh($cmd, $timeout = 8)
+{
+    $out = @shell_exec('timeout ' . (int) $timeout . ' ' . $cmd . ' 2>/dev/null');
+
+    return trim((string) $out);
+}
+
+function add(&$groups, $group, $name, $status, $detail, $hint = null)
+{
+    if (!isset($groups[$group])) {
+        $groups[$group] = [];
+    }
+
+    $groups[$group][] = ['name' => $name, 'status' => $status, 'detail' => $detail, 'hint' => $hint];
+}
+
+function human_age($seconds)
+{
+    $seconds = (int) $seconds;
+
+    if ($seconds < 90) {
+        return $seconds . ' sec';
+    }
+    if ($seconds < 5400) {
+        return round($seconds / 60) . ' min';
+    }
+    if ($seconds < 172800) {
+        return round($seconds / 3600, 1) . ' h';
+    }
+
+    return round($seconds / 86400, 1) . ' days';
+}
+
+function env_value($file, $key)
+{
+    if (!is_readable($file)) {
+        return null;
+    }
+
+    foreach (file($file, FILE_IGNORE_NEW_LINES) as $line) {
+        if (preg_match('/^' . preg_quote($key, '/') . '=(.*)$/', $line, $m)) {
+            return trim($m[1], " \t\"'");
+        }
+    }
+
+    return null;
+}
+
+function mysql_row($db, $sql)
+{
+    $out = sh('mysql -N -B ' . escapeshellarg($db) . ' -e ' . escapeshellarg($sql), 10);
+
+    return $out === '' ? null : preg_split('/\t/', $out);
+}
+
+try {
+    // ------------------------------------------------------------ 1. services
+    $services = [
+        ['Traccar (GPS receiver)', 'traccar'],
+        ['Redis', 'redis-server'],
+        ['MySQL', 'mysql'],
+        ['Nginx (web server)', 'nginx'],
+        ['Cron', 'cron'],
+        ['Supervisor', 'supervisor'],
+    ];
+
+    foreach ($services as $svc) {
+        $state = sh('systemctl is-active ' . escapeshellarg($svc[1]));
+        add($groups, 'Services', $svc[0], $state === 'active' ? 'ok' : 'fail',
+            $state === '' ? 'not found' : $state,
+            $state === 'active' ? null : 'Service is not running on the server.');
+    }
+
+    $fpm = sh("systemctl list-units --type=service --state=running --no-legend --plain 'php*-fpm*' | awk '{print $1}' | head -n 1");
+    add($groups, 'Services', 'PHP-FPM (web app)', $fpm !== '' ? 'ok' : 'fail', $fpm !== '' ? $fpm . ' running' : 'not running');
+
+    // supervisor programs: insert / events exit cleanly after a short run and are started again at once, so
+    // STARTING / EXITED are normal for them for a moment; only FATAL / STOPPED / BACKOFF / UNKNOWN are failures.
+    $programs = [
+        'gpswox-insert'       => ['Position insert worker', true],
+        'mototrack-events'    => ['Events worker (alerts)', true],
+        'mototrack-scheduler' => ['Scheduler', false],
+    ];
+    $sup = sh('supervisorctl status');
+
+    if ($sup === '') {
+        add($groups, 'Workers', 'Supervisor programs', 'warn', 'could not read supervisorctl status');
+    } else {
+        $seen = [];
+
+        foreach (preg_split('/\R/', $sup) as $line) {
+            $parts = preg_split('/\s+/', trim($line), 3);
+            if (count($parts) < 2) {
+                continue;
+            }
+
+            $program = preg_replace('/:.*/', '', $parts[0]);
+            if (!isset($programs[$program])) {
+                continue;
+            }
+
+            $seen[$program] = true;
+            list($label, $tolerant) = $programs[$program];
+            $state = $parts[1];
+            $info = $parts[2] ?? '';
+
+            if ($state === 'RUNNING') {
+                $status = 'ok';
+            } elseif ($tolerant && in_array($state, ['STARTING', 'EXITED'], true)) {
+                $status = 'ok';
+            } else {
+                $status = 'fail';
+            }
+
+            add($groups, 'Workers', $label, $status, trim($state . ' ' . $info),
+                $status === 'fail' ? 'Worker is not running. Check: supervisorctl status' : null);
+        }
+
+        foreach ($programs as $program => $meta) {
+            if (empty($seen[$program])) {
+                add($groups, 'Workers', $meta[0], 'fail', 'not found in supervisor');
+            }
+        }
+    }
+
+    $pm2 = sh('pm2 jlist', 10);
+    $pos = strpos($pm2, '[');
+    $list = $pos === false ? null : json_decode(substr($pm2, $pos), true);
+
+    if (!is_array($list)) {
+        add($groups, 'Workers', 'Live map socket (pm2)', 'warn', 'could not read pm2');
+    } else {
+        $found = false;
+
+        foreach ($list as $proc) {
+            if (($proc['name'] ?? '') !== 'socket') {
+                continue;
+            }
+
+            $found = true;
+            $state = $proc['pm2_env']['status'] ?? 'unknown';
+            add($groups, 'Workers', 'Live map socket (pm2)', $state === 'online' ? 'ok' : 'fail',
+                $state . ', restarts: ' . ($proc['pm2_env']['restart_time'] ?? 0),
+                $state === 'online' ? null : 'Run: pm2 restart socket');
+        }
+
+        if (!$found) {
+            add($groups, 'Workers', 'Live map socket (pm2)', 'fail', 'process "socket" not found in pm2');
+        }
+    }
+
+    // ------------------------------------------------------------ 2. live data
+    $ping = sh('redis-cli ping');
+    add($groups, 'Live data', 'Redis answers', $ping === 'PONG' ? 'ok' : 'fail', $ping === 'PONG' ? 'PONG' : 'no answer');
+
+    if ($ping === 'PONG') {
+        $aof = sh("redis-cli info persistence | grep aof_last_write_status | cut -d: -f2 | tr -d '\\r'");
+        if ($aof !== '') {
+            add($groups, 'Live data', 'Redis saves its data', $aof === 'ok' ? 'ok' : 'fail', 'last write: ' . $aof);
+        }
+
+        $backlog = (int) sh('redis-cli llen list.imeis');
+        add($groups, 'Live data', 'Positions waiting to be inserted', $backlog < 1000 ? 'ok' : ($backlog < 5000 ? 'warn' : 'fail'),
+            $backlog . ' devices in the queue',
+            $backlog < 1000 ? null : 'The insert worker is behind. Check the Workers group above.');
+    }
+
+    $dbName = env_value($APP . '/.env', 'DB_DATABASE') ?: 'gpswox_web';
+    $row = mysql_row($dbName, 'SELECT IFNULL(TIMESTAMPDIFF(SECOND, MAX(server_time), NOW()), -1), COUNT(*), '
+        . 'IFNULL(SUM(server_time > NOW() - INTERVAL 10 MINUTE), 0) FROM traccar_devices');
+
+    if ($row === null || count($row) < 3) {
+        add($groups, 'Live data', 'Newest position saved', 'fail', 'could not read the database');
+    } else {
+        $age = (int) $row[0];
+        $total = (int) $row[1];
+        $recent = (int) $row[2];
+
+        if ($age < 0) {
+            add($groups, 'Live data', 'Newest position saved', 'warn', 'no data yet');
+        } else {
+            add($groups, 'Live data', 'Newest position saved', $age <= 180 ? 'ok' : ($age <= 600 ? 'warn' : 'fail'),
+                human_age($age) . ' ago',
+                $age <= 180 ? null : 'No new GPS data is being saved. Check Traccar and the insert worker.');
+        }
+
+        add($groups, 'Live data', 'Devices heard in the last 10 minutes', $recent > 0 ? 'ok' : 'warn', $recent . ' of ' . $total . ' devices');
+    }
+
+    // ------------------------------------------------------------ 3. scheduler / cron
+    $schedLog = $APP . '/storage/logs/scheduler.log';
+    if (is_file($schedLog)) {
+        $age = time() - filemtime($schedLog);
+        add($groups, 'Scheduler & queues', 'Scheduler last ran a job', $age <= 180 ? 'ok' : ($age <= 600 ? 'warn' : 'fail'),
+            human_age($age) . ' ago', $age <= 180 ? null : 'Scheduled jobs are not running. Check the scheduler program.');
+    } else {
+        add($groups, 'Scheduler & queues', 'Scheduler last ran a job', 'warn', 'scheduler.log not found');
+    }
+
+    foreach (['default', 'send'] as $queue) {
+        if ($ping !== 'PONG') {
+            break;
+        }
+
+        $waiting = (int) sh('redis-cli llen ' . escapeshellarg('queues:' . $queue));
+        $delayed = (int) sh('redis-cli zcard ' . escapeshellarg('queues:' . $queue . ':delayed'));
+        add($groups, 'Scheduler & queues', 'Queue "' . $queue . '"', $waiting < 500 ? 'ok' : ($waiting < 5000 ? 'warn' : 'fail'),
+            $waiting . ' waiting, ' . $delayed . ' delayed');
+    }
+
+    $todayLog = $APP . '/storage/logs/laravel-' . date('Y-m-d') . '.log';
+    if (is_file($todayLog)) {
+        $errors = (int) sh('grep -ac ' . escapeshellarg('production.ERROR') . ' ' . escapeshellarg($todayLog), 15);
+        add($groups, 'Scheduler & queues', 'App errors logged today', $errors < 100 ? 'ok' : ($errors < 1000 ? 'warn' : 'fail'),
+            $errors . ' error lines in ' . basename($todayLog));
+    }
+
+    // ------------------------------------------------------------ 4. payments and deploy
+    if (is_file($todayLog)) {
+        $line = sh('tail -n 4000 ' . escapeshellarg($todayLog) . ' | grep -a ' . escapeshellarg('DgepayGateway: authenticate response') . ' | tail -n 1', 10);
+
+        if ($line === '') {
+            add($groups, 'Payments & deploy', 'DGePay payment gateway', 'ok', 'no payment activity today');
+        } else {
+            $code = preg_match('/"http_code":(\d+)/', $line, $m) ? (int) $m[1] : 0;
+            $time = preg_match('/^\[([^\]]+)\]/', $line, $t) ? $t[1] : '';
+            add($groups, 'Payments & deploy', 'DGePay payment gateway', $code === 200 ? 'ok' : 'fail',
+                'last login answer: HTTP ' . $code . ($time ? ' at ' . $time : ''),
+                $code === 200 ? null : 'DGePay refused the server (403 means the IP or request rate is blocked). Customers cannot pay online.');
+        }
+    } else {
+        add($groups, 'Payments & deploy', 'DGePay payment gateway', 'ok', 'no payment activity today');
+    }
+
+    $versionFile = $APP . '/storage/app/deployed_version.json';
+    $version = is_file($versionFile) ? json_decode((string) file_get_contents($versionFile), true) : null;
+    if (is_array($version)) {
+        add($groups, 'Payments & deploy', 'Version running now', 'ok',
+            ($version['short'] ?? '?') . ' - ' . ($version['subject'] ?? '') . ' (deployed ' . ($version['deployed_at'] ?? '?') . ')');
+    } else {
+        add($groups, 'Payments & deploy', 'Version running now', 'warn', 'no deploy record yet');
+    }
+
+    $history = $APP . '/storage/logs/deploy-history.log';
+    if (is_file($history)) {
+        $last = sh('tail -n 1 ' . escapeshellarg($history));
+        $parts = array_map('trim', explode('|', $last));
+        $failed = isset($parts[1]) && $parts[1] === 'FAILED';
+        add($groups, 'Payments & deploy', 'Last deploy', $failed ? 'fail' : 'ok', $last === '' ? 'no deploys yet' : $last,
+            $failed ? 'The last deploy failed. Open storage/logs/deploy.log on the server or the GitHub Actions run.' : null);
+    }
+
+    // ------------------------------------------------------------ 5. the server itself
+    $total = @disk_total_space('/');
+    $free = @disk_free_space('/');
+    if ($total > 0) {
+        $used = round(100 - ($free / $total * 100));
+        add($groups, 'Server', 'Disk space used', $used < 80 ? 'ok' : ($used < 90 ? 'warn' : 'fail'),
+            $used . '% used, ' . round($free / 1073741824, 1) . ' GB free');
+    }
+
+    $mem = @file_get_contents('/proc/meminfo');
+    if ($mem && preg_match('/MemTotal:\s+(\d+)/', $mem, $a) && preg_match('/MemAvailable:\s+(\d+)/', $mem, $b)) {
+        $pct = round($b[1] / $a[1] * 100);
+        add($groups, 'Server', 'Memory available', $pct > 15 ? 'ok' : ($pct > 7 ? 'warn' : 'fail'),
+            $pct . '% free (' . round($b[1] / 1048576, 1) . ' GB of ' . round($a[1] / 1048576, 1) . ' GB)');
+    }
+
+    $load = function_exists('sys_getloadavg') ? sys_getloadavg() : null;
+    $cores = max(1, (int) sh('nproc'));
+    if ($load) {
+        $l = round($load[0], 2);
+        add($groups, 'Server', 'CPU load (1 min)', $l < $cores ? 'ok' : ($l < $cores * 2 ? 'warn' : 'fail'), $l . ' with ' . $cores . ' CPU cores');
+    }
+} catch (Throwable $e) {
+    add($groups, 'Collector', 'Collector error', 'fail', $e->getMessage());
+}
+
+// ---------------------------------------------------------------- write the result (atomic)
+
+$summary = ['ok' => 0, 'warn' => 0, 'fail' => 0];
+$out = [];
+foreach ($groups as $name => $checks) {
+    foreach ($checks as $c) {
+        $summary[$c['status']]++;
+    }
+    $out[] = ['name' => $name, 'checks' => $checks];
+}
+
+$result = [
+    'generated_at' => date('Y-m-d H:i:s'),
+    'generated_ts' => time(),
+    'took_ms'      => (int) round((microtime(true) - $started) * 1000),
+    'host'         => php_uname('n'),
+    'summary'      => $summary,
+    'groups'       => $out,
+];
+
+if (!is_dir($OUT_DIR)) {
+    @mkdir($OUT_DIR, 0755, true);
+    @chown($OUT_DIR, 'www-data');
+    @chgrp($OUT_DIR, 'www-data');
+}
+
+$tmp = $OUT_DIR . '/status.json.tmp';
+if (@file_put_contents($tmp, json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) === false) {
+    fwrite(STDERR, date('c') . " cannot write $tmp\n");
+    exit(1);
+}
+
+@chmod($tmp, 0644);
+@chown($tmp, 'www-data');
+@chgrp($tmp, 'www-data');
+rename($tmp, $OUT_DIR . '/status.json');

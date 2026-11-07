@@ -47,12 +47,21 @@ if ! systemctl is-active --quiet traccar; then
 fi
 
 # 2. Supervisor workers
-BAD=$(supervisorctl status | grep -E 'gpswox-insert|mototrack-events' | grep -v RUNNING)
+# insert:run and the events worker exit cleanly after a short run and supervisor starts them again at once, so for
+# a moment they are STARTING / EXITED. Only a real failure counts, and only if it is still there 10 seconds later.
+bad_workers() {
+    supervisorctl status | grep -E 'gpswox-insert|mototrack-events' | grep -E 'FATAL|STOPPED|UNKNOWN|BACKOFF'
+}
+BAD=$(bad_workers)
+if [ -n "$BAD" ]; then
+    sleep 10
+    BAD=$(bad_workers)
+fi
 if [ -n "$BAD" ]; then
     repair_app
     supervisorctl restart gpswox-insert 'mototrack-events:*' >/dev/null
     sleep 5
-    if supervisorctl status | grep -E 'gpswox-insert|mototrack-events' | grep -qv RUNNING; then
+    if [ -n "$(bad_workers)" ]; then
         ERR=$(tail -n 5 "$APP/storage/logs/insert.log" | grep -v '^\s*$' | tail -n 2)
         alert_once "Insert worker keeps crashing: $ERR"
     else

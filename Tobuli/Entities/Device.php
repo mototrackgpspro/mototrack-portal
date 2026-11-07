@@ -612,6 +612,16 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
         if (is_null($position) && $this->getTimeoutStatus() != self::STATUS_ONLINE)
             return $speed;
 
+        // MotoTrack: the live speed is the speed of the last GPS fix. When the vehicle has not changed its location
+        // for more than 10 minutes that fix is old (tracker parked, ignition off, only heartbeats arrive), so the
+        // vehicle is stopped - it must not stay "moving" with the last speed it had before it stopped.
+        if (is_null($position)) {
+            $stoppedFor = $this->getStopDuration();
+
+            if (!is_null($stoppedFor) && $stoppedFor > 600)
+                return $speed;
+        }
+
         $sensor = $this->getSpeedSensor();
 
         if ($sensor) {
