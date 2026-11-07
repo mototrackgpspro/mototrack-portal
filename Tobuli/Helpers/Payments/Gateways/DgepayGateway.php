@@ -859,9 +859,16 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
         }
     }
 
+    /** token of this run: one login is enough for every check made by the same gateway object */
+    private $cachedToken = null;
+
     private function authenticate()
     {
-        return $this->authenticateWith($this->config);
+        if ($this->cachedToken) {
+            return $this->cachedToken;
+        }
+
+        return $this->cachedToken = $this->authenticateWith($this->config);
     }
 
     private function authenticateWith($config)

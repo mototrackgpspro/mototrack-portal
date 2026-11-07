@@ -43,7 +43,14 @@ class DgepayReconcileCommand extends Command
         $gateway = new DgepayGateway();
         $activated = 0;
 
+        // unpaid orders older than 2 hours are re-checked every 30 minutes instead of every 5 (fewer DGePay logins)
+        $fullPass = $this->option('txn') || ((int) now()->format('i')) % 30 < 5;
+
         foreach ($subscriptions as $subscription) {
+            if (!$fullPass && $subscription->created_at < now()->subHours(2)) {
+                continue;
+            }
+
             try {
                 $paid = $gateway->reconcile($subscription);
                 $this->line(sprintf('%s  order #%d  %s', $subscription->gateway_id, $subscription->order_id, $paid ? 'PAID -> activated' : 'not paid'));
