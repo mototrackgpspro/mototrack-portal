@@ -272,7 +272,7 @@ class SaleApprovedHandler
             'phone_number'   => $customer['phone'],
             'email'          => $this->freeEmail($customer['email']),
             'user_type'      => $customer['customer_type'] ?: ($customer['company_name'] !== '' ? 'corporate' : 'individual'),
-            'password'       => Str::random(16), // the customer sets their own with "Forgot password" (SMS OTP)
+            'password'       => 'mt123456', // default password of a NEW customer account (existing users are never changed); the customer can change it or use "Forgot password"
             'devices_limit'  => settings('main_settings.devices_limit'),
         ];
 
