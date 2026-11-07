@@ -135,7 +135,7 @@ class AmarTeamWebhookController extends Controller
 
         try {
             $result = $event === 'device.renewed'
-                ? $renewedHandler->handle($payload)
+                ? $renewedHandler->handle($payload, $deliveryId)
                 : $handler->handle($payload);
         } catch (WebhookException $e) {
             $this->markFailed($deliveryId, $e->getMessage());

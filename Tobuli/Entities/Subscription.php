@@ -134,12 +134,50 @@ class Subscription extends AbstractEntity
             throw new \Exception('Subscription not found for activation!');
         }
 
-        if (! $entity->isExpiredWithoutExtra() && $entity->plan_id == $plan->id) {
+        if ($entity instanceof Device) {
+            $startDate = $this->deviceRenewalStart($entity);
+        } elseif (! $entity->isExpiredWithoutExtra() && $entity->plan_id == $plan->id) {
             $startDate = Carbon::parse($entity->expiration_date);
         } else {
             $startDate = Carbon::now();
         }
 
         return $plan->calculateExpirationDate($startDate);
+    }
+
+    /**
+     * MotoTrack: a device renewal continues from the device's BILL DATE (the day of the month it expires on),
+     * never from the day the payment was made.
+     *  - still running: from the current expiry, so the days left are kept
+     *    (the old check compared $device->plan_id, which devices do not have, so it always started from "now");
+     *  - expired: from the last bill date on or before today, e.g. expired on the 5th and paid on the 7th
+     *    -> from the 5th (5 Nov -> 5 Dec); expired on 5 March and paid on 7 Nov -> from 5 Nov;
+     *  - no expiry date yet: from now.
+     */
+    private function deviceRenewalStart(Device $device): \Carbon\Carbon
+    {
+        $now = \Carbon\Carbon::now();
+
+        if (! $device->hasExpireDate()) {
+            return $now;
+        }
+
+        $expiry = \Carbon\Carbon::parse($device->expiration_date);
+
+        if (! $device->isExpiredWithoutExtra()) {
+            return $expiry;
+        }
+
+        // the bill date of this month (31st -> last day of a short month), or of last month when it is still ahead
+        $billDay = $expiry->day;
+        $start = $now->copy()->day(min($billDay, $now->daysInMonth))->setTime($expiry->hour, $expiry->minute, $expiry->second);
+
+        if ($start->gt($now)) {
+            $lastMonth = $now->copy()->startOfMonth()->subMonth();
+            $start = $lastMonth->day(min($billDay, $lastMonth->daysInMonth))->setTime($expiry->hour, $expiry->minute, $expiry->second);
+        }
+
+        // never earlier than the old expiry
+        return $start->lt($expiry) ? $expiry : $start;
     }
 }

@@ -7,6 +7,7 @@ use Carbon\Carbon;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * MotoTrack: Payment report = the payments that were actually made (paid device plan orders), one row per payment.
@@ -14,6 +15,8 @@ use Illuminate\Support\Facades\DB;
  *  - A device shared with several users is listed once per payment (by the customer who paid), not once per user.
  *  - Date filter (All / Today / Yesterday / Last 7 days / Custom) uses the date the payment was made.
  *  - "Valid until" is the expiry date that payment gave the device.
+ *  - "Source" says where the money was taken: MotoTrack app / web (DGePay), Portal (admin, direct), or MyTeam
+ *    (Amar Team office / field staff; saved by the device.renewed webhook in amar_team_payments).
  * All times are stored in Bangladesh time, so no conversion is needed.
  */
 class PaymentReportController extends Controller
@@ -154,6 +157,8 @@ class PaymentReportController extends Controller
             $direct = strpos((string) $row->gateway_id, '-adm') !== false;
 
             $rows[] = [
+                'sort'          => (string) $row->paid_at,
+                'source'        => $direct ? 'Portal (admin)' : ($row->gateway === 'dgepay' ? 'MotoTrack app / web' : ($row->gateway ? ucfirst($row->gateway) : 'Portal')),
                 'order_id'      => (int) $row->order_id,
                 'device_id'     => (int) $row->device_id,
                 'name'          => $row->name,
@@ -170,6 +175,18 @@ class PaymentReportController extends Controller
                 'amount'        => number_format($amount, 2),
             ];
         }
+
+        // payments taken in MyTeam (Amar Team): same filters, listed with the portal's own payments
+        foreach ($this->myTeamPayments($search, $range, $rangeFrom, $rangeTo, $ownerId) as $row) {
+            $totalPaidAmount += (float) $row['amount_raw'];
+            unset($row['amount_raw']);
+            $rows[] = $row;
+        }
+
+        // newest first, whatever the source
+        usort($rows, function ($a, $b) {
+            return strcmp($b['sort'], $a['sort']);
+        });
 
         $total       = count($rows);
         $paymentsCount = $total;
@@ -229,6 +246,70 @@ class PaymentReportController extends Controller
             'items', 'search', 'totalPaidAmount', 'paymentsCount',
             'customers', 'filter', 'currency', 'generatedAt', 'isAdmin'
         ));
+    }
+
+    /**
+     * Rows of amar_team_payments (one per MyTeam payment push = one device) in the shape of the report rows.
+     */
+    private function myTeamPayments(string $search, string $range, string $rangeFrom, string $rangeTo, int $ownerId): array
+    {
+        if (! Schema::hasTable('amar_team_payments')) {
+            return [];
+        }
+
+        $query = DB::table('amar_team_payments as atp')
+            ->leftJoin('devices', 'devices.id', '=', 'atp.device_id')
+            ->select('atp.*', 'devices.name as device_name', 'devices.plate_number');
+
+        if ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('devices.name', 'LIKE', "%{$search}%")
+                  ->orWhere('devices.plate_number', 'LIKE', "%{$search}%")
+                  ->orWhere('atp.imei', 'LIKE', "%{$search}%")
+                  ->orWhere('atp.customer_name', 'LIKE', "%{$search}%")
+                  ->orWhere('atp.customer_code', 'LIKE', "%{$search}%")
+                  ->orWhere('atp.reference', 'LIKE', "%{$search}%");
+            });
+        }
+
+        if ($range !== 'all') {
+            $query->whereBetween('atp.paid_at', [$rangeFrom, $rangeTo]);
+        }
+
+        // a customer only sees the payments of his own devices
+        if ($ownerId) {
+            $query->whereExists(function ($sub) use ($ownerId) {
+                $sub->select(DB::raw(1))
+                    ->from('user_device_pivot')
+                    ->whereColumn('user_device_pivot.device_id', 'atp.device_id')
+                    ->where('user_device_pivot.user_id', $ownerId);
+            });
+        }
+
+        $rows = [];
+
+        foreach ($query->get() as $row) {
+            $rows[] = [
+                'sort'          => (string) $row->paid_at,
+                'source'        => 'MyTeam',
+                'order_id'      => 0,
+                'device_id'     => (int) $row->device_id,
+                'name'          => $row->device_name ?: $row->imei,
+                'plate_number'  => $row->plate_number,
+                'customer_name' => $row->customer_name ?: '-',
+                'user_id'       => 0,
+                'plan'          => $row->period ? 'Bill: ' . $row->period : '-',
+                'paid_at'       => $row->paid_at ? Carbon::parse($row->paid_at)->format('Y-m-d h:i A') : '-',
+                'valid_until'   => $this->dateOrDash($row->valid_until),
+                'method'        => $row->method ?: 'MyTeam',
+                'received_by'   => $row->received_by ?: '-',
+                'transaction'   => $row->reference ?: '-',
+                'amount'        => number_format((float) $row->amount, 2),
+                'amount_raw'    => (float) $row->amount,
+            ];
+        }
+
+        return $rows;
     }
 
     private function dateOrDash($value): string

@@ -286,6 +286,7 @@
                 <tr>
                     <th>Sl.</th>
                     <th>Paid On</th>
+                    <th>Source</th>
                     <th>Customer</th>
                     <th>Device</th>
                     <th>Plate No</th>
@@ -304,6 +305,7 @@
                     <tr>
                         <td>{{ $si++ }}</td>
                         <td style="white-space:nowrap">{{ $row['paid_at'] }}</td>
+                        <td style="white-space:nowrap">{{ $row['source'] }}</td>
                         <td>{{ $row['customer_name'] }}</td>
                         <td>{{ $row['name'] }}</td>
                         <td>{{ $row['plate_number'] ?: '-' }}</td>
@@ -316,14 +318,14 @@
                     </tr>
                 @empty
                     <tr>
-                        <td class="no-data" colspan="11">{!! trans('admin.no_data') !!}</td>
+                        <td class="no-data" colspan="12">{!! trans('admin.no_data') !!}</td>
                     </tr>
                 @endforelse
                 </tbody>
 
                 <tfoot>
                 <tr>
-                    <td colspan="10">Total Paid Amount ({{ number_format($paymentsCount) }} payments)</td>
+                    <td colspan="11">Total Paid Amount ({{ number_format($paymentsCount) }} payments)</td>
                     <td class="num" style="white-space:nowrap">{{ $currency }} {{ number_format($totalPaidAmount, 2) }}</td>
                 </tr>
                 </tfoot>

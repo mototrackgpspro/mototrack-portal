@@ -3,36 +3,46 @@
 namespace Tobuli\Services\AmarTeam;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Tobuli\Entities\Device;
 use Tobuli\Entities\DevicePlan;
 
 /**
- * Amar Team "device.renewed": a device's bills were paid in Amar Team (office, field staff, bulk payment...).
+ * Amar Team "device.renewed": a device's bill was paid in Amar Team (MyTeam): office, field staff, bulk payment...
  *
  * Payload:
  *   { "event": "device.renewed",
- *     "device":  { "imei": "866330054962752", "paid_through": "2027-01-31", "plan_id": 3 | null },
- *     "payment": { "months": 3, "amount": "750.00", "paid_at": "2026-11-07T14:20:00+06:00" } }
+ *     "device":   { "imei": "866330054962752", "paid_through": "2027-01-31" | null, "plan_id": 3 | null },
+ *     "payment":  { "months": 3 },
+ *     "payments": [ { "id": 501, "bill_no": "...", "bill_month": "2026-11", "amount": "250.00", "discount": "0.00",
+ *                     "paid_at": "2026-11-07T14:20:00+06:00", "account": "bKash 44", "account_type": "mobile_wallet",
+ *                     "collected_by": "Rahim", "recorded_by": "Asad", "reference": "TRX1", "note": "...",
+ *                     "customer_code": "MT902620", "customer_name": "Md Arafat Rahman" } ] }
  *
  * 1. The device is found by IMEI.
  * 2. Its expiry becomes the END of `paid_through` (23:59:59) — but never earlier than it already is
- *    (an app payment may have moved it further). The date is absolute, so a repeat changes nothing.
+ *    (an app payment may have moved it further). null = a part payment: the expiry is not touched.
+ *    The date is absolute, so a repeat changes nothing.
  * 3. When the new expiry is in the future the device is made active, so tracking starts again at once.
  * 4. `plan_id` (optional, an active plan) becomes the device's plan, like a portal payment does.
+ * 5. `payments` are saved in amar_team_payments (one row per push), so the Payment report shows where the money
+ *    was taken ("MyTeam" + account + collector).
  *
  * No Order / Subscription is made: the money was taken in Amar Team, and the payment feed
  * (GET .../payments) must not send it back to Amar Team as an app payment.
  */
 class DeviceRenewedHandler
 {
+    const PAYMENTS_TABLE = 'amar_team_payments';
+
     /**
-     * @return array{device_id: int, expiration_date: string, previous_expiration_date: string|null, changed: bool, active: bool, plan_status: string}
+     * @return array{device_id: int, expiration_date: string|null, previous_expiration_date: string|null, changed: bool, active: bool, plan_status: string, payments_saved: int}
      */
-    public function handle(array $payload): array
+    public function handle(array $payload, string $deliveryId = ''): array
     {
         $data = $this->validate($payload);
 
-        return DB::transaction(function () use ($data) {
+        return DB::transaction(function () use ($data, $deliveryId) {
             $device = Device::query()->where('imei', $data['imei'])->lockForUpdate()->first();
 
             if (! $device) {
@@ -40,12 +50,16 @@ class DeviceRenewedHandler
             }
 
             $previous = $device->expiration_date; // null when the device never expires / never had a date
-            $paidThrough = $data['paid_through'] . ' 23:59:59';
+            $expiration = $previous;
 
-            // never move the expiry back
-            $expiration = ($previous && strcmp($previous, $paidThrough) > 0) ? $previous : $paidThrough;
+            if ($data['paid_through']) {
+                $paidThrough = $data['paid_through'] . ' 23:59:59';
+                // never move the expiry back
+                $expiration = ($previous && strcmp($previous, $paidThrough) > 0) ? $previous : $paidThrough;
+            }
+
             $changed = $expiration !== $previous;
-            $makeActive = strtotime($expiration) > time();
+            $makeActive = $expiration && strtotime($expiration) > time();
 
             $plan = $data['plan_id'] ? DevicePlan::active()->find($data['plan_id']) : null;
             $planStatus = ! $data['plan_id']
@@ -67,6 +81,8 @@ class DeviceRenewedHandler
                 }
             }
 
+            $saved = $this->savePayments($deliveryId, $device, $data['payments'], $expiration);
+
             return [
                 'device_id'                => (int) $device->id,
                 'expiration_date'          => $expiration,
@@ -74,12 +90,95 @@ class DeviceRenewedHandler
                 'changed'                  => $changed,
                 'active'                   => (bool) $device->fresh()->active,
                 'plan_status'              => $planStatus,
+                'payments_saved'           => $saved,
             ];
         });
     }
 
     /**
-     * @return array{imei: string, paid_through: string, plan_id: int|null}
+     * One report row for the push: the money, the bill months and where it was taken. Returns the payment lines saved.
+     */
+    private function savePayments(string $deliveryId, Device $device, array $payments, ?string $validUntil): int
+    {
+        if ($deliveryId === '' || $payments === [] || ! Schema::hasTable(self::PAYMENTS_TABLE)) {
+            return 0;
+        }
+
+        $join = function (string $key) use ($payments): ?string {
+            $values = array_values(array_unique(array_filter(array_map(function ($p) use ($key) {
+                return trim((string) ($p[$key] ?? ''));
+            }, $payments))));
+
+            return $values ? mb_substr(implode(', ', $values), 0, 191) : null;
+        };
+
+        $months = array_values(array_filter(array_map(function ($p) {
+            return $p['bill_month'] ?? null;
+        }, $payments)));
+        sort($months);
+
+        $paidAt = array_values(array_filter(array_map(function ($p) {
+            return $this->bdTime($p['paid_at'] ?? null);
+        }, $payments)));
+        sort($paidAt);
+
+        $first = $payments[0];
+
+        DB::table(self::PAYMENTS_TABLE)->updateOrInsert(
+            ['delivery_id' => $deliveryId],
+            [
+                'device_id'     => (int) $device->id,
+                'imei'          => $device->imei,
+                'customer_code' => isset($first['customer_code']) ? mb_substr((string) $first['customer_code'], 0, 30) : null,
+                'customer_name' => isset($first['customer_name']) ? mb_substr((string) $first['customer_name'], 0, 150) : null,
+                'amount'        => round(array_sum(array_map(function ($p) { return (float) ($p['amount'] ?? 0); }, $payments)), 2),
+                'discount'      => round(array_sum(array_map(function ($p) { return (float) ($p['discount'] ?? 0); }, $payments)), 2),
+                'bills'         => count($payments),
+                'period'        => $months ? $this->period(reset($months), end($months)) : null,
+                'paid_at'       => $paidAt ? end($paidAt) : date('Y-m-d H:i:s'),
+                'method'        => $join('account'),
+                'received_by'   => $join('collected_by') ?: $join('recorded_by'),
+                'recorded_by'   => $join('recorded_by'),
+                'reference'     => $join('reference'),
+                'note'          => $join('note'),
+                'valid_until'   => $validUntil,
+                'payments'      => json_encode($payments, JSON_UNESCAPED_UNICODE),
+                'updated_at'    => now(),
+                'created_at'    => now(),
+            ]
+        );
+
+        return count($payments);
+    }
+
+    /** "2026-11" + "2027-01" -> "Nov 2026 - Jan 2027" */
+    private function period(string $from, string $to): string
+    {
+        $label = function (string $month) {
+            $time = strtotime($month . '-01');
+
+            return $time ? date('M Y', $time) : $month;
+        };
+
+        return $from === $to ? $label($from) : $label($from) . ' - ' . $label($to);
+    }
+
+    /** ISO time from Amar Team -> "Y-m-d H:i:s" in Bangladesh time (the portal stores BD time) */
+    private function bdTime($value): ?string
+    {
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+
+        try {
+            return (new \DateTime($value))->setTimezone(new \DateTimeZone('Asia/Dhaka'))->format('Y-m-d H:i:s');
+        } catch (\Exception $e) {
+            return null;
+        }
+    }
+
+    /**
+     * @return array{imei: string, paid_through: string|null, plan_id: int|null, payments: array}
      */
     private function validate(array $payload): array
     {
@@ -90,18 +189,27 @@ class DeviceRenewedHandler
             throw new WebhookException('device.imei is required.');
         }
 
-        $paidThrough = trim((string) ($device['paid_through'] ?? ''));
-        $date = \DateTime::createFromFormat('Y-m-d', $paidThrough);
-        if (! $date || $date->format('Y-m-d') !== $paidThrough) {
-            throw new WebhookException('device.paid_through must be a date (Y-m-d).');
+        $paidThrough = $device['paid_through'] ?? null;
+        if ($paidThrough !== null && $paidThrough !== '') {
+            $paidThrough = trim((string) $paidThrough);
+            $date = \DateTime::createFromFormat('Y-m-d', $paidThrough);
+            if (! $date || $date->format('Y-m-d') !== $paidThrough) {
+                throw new WebhookException('device.paid_through must be a date (Y-m-d) or null.');
+            }
+        } else {
+            $paidThrough = null;
         }
 
         $planId = $device['plan_id'] ?? null;
+        $payments = is_array($payload['payments'] ?? null)
+            ? array_values(array_filter($payload['payments'], 'is_array'))
+            : [];
 
         return [
             'imei'         => $imei,
             'paid_through' => $paidThrough,
             'plan_id'      => is_numeric($planId) && (int) $planId > 0 ? (int) $planId : null,
+            'payments'     => $payments,
         ];
     }
 }
