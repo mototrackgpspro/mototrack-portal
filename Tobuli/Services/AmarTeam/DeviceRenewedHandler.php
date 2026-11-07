@@ -30,6 +30,10 @@ use Tobuli\Entities\DevicePlan;
  *
  * No Order / Subscription is made: the money was taken in Amar Team, and the payment feed
  * (GET .../payments) must not send it back to Amar Team as an app payment.
+ *
+ * NO SMS is sent here: Amar Team already sent the customer its "payment received" SMS, so the customer gets one SMS
+ * per payment. (The portal's payment SMS belongs to its own DGePay / admin payments: DgepayGateway::sendPaymentSms,
+ * which this handler never calls; the renew / activate events only update the SIM expiry and unblock the SIM.)
  */
 class DeviceRenewedHandler
 {
