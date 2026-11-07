@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Tobuli\Entities\DevicePlan;
 use Tobuli\Entities\Region;
+use Tobuli\Services\AmarTeam\DeviceRenewedHandler;
 use Tobuli\Services\AmarTeam\PaymentFeed;
 use Tobuli\Services\AmarTeam\SaleApprovedHandler;
 use Tobuli\Services\AmarTeam\WebhookException;
@@ -17,7 +18,8 @@ use Tobuli\Services\AmarTeam\WebhookException;
  * Webhook from Amar Team (sales / inventory app).
  *
  * POST api/webhooks/amar-team
- *   X-Mototrack-Event:     sale.approved
+ *   X-Mototrack-Event:     sale.approved   (a sale was approved: make the user + device)
+ *                          device.renewed  (a device's bills were paid in Amar Team: new expiry + plan, activate)
  *   X-Mototrack-Delivery:  <uuid, same on every retry>
  *   X-Mototrack-Timestamp: <unix seconds>
  *   X-Mototrack-Signature: sha256=HMAC-SHA256(secret, timestamp + "." + raw body)
@@ -36,10 +38,10 @@ class AmarTeamWebhookController extends Controller
      * Every error comes back as JSON with the real reason, so Amar Team shows it on the sale
      * (the portal's global handler would turn it into "Whoops, looks like something went wrong.").
      */
-    public function handle(Request $request, SaleApprovedHandler $handler)
+    public function handle(Request $request, SaleApprovedHandler $handler, DeviceRenewedHandler $renewedHandler)
     {
         try {
-            return $this->process($request, $handler);
+            return $this->process($request, $handler, $renewedHandler);
         } catch (\Throwable $e) {
             Log::error('AmarTeamWebhook crashed: ' . $e->getMessage(), [
                 'delivery_id' => $request->header('X-Mototrack-Delivery'),
@@ -51,7 +53,7 @@ class AmarTeamWebhookController extends Controller
         }
     }
 
-    private function process(Request $request, SaleApprovedHandler $handler)
+    private function process(Request $request, SaleApprovedHandler $handler, DeviceRenewedHandler $renewedHandler)
     {
         if ($blocked = $this->guard($request)) {
                 return $blocked;
@@ -81,7 +83,7 @@ class AmarTeamWebhookController extends Controller
 
         $event = (string) ($request->header('X-Mototrack-Event') ?: ($payload['event'] ?? ''));
 
-        if ($event !== 'sale.approved') {
+        if (! in_array($event, ['sale.approved', 'device.renewed'], true)) {
             return $this->fail("Unsupported event \"{$event}\".", 422);
         }
 
@@ -132,7 +134,9 @@ class AmarTeamWebhookController extends Controller
         }
 
         try {
-            $result = $handler->handle($payload);
+            $result = $event === 'device.renewed'
+                ? $renewedHandler->handle($payload)
+                : $handler->handle($payload);
         } catch (WebhookException $e) {
             $this->markFailed($deliveryId, $e->getMessage());
 
