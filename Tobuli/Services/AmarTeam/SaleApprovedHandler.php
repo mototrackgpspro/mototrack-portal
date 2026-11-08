@@ -27,7 +27,8 @@ use Tobuli\Services\UserService;
  * 1. user (customer): reuse by phone number (or by customer code, for users created before the phone number became
  *    the username), else create. A new user's username is the customer's phone number (01XXXXXXXXX), not the customer code.
  * 2. device: reuse by IMEI (must not belong to another customer), else create; put it under the user
- * 3. SIM: stored on the device; the activation SMS is sent to it (same commands as "Add device")
+ * 3. SIM: stored on the device; the activation SMS is sent to it (same commands as "Add device"). When the sale has
+ *    SOS numbers (device.has_sos + device.sos_numbers, up to 3), "SOS,A,<n1>,<n2>,<n3>#" is sent to the SIM after them
  * 4. zone / sub zone of the customer -> Region / SubRegion of the user: by the portal ids Amar Team sends
  *    (customer.portal_region_id / portal_sub_region_id, its zones are synced from GET .../regions), else by name
  *    (created when missing)
@@ -178,6 +179,7 @@ class SaleApprovedHandler
                 'activation_date' => $this->date($device['activation_date'] ?? null),
                 'vehicle_number'  => trim((string) ($device['vehicle']['number'] ?? '')),
                 'chassis_number'  => trim((string) ($device['vehicle']['chassis_number'] ?? '')),
+                'sos_numbers'     => $this->sosNumbers($device),
             ],
             'sim' => $simNumber ? [
                 'number'      => $simNumber,
@@ -190,6 +192,43 @@ class SaleApprovedHandler
                 'send_activation_command' => (bool) ($actions['send_activation_command'] ?? true),
             ],
         ];
+    }
+
+    /**
+     * SOS numbers of the sale (01XXXXXXXXX, max 3, no repeats). Empty when the device has no SOS button.
+     * A wrong number fails the webhook so it is fixed in Amar Team instead of sending a bad command to the device.
+     */
+    private function sosNumbers(array $device): array
+    {
+        $raw = $device['sos_numbers'] ?? [];
+
+        if (empty($device['has_sos']) || ! is_array($raw)) {
+            return [];
+        }
+
+        $numbers = [];
+
+        foreach ($raw as $value) {
+            if (trim((string) $value) === '') {
+                continue;
+            }
+
+            $number = $this->normalizePhone($value);
+
+            if ($number === null) {
+                throw new WebhookException('SOS number must be like 01XXXXXXXXX: "' . $value . '".');
+            }
+
+            $numbers[] = $number;
+        }
+
+        $numbers = array_values(array_unique($numbers));
+
+        if (count($numbers) > 3) {
+            throw new WebhookException('A device can have at most 3 SOS numbers.');
+        }
+
+        return $numbers;
     }
 
     /** 01XXXXXXXXX / 8801XXXXXXXXX / +880 1XXX-XXXXXX -> 01XXXXXXXXX, else null */
@@ -539,7 +578,8 @@ class SaleApprovedHandler
     /* ------------------------------------------------------------------ activation SMS */
 
     /**
-     * Same as "Send activation SMS" on the Add device form. Never fails the webhook:
+     * Same as "Send activation SMS" on the Add device form, plus the SOS command when the sale has SOS numbers
+     * (sent last, in the same queue, so the device gets it after its server / APN setup). Never fails the webhook:
      * the user and device are already saved, the status tells Amar Team what happened.
      */
     private function sendActivation(Device $device, array $data, User $admin): string
@@ -548,27 +588,41 @@ class SaleApprovedHandler
             return 'skipped: the sale has no SIM';
         }
 
+        $sosCommand = $this->sosCommand($data['device']['sos_numbers']);
         $config = $this->findDeviceConfig($data['device']['brand'], $data['device']['model']);
+        $commands = [];
+        $apnData = [];
+        $note = '';
 
-        if (! $config) {
-            return "skipped: no device configuration for \"{$data['device']['brand']} {$data['device']['model']}\" (Setup -> Device configuration)";
+        if ($config) {
+            $commands = $config->commands;
+            $needsApn = collect($commands)->contains(function ($c) { return strpos($c, '%APN') !== false; });
+
+            if ($needsApn) {
+                $apn = $this->findApn($data['sim']['operator']);
+
+                if ($apn) {
+                    $apnData = [
+                        'apn_name'     => (string) $apn->apn_name,
+                        'apn_username' => (string) $apn->apn_username,
+                        'apn_password' => (string) $apn->apn_password,
+                    ];
+                } else {
+                    $commands = [];
+                    $note = "no APN configuration for operator \"{$data['sim']['operator']}\" (Setup -> APN configuration)";
+                }
+            }
+        } else {
+            $note = "no device configuration for \"{$data['device']['brand']} {$data['device']['model']}\" (Setup -> Device configuration)";
         }
 
-        $apnData = [];
-        $needsApn = collect($config->commands)->contains(function ($c) { return strpos($c, '%APN') !== false; });
+        // the SOS numbers are still sent when the activation commands cannot be
+        if ($sosCommand) {
+            $commands[] = $sosCommand;
+        }
 
-        if ($needsApn) {
-            $apn = $this->findApn($data['sim']['operator']);
-
-            if (! $apn) {
-                return "skipped: no APN configuration for operator \"{$data['sim']['operator']}\" (Setup -> APN configuration)";
-            }
-
-            $apnData = [
-                'apn_name'     => (string) $apn->apn_name,
-                'apn_username' => (string) $apn->apn_username,
-                'apn_password' => (string) $apn->apn_password,
-            ];
+        if (empty($commands)) {
+            return 'skipped: ' . $note;
         }
 
         try {
@@ -576,7 +630,7 @@ class SaleApprovedHandler
 
             $this->configService
                 ->setSmsManager($sender)
-                ->configureDevice($device->sim_number, $apnData, $config->commands, [
+                ->configureDevice($device->sim_number, $apnData, array_values($commands), [
                     'device'   => $device,
                     'config'   => $config,
                     'user'     => $admin,
@@ -591,7 +645,17 @@ class SaleApprovedHandler
             return 'failed: ' . $e->getMessage();
         }
 
-        return 'queued';
+        if ($note !== '') {
+            return 'queued: SOS command only (' . $note . ')';
+        }
+
+        return $sosCommand ? 'queued (with SOS numbers)' : 'queued';
+    }
+
+    /** "SOS,A,01897666345,01710815483#" — null when there are no SOS numbers */
+    private function sosCommand(array $numbers): ?string
+    {
+        return $numbers ? 'SOS,A,' . implode(',', $numbers) . '#' : null;
     }
 
     private function findDeviceConfig(string $brand, string $model): ?DeviceConfig
