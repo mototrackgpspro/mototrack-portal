@@ -144,7 +144,9 @@ class CustomerVehicleTransformer extends BaseTransformer {
         $lat = $device->lat;
         $lng = $device->lng;
 
-        if ($lat === null && $device->isExpired()) {
+        $isExpired = $device->isExpired();
+
+        if ($lat === null && $isExpired) {
             [$lat, $lng] = self::positionAtExpiry($device);
         }
 
@@ -171,7 +173,7 @@ class CustomerVehicleTransformer extends BaseTransformer {
             'power_cut'           => $device->isPowerCut(),
             'engine_status'       => $engineStatus,
             'engine_blocked'      => self::engineBlocked($device),
-            'live_speed'          => $device->getSpeed(),
+            'live_speed'          => $isExpired ? 0 : $device->getSpeed(), // expired: parked where it expired
             'driver_name'         => $device->driver ? $device->driver->name : null,
             'lat'                 => $lat,
             'lng'                 => $lng,
