@@ -67,6 +67,7 @@ class Kernel extends ConsoleKernel {
         'App\Console\Commands\DevicesAutoSetupCommand',
         'App\Console\Commands\DgepayReconcileCommand',
         'App\Console\Commands\SyncManagerRegionDevicesCommand',
+        'App\Console\Commands\BillCallRemindersCommand',
     ];
 
     /**
@@ -138,6 +139,13 @@ class Kernel extends ConsoleKernel {
         $schedule
             ->command('dgepay:reconcile')
             ->everyFiveMinutes()
+            ->withoutOverlapping();
+
+        // MotoTrack: due bill reminder calls in the app at 3, 6 and 9 PM Bangladesh time
+        $schedule
+            ->command('devices:bill_call_reminders')
+            ->cron('0 15,18,21 * * *')
+            ->timezone('Asia/Dhaka')
             ->withoutOverlapping();
 
         // MotoTrack: a manager sees every vehicle of his region, also the ones added after he was saved

@@ -1,0 +1,160 @@
+<?php namespace App\Console\Commands;
+
+use Carbon\Carbon;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use Tobuli\Entities\Device;
+use Tobuli\Helpers\SMS\CustomerSmsRecipients;
+use Tobuli\Services\FcmService;
+
+/**
+ * Due bill reminder calls in the MotoTrack app (runs at 3, 6 and 9 PM Bangladesh time, see Kernel).
+ *
+ * The app rings like an incoming call (same screen as the power cut call alert) with the device name, and plays one
+ * of three recorded messages:
+ *  - bill_before: 1, 2 and 3 days before the expiry date
+ *  - bill_today:  on the expiry date
+ *  - bill_after:  1, 2 and 3 days after the expiry date (still unpaid)
+ * Paying moves the expiry date forward, so the device drops out of these days and the calls stop at the next slot.
+ * One call per device + customer + day + slot (Cache::add), so a second run in the same slot does not call again.
+ */
+class BillCallRemindersCommand extends Command
+{
+    protected $signature = 'devices:bill_call_reminders {--debug} {--dry-run} {--any-time : run outside 3/6/9 PM (testing)}';
+
+    protected $description = 'Due bill reminder calls in the app: 3 days before, on and 3 days after the expiry date';
+
+    const TIMEZONE = 'Asia/Dhaka';
+
+    /** Hours (BD time) of the calls. Keep in step with the schedule in Kernel. */
+    const CALL_HOURS = [15, 18, 21];
+
+    /** Days before / after the expiry date that get calls. */
+    const DAYS_AROUND = 3;
+
+    public function handle(FcmService $fcm)
+    {
+        $now = Carbon::now(self::TIMEZONE);
+
+        if (!in_array($now->hour, self::CALL_HOURS, true) && !$this->option('any-time')) {
+            $this->info("Not a call time ({$now->format('H:i')} BD), nothing sent.");
+            return 0;
+        }
+
+        $today = $now->copy()->startOfDay();
+
+        $devices = Device::with('users.fcmTokens')
+            ->where('active', 1)
+            ->whereNotNull('expiration_date')
+            ->where('expiration_date', '!=', '0000-00-00 00:00:00')
+            ->where('expiration_date', '!=', '0000-00-00')
+            ->whereBetween('expiration_date', [
+                $this->dbTime($today->copy()->subDays(self::DAYS_AROUND)),
+                $this->dbTime($today->copy()->addDays(self::DAYS_AROUND)->endOfDay()),
+            ])
+            ->get();
+
+        $sent = 0;
+
+        foreach ($devices as $device) {
+            $expiryDay = $this->expiryDay($device);
+            $stage = $expiryDay ? $this->stage((int) $today->diffInDays($expiryDay, false)) : null;
+            $tag = "Device #{$device->id} \"{$device->name}\" (exp {$device->expiration_date})";
+
+            if (!$stage) {
+                $this->debug("$tag -> SKIP: not in the call days");
+                continue;
+            }
+
+            $customers = $device->users->filter(function ($user) {
+                return CustomerSmsRecipients::isCustomer($user) && $user->fcmTokens->isNotEmpty();
+            });
+
+            foreach ($customers as $user) {
+                $key = "bill_call:{$device->id}:{$user->id}:{$today->format('Y-m-d')}:{$now->hour}";
+
+                if ($this->option('dry-run')) {
+                    $this->debug("$tag user #{$user->id} -> WOULD CALL ({$stage['type']})");
+                    continue;
+                }
+
+                // add() is false when this slot was already called: no duplicate calls
+                if (!Cache::add($key, 1, now()->addDay())) {
+                    $this->debug("$tag user #{$user->id} -> SKIP: already called in this slot");
+                    continue;
+                }
+
+                try {
+                    $this->ringCustomer($fcm, $user, $device, $stage, $key);
+                    $sent++;
+                    $this->debug("$tag user #{$user->id} -> CALLED ({$stage['type']})");
+                } catch (\Throwable $e) {
+                    Log::error('BillCallReminders: push failed', ['device_id' => $device->id, 'user_id' => $user->id, 'error' => $e->getMessage()]);
+                }
+            }
+        }
+
+        $this->info("Bill reminder calls sent: {$sent}");
+
+        return 0;
+    }
+
+    /** The stage for the days left until the expiry date, or null when no call is due. */
+    private function stage(int $daysLeft): ?array
+    {
+        if ($daysLeft >= 1 && $daysLeft <= self::DAYS_AROUND) {
+            $due = $daysLeft === 1 ? 'tomorrow' : "in {$daysLeft} days";
+            return ['type' => 'bill_before', 'title' => "bill due {$due}", 'message' => "Your bill is due {$due}. Please renew to keep tracking."];
+        }
+        if ($daysLeft === 0) {
+            return ['type' => 'bill_today', 'title' => 'bill due today', 'message' => 'Your bill is due today. Please pay now.'];
+        }
+        if ($daysLeft < 0 && $daysLeft >= -self::DAYS_AROUND) {
+            return ['type' => 'bill_after', 'title' => 'bill overdue', 'message' => 'Your bill is overdue. Please pay immediately.'];
+        }
+
+        return null;
+    }
+
+    /** Data-only push with call_alert: the app wakes up and rings (see FcmService and the app's callAlert.js). */
+    private function ringCustomer(FcmService $fcm, $user, Device $device, array $stage, string $key): void
+    {
+        $name = trim((string) $device->name);
+        $title = trim("{$name} {$stage['title']}");
+
+        $fcm->send($user, $title, $stage['message'], [
+            'type' => $stage['type'],
+            'call_alert' => '1',
+            'data_only' => '1',
+            'device_id' => (string) $device->id,
+            'vehicle_name' => $name,
+            'plate_number' => trim((string) $device->plate_number),
+            'message' => $stage['message'],
+            'notification_tag' => 'mt-' . str_replace(':', '-', $key),
+        ]);
+    }
+
+    /** Expiry calendar day in BD time. */
+    private function expiryDay(Device $device): ?Carbon
+    {
+        try {
+            return Carbon::parse($device->expiration_date, config('app.timezone'))->setTimezone(self::TIMEZONE)->startOfDay();
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /** BD time -> database time (app timezone). */
+    private function dbTime(Carbon $time): string
+    {
+        return $time->copy()->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s');
+    }
+
+    private function debug(string $line): void
+    {
+        if ($this->option('debug') || $this->option('dry-run')) {
+            $this->line($line);
+        }
+    }
+}
