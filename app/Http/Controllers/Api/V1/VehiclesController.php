@@ -19,8 +19,8 @@ class VehiclesController extends Controller
      *   Moving      - connected and speed >= device "min moving speed"
      *   Idling      - connected, engine ON, not moving
      *   Engine Off  - connected, engine OFF (or unknown), not moving
-     *   Offline     - no data within the online timeout, expired, or blocked
-     *   Suspended   - device disabled (matches summary.suspended)
+     *   Offline     - no data within the online timeout, or blocked
+     *   Suspended   - device disabled or its subscription expired (matches summary.suspended; the app shows it as Expired)
      */
     const STATUS_MOVING     = 'Moving';
     const STATUS_IDLING     = 'Idling';
@@ -89,7 +89,7 @@ class VehiclesController extends Controller
             $raw = $device->getStatus();
             $raws[$device->id] = $raw;
 
-            if (!$device->active) {
+            if (!$device->active || $device->isExpired()) {
                 $summary['suspended']++;
             } elseif (in_array($raw, [Device::STATUS_ONLINE, Device::STATUS_ENGINE, Device::STATUS_ACK])) {
                 $summary['online']++;
@@ -383,10 +383,11 @@ class VehiclesController extends Controller
 
     protected function statusLabel(Device $device, $raw)
     {
-        if (!$device->active)
+        // disabled, or the subscription expired: the app's "Expired" tile and filter (same as summary.suspended)
+        if (!$device->active || $device->isExpired())
             return self::STATUS_SUSPENDED;
 
-        // offline, expired or blocked (same as summary.offline)
+        // offline or blocked (same as summary.offline)
         if (!in_array($raw, [Device::STATUS_ONLINE, Device::STATUS_ENGINE, Device::STATUS_ACK]))
             return self::STATUS_OFFLINE;
 

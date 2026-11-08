@@ -53,6 +53,13 @@ return [
         'key' => env('speedlimit_key', null)
     ],
 
+    // Support tickets of the customer app go to the Amar Team support system (V1\SupportController).
+    // url: the Amar Team API, ending with /api/v1. key: the same value as Amar Team's CUSTOMER_TICKETS_KEY.
+    'amar_team_support' => [
+        'url' => env('AMAR_TEAM_SUPPORT_URL'),
+        'key' => env('AMAR_TEAM_SUPPORT_KEY'),
+    ],
+
     'nominatims' => [
         'http://65.108.17.98',
         'http://65.108.17.101'

@@ -232,6 +232,10 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         Route::post('delete_account', ['as' => 'api.account.delete', 'uses' => 'V1\AccountController@destroy']);
         Route::get('vehicles/recent-activity', ['as' => 'api.customer.vehicles_recent', 'uses' => 'V1\VehiclesController@recentActivity']);
         Route::get('vehicle-details', ['as' => 'api.customer.vehicle_details', 'uses' => 'V1\VehicleDetailsController@index']);
+        // support tickets: forwarded to the Amar Team support system (the same one the staff app uses)
+        Route::get('support/tickets', ['as' => 'api.support.index', 'uses' => 'V1\SupportController@index']);
+        Route::post('support/tickets', ['as' => 'api.support.store', 'uses' => 'V1\SupportController@store', 'middleware' => ['throttle:10,1']]);
+        Route::get('support/tickets/{id}', ['as' => 'api.support.show', 'uses' => 'V1\SupportController@show'])->where('id', '[0-9]+');
         Route::get('warranty-check', ['as' => 'api.warranty_check', 'uses' => 'V1\WarrantyController@index']);
         Route::get('certificate-link', ['as' => 'api.certificate_link', 'uses' => 'V1\CertificateLinkController@index']);
         Route::get('vehicle-geofences', ['as' => 'api.vehicle_geofences.index', 'uses' => 'V1\VehicleGeofencesController@index']);
