@@ -111,10 +111,42 @@ class CustomerVehicleTransformer extends BaseTransformer {
         return self::utcStamp($device->traccar ? $device->traccar->engine_changed_at : null);
     }
 
+    /**
+     * MotoTrack: where an expired vehicle was when its subscription ran out. Device::lat / lng are null once it has
+     * expired, so the app had no position and drew the vehicle from the live socket, still moving. The app now
+     * freezes it here. Cached until the next renewal (the expiry date is in the key).
+     *
+     * @return array [lat, lng], or [null, null] when there is no position before the expiry
+     */
+    public static function positionAtExpiry(Device $device): array
+    {
+        $key = "vehicle_position_at_expiry:{$device->id}:{$device->expiration_date}";
+
+        return \Cache::rememberForever($key, function () use ($device) {
+            try {
+                $position = $device->traccar
+                    ? $device->positions()
+                        ->where('time', '<=', $device->expiration_date)
+                        ->where('latitude', '!=', 0)
+                        ->orderBy('time', 'desc')
+                        ->first(['latitude', 'longitude'])
+                    : null;
+            } catch (\Throwable $e) {
+                return [null, null]; // no positions table yet
+            }
+
+            return $position ? [cord($position->latitude), cord($position->longitude)] : [null, null];
+        });
+    }
+
     public function transform(Device $device)
     {
         $lat = $device->lat;
         $lng = $device->lng;
+
+        if ($lat === null && $device->isExpired()) {
+            [$lat, $lng] = self::positionAtExpiry($device);
+        }
 
         $positionTime = $device->traccar && !empty($device->traccar->time)
             ? $device->traccar->time

@@ -246,7 +246,7 @@ class DeviceModalHelper extends ModalHelper
 
     /**
      * MotoTrack: web device form rules.
-     *  - IMEI: exactly 15 digits (spaces removed).
+     *  - IMEI: exactly 15 digits (spaces removed), or a 10-digit ESN for CalAmp (LMU) trackers.
      *  - SIM number: exactly 11 digits, starting with 01 (spaces / dashes removed, +880 / 880 changed to 0).
      * For a new device both are checked; for an edited device only the field that was changed.
      * The API (mobile app) is not changed.
@@ -265,8 +265,9 @@ class DeviceModalHelper extends ModalHelper
 
             $changed = ! $item || $imei !== trim((string) $item->imei);
 
-            if ($changed && ! preg_match('/^\d{15}$/', $imei)) {
-                $errors['imei'] = 'IMEI must be exactly 15 digits (now ' . strlen($imei) . ').';
+            // 15-digit IMEI, or the 10-digit ESN that CalAmp (LMU) trackers send as their ID
+            if ($changed && ! preg_match('/^(\d{15}|\d{10})$/', $imei)) {
+                $errors['imei'] = 'IMEI must be exactly 15 digits (CalAmp: 10-digit ESN). Now ' . strlen($imei) . ' digits.';
             }
         }
 
@@ -714,11 +715,35 @@ class DeviceModalHelper extends ModalHelper
 
         $query = empty($this->data['id']) ? $this->user->devices() : $this->user->accessibleDevices();
 
+        // MotoTrack: poll the same devices the admin's map shows (All Accounts / one account, see ObjectsController::items),
+        // otherwise devices not linked to the admin never update live and new ones only appear after a reload
+        $allAccounts = false;
+        if (empty($this->data['id']) && $this->user->isAdmin()) {
+            if (($this->data['account'] ?? null) === 'all') {
+                $userIds = User::userAccessible($this->user)->where('group_id', '!=', 1)->pluck('id')->all();
+                $userIds[] = $this->user->id;
+
+                $query = Device::query()->whereIn('devices.id', function ($q) use ($userIds) {
+                    $q->select('device_id')->from('user_device_pivot')->whereIn('user_id', $userIds);
+                });
+                $allAccounts = true;
+            } elseif (!empty($this->data['user_id']) && ($target = User::find($this->data['user_id']))) {
+                $query = $target->devices();
+            }
+        }
+
         $items = $query
             ->filter($this->data)
             ->updatedAfter(date('Y-m-d H:i:s', $time))
             ->clearOrdersBy()
             ->get();
+
+        if ($allAccounts) {
+            // same as the All Accounts map list: every device counts as visible
+            $items->each(function ($device) {
+                $device->setRelation('pivot', $device->users()->newExistingPivot(['group_id' => 0, 'active' => true]));
+            });
+        }
 
         $transformer = $this->api ? DeviceFullJsonTransformer::class : DeviceMapTransformer::class;
 

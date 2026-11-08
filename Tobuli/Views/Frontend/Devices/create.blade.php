@@ -259,6 +259,20 @@
         </div>
     @endif
 
+    {{-- MotoTrack: device plan (required) --}}
+    <div class="mt-section">
+        <div class="mt-section-head">
+            <span class="mt-section-icon"><i class="fa fa-tag"></i></span>
+            <div>
+                <div class="mt-section-title">Device plan <span class="mt-required">*</span></div>
+                <div class="mt-section-sub">The monthly plan for this device</div>
+            </div>
+        </div>
+        <div class="form-group">
+            {!! Form::select('plan_id', ['' => 'Select plan'] + ($device_plans ?? []), null, ['class' => 'form-control', 'required' => 'required']) !!}
+        </div>
+    </div>
+
     {{-- Map icon --}}
     <div class="mt-section">
         <div class="mt-section-head">
