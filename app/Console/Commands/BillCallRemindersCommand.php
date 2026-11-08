@@ -21,7 +21,10 @@ use Tobuli\Services\FcmService;
  */
 class BillCallRemindersCommand extends Command
 {
-    protected $signature = 'devices:bill_call_reminders {--debug} {--dry-run} {--any-time : run outside 3/6/9 PM (testing)}';
+    protected $signature = 'devices:bill_call_reminders {--debug} {--dry-run} {--any-time : run outside 3/6/9 PM (testing)}
+        {--test-device= : TEST: call now for this device id, whatever its expiry date}
+        {--stage=today : TEST: before | today | after}
+        {--user= : TEST: only this user id (any account, also admin), instead of the device\'s customers}';
 
     protected $description = 'Due bill reminder calls in the app: 3 days before, on and 3 days after the expiry date';
 
@@ -35,6 +38,10 @@ class BillCallRemindersCommand extends Command
 
     public function handle(FcmService $fcm)
     {
+        if ($this->option('test-device')) {
+            return $this->testCall($fcm);
+        }
+
         $now = Carbon::now(self::TIMEZONE);
 
         if (!in_array($now->hour, self::CALL_HOURS, true) && !$this->option('any-time')) {
@@ -96,6 +103,41 @@ class BillCallRemindersCommand extends Command
         }
 
         $this->info("Bill reminder calls sent: {$sent}");
+
+        return 0;
+    }
+
+    /**
+     * Ring now for one device, to check the call screen and the recorded message on a phone. No time, date or
+     * duplicate checks. The phone must be logged in to the app with that user (or a customer of the device).
+     */
+    private function testCall(FcmService $fcm): int
+    {
+        $device = Device::with('users.fcmTokens')->find((int) $this->option('test-device'));
+        $stage = $this->stage(['before' => 3, 'today' => 0, 'after' => -1][$this->option('stage')] ?? 99);
+
+        if (!$device || !$stage) {
+            $this->error('Unknown device id, or --stage is not before / today / after.');
+            return 1;
+        }
+
+        $users = $device->users->filter(function ($user) {
+            return $this->option('user')
+                ? (int) $user->id === (int) $this->option('user')
+                : CustomerSmsRecipients::isCustomer($user);
+        });
+        if ($this->option('user') && $users->isEmpty()) {
+            $users = \Tobuli\Entities\User::with('fcmTokens')->whereKey((int) $this->option('user'))->get();
+        }
+
+        foreach ($users as $user) {
+            if ($user->fcmTokens->isEmpty()) {
+                $this->line("User #{$user->id} {$user->email}: not logged in to the app on any phone, skipped");
+                continue;
+            }
+            $this->ringCustomer($fcm, $user, $device, $stage, "bill_call_test:{$device->id}:{$user->id}:" . time());
+            $this->info("User #{$user->id} {$user->email}: {$stage['type']} call sent to {$user->fcmTokens->count()} phone(s)");
+        }
 
         return 0;
     }
