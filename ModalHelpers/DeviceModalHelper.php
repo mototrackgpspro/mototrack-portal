@@ -241,12 +241,12 @@ class DeviceModalHelper extends ModalHelper
             'icons_type', 'device_icons_grouped', 'device_icon_colors',
             'device_configs', 'apn_configs', 'default_config_id', 'default_apn_id', 'device_types', 'fuel_detect_sec_after_stop_options',
             'models'
-        );
+        ) + ['device_plans' => $this->devicePlanOptions()];
     }
 
     /**
      * MotoTrack: web device form rules.
-     *  - IMEI: exactly 15 digits (spaces removed), or a 10-digit ESN for CalAmp (LMU) trackers.
+     *  - IMEI: exactly 15 digits (spaces removed).
      *  - SIM number: exactly 11 digits, starting with 01 (spaces / dashes removed, +880 / 880 changed to 0).
      * For a new device both are checked; for an edited device only the field that was changed.
      * The API (mobile app) is not changed.
@@ -265,9 +265,8 @@ class DeviceModalHelper extends ModalHelper
 
             $changed = ! $item || $imei !== trim((string) $item->imei);
 
-            // 15-digit IMEI, or the 10-digit ESN that CalAmp (LMU) trackers send as their ID
-            if ($changed && ! preg_match('/^(\d{15}|\d{10})$/', $imei)) {
-                $errors['imei'] = 'IMEI must be exactly 15 digits (CalAmp: 10-digit ESN). Now ' . strlen($imei) . ' digits.';
+            if ($changed && ! preg_match('/^\d{15}$/', $imei)) {
+                $errors['imei'] = 'IMEI must be exactly 15 digits (now ' . strlen($imei) . ').';
             }
         }
 
@@ -307,6 +306,9 @@ class DeviceModalHelper extends ModalHelper
         // MotoTrack: optional driver from the "Assign driver" section (read before onlyEditables drops it)
         $driverData = $this->driverInput();
 
+        // MotoTrack: device plan, required in the web form (read before onlyEditables drops it)
+        $planId = $this->devicePlanInput();
+
         if (array_key_exists('enable_expiration_date', $this->data) && empty($this->data['enable_expiration_date'])) {
             $this->data['expiration_date'] = null;
         }
@@ -326,6 +328,8 @@ class DeviceModalHelper extends ModalHelper
         $this->checkImeiAndSim();
 
         DeviceFormValidator::validate('create', $this->data);
+
+        $this->validateDevicePlan($planId);
 
         if ($driverData) {
             $this->validateDriverInput($driverData);
@@ -359,6 +363,10 @@ class DeviceModalHelper extends ModalHelper
             $device->users()->syncWithoutDetaching([$this->user->id]);
         }
 
+        if ($planId) {
+            $device->plans()->sync([$planId]);
+        }
+
         if ($driverData) {
             $this->assignNewDriver($device, $driverData);
         }
@@ -368,6 +376,53 @@ class DeviceModalHelper extends ModalHelper
         }
 
         return ['status' => 1, 'id' => $device->id,];
+    }
+
+    /**
+     * MotoTrack: device plans for the Add / Edit device form, cheapest first. The device's current plan stays
+     * in the list even when it has been switched off, so an older device can be saved without changing it.
+     */
+    private function devicePlanOptions($currentPlanId = null): array
+    {
+        return \Tobuli\Entities\DevicePlan::query()
+            ->where(function ($q) use ($currentPlanId) {
+                $q->where('active', 1);
+                if ($currentPlanId) {
+                    $q->orWhere('id', $currentPlanId);
+                }
+            })
+            ->orderBy('price')
+            ->get()
+            ->mapWithKeys(function ($plan) {
+                return [$plan->id => $plan->title . ' - ' . $plan->formatPriceDuration()];
+            })
+            ->all();
+    }
+
+    private function devicePlanInput(): ?int
+    {
+        return empty($this->data['plan_id']) ? null : (int) $this->data['plan_id'];
+    }
+
+    /** Required in the web form only (the mobile app / API add devices without a plan). */
+    private function validateDevicePlan(?int $planId, $currentPlanId = null): void
+    {
+        if ($this->api) {
+            return;
+        }
+
+        $valid = $planId && \Tobuli\Entities\DevicePlan::where('id', $planId)
+            ->where(function ($q) use ($planId, $currentPlanId) {
+                $q->where('active', 1);
+                if ($currentPlanId && (int) $currentPlanId === $planId) {
+                    $q->orWhere('id', $planId);
+                }
+            })
+            ->exists();
+
+        if (! $valid) {
+            throw new ValidationException(['plan_id' => 'Please select the device plan.']);
+        }
     }
 
     /**
@@ -528,7 +583,7 @@ class DeviceModalHelper extends ModalHelper
             'device_fuel_measurements_select', 'icons_type',
             'device_icons_grouped', 'device_icon_colors', 'device_cameras', 'device_types',
             'fuel_detect_sec_after_stop_options', 'models'
-        );
+        ) + ['device_plans' => $this->devicePlanOptions($item->plan_id)];
     }
 
     public function edit()
@@ -558,6 +613,11 @@ class DeviceModalHelper extends ModalHelper
 
         $this->data['icon_colors'] = $this->setIconColors($item);
 
+        // MotoTrack: device plan, required in the web form (read before onlyEditables drops it);
+        // only checked when the form sent it, so other web actions that save a device without it keep working
+        $planSent = array_key_exists('plan_id', $this->data);
+        $planId = $this->devicePlanInput();
+
         $this->data = onlyEditables($item, $this->user, $this->data);
 
         $this->setAbleUsers($item);
@@ -569,6 +629,10 @@ class DeviceModalHelper extends ModalHelper
         $this->checkImeiAndSim($item);
 
         DeviceFormValidator::validate('update', $this->data, $item->id);
+
+        if ($planSent) {
+            $this->validateDevicePlan($planId, $item->plan_id);
+        }
 
         // MotoTrack: SIM number cannot be cleared when a device is edited from the web form (API / mobile app unchanged)
         if (!$this->api
@@ -583,6 +647,10 @@ class DeviceModalHelper extends ModalHelper
         $oldImei = trim((string) $item->imei);
 
         $this->deviceService->update($item, $this->data);
+
+        if ($planId) {
+            $item->plans()->sync([$planId]);
+        }
 
         // MotoTrack: a different tracker was put on this device -> start its times clean
         if (array_key_exists('imei', $this->data) && trim((string) $this->data['imei']) !== '' && trim((string) $this->data['imei']) !== $oldImei) {
@@ -715,35 +783,11 @@ class DeviceModalHelper extends ModalHelper
 
         $query = empty($this->data['id']) ? $this->user->devices() : $this->user->accessibleDevices();
 
-        // MotoTrack: poll the same devices the admin's map shows (All Accounts / one account, see ObjectsController::items),
-        // otherwise devices not linked to the admin never update live and new ones only appear after a reload
-        $allAccounts = false;
-        if (empty($this->data['id']) && $this->user->isAdmin()) {
-            if (($this->data['account'] ?? null) === 'all') {
-                $userIds = User::userAccessible($this->user)->where('group_id', '!=', 1)->pluck('id')->all();
-                $userIds[] = $this->user->id;
-
-                $query = Device::query()->whereIn('devices.id', function ($q) use ($userIds) {
-                    $q->select('device_id')->from('user_device_pivot')->whereIn('user_id', $userIds);
-                });
-                $allAccounts = true;
-            } elseif (!empty($this->data['user_id']) && ($target = User::find($this->data['user_id']))) {
-                $query = $target->devices();
-            }
-        }
-
         $items = $query
             ->filter($this->data)
             ->updatedAfter(date('Y-m-d H:i:s', $time))
             ->clearOrdersBy()
             ->get();
-
-        if ($allAccounts) {
-            // same as the All Accounts map list: every device counts as visible
-            $items->each(function ($device) {
-                $device->setRelation('pivot', $device->users()->newExistingPivot(['group_id' => 0, 'active' => true]));
-            });
-        }
 
         $transformer = $this->api ? DeviceFullJsonTransformer::class : DeviceMapTransformer::class;
 
