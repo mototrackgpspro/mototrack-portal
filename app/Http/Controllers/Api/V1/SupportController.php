@@ -36,6 +36,8 @@ class SupportController extends Controller
         $key = (string) config('services.amar_team_support.key');
 
         if ($url === '' || $key === '') {
+            Log::warning('Support tickets: AMAR_TEAM_SUPPORT_URL or AMAR_TEAM_SUPPORT_KEY is empty (check .env, then php artisan config:clear)');
+
             return response()->json(['status' => 0, 'message' => 'Support is not available right now.'], 503);
         }
 
@@ -60,6 +62,10 @@ class SupportController extends Controller
         if (!$response->successful()) {
             // 403 = wrong key on our side: the customer cannot fix that
             $status = $response->status() === 403 ? 503 : $response->status();
+            if ($status >= 500) {
+                // 403 = keys differ; 503 = Amar Team CUSTOMER_TICKETS_EMPLOYEE_ID not set
+                Log::warning('Support tickets: Amar Team answered ' . $response->status(), ['message' => $body['message'] ?? null, 'url' => $url]);
+            }
 
             return response()->json([
                 'status' => 0,
