@@ -278,6 +278,7 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         # MotoTrack: app payments started on the server (recorded like web payments)
         Route::post('payments/checkout', ['as' => 'api.payments.checkout', 'uses' => 'V1\AppPaymentsController@checkout']);
         Route::get('payments/status', ['as' => 'api.payments.status', 'uses' => 'V1\AppPaymentsController@status']);
+        Route::get('payments/device-plans', ['as' => 'api.payments.device_plans', 'uses' => 'V1\AppPaymentsController@devicePlans']);
 
         Route::group(['namespace' => 'Frontend'], function () {
             Route::get('devices/{device_id}/alerts', ['uses' => 'DeviceAlertsController@index']);

@@ -71,7 +71,19 @@ class AppPaymentsController extends Controller
             return Response::json(['status' => 0, 'message' => 'Device not found', 'errors' => ['device_ids' => $missing]], 404);
         }
 
-        // MotoTrack: the plan is checked against the logged-in user only (forUser above), not the device type
+        // MotoTrack: a vehicle that is on a plan is renewed with that same plan only (see devicePlanIds)
+        $devicePlanIds = $this->devicePlanIds($devices->load('plans'));
+        $otherPlan = array_keys(array_filter($devicePlanIds, function ($planId) use ($plan) {
+            return $planId !== null && $planId !== (int) $plan->id;
+        }));
+
+        if ($otherPlan) {
+            return Response::json([
+                'status'  => 0,
+                'message' => 'Some selected vehicles are on another plan. Choose their plan, or pay for them separately.',
+                'errors'  => ['device_ids' => $otherPlan],
+            ], 422);
+        }
 
         $quantity = max(1, min(12, (int) ($input['quantity'] ?? 1)));
         $price    = round((float) $plan->price * $quantity, 2);
@@ -114,6 +126,41 @@ class AppPaymentsController extends Controller
             'return_url'     => $returnUrl,
             'amount'         => $result['amount'],
         ]);
+    }
+
+    /**
+     * GET /api/payments/device-plans
+     * The plan each of the user's vehicles must be renewed with: { status: 1, items: { "<device id>": <plan id>|null } }
+     * null = any plan the user may buy (see devicePlanIds).
+     */
+    public function devicePlans()
+    {
+        $devices = $this->user->accessibleDevices()->with('plans')->get(['devices.id']);
+
+        return Response::json(['status' => 1, 'items' => (object) $this->devicePlanIds($devices)]);
+    }
+
+    /**
+     * MotoTrack: the device plan, for the check before paying. A vehicle keeps the plan it was last renewed with
+     * (device_device_plan, written by Device::activate on every paid renewal, web or app). It is null - any plan the
+     * user may buy - when the vehicle has no plan yet, or its plan is switched off or no longer offered to this user.
+     *
+     * @return array<int, int|null> device id => plan id
+     */
+    private function devicePlanIds($devices): array
+    {
+        $buyable = DevicePlan::active()->forUser($this->user)->pluck('device_plans.id')->map(function ($id) {
+            return (int) $id;
+        })->all();
+
+        $result = [];
+
+        foreach ($devices as $device) {
+            $planId = (int) optional($device->plans->first())->id;
+            $result[(int) $device->id] = in_array($planId, $buyable, true) ? $planId : null;
+        }
+
+        return $result;
     }
 
     /**
