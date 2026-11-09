@@ -7,6 +7,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
+use Tobuli\Entities\DeviceIcon;
 use Tobuli\Entities\DevicePlan;
 use Tobuli\Entities\Region;
 use Tobuli\Services\AmarTeam\DeviceRenewedHandler;
@@ -221,6 +222,57 @@ class AmarTeamWebhookController extends Controller
             return response()->json(['success' => true, 'data' => $plans], 200);
         } catch (\Throwable $e) {
             Log::error('AmarTeam device plans: ' . $e->getMessage(), ['exception' => $e]);
+
+            return $this->fail('Portal error: ' . strip_tags($e->getMessage()), 500);
+        }
+    }
+
+    /**
+     * GET api/webhooks/amar-team/device-icons
+     *
+     * Every device icon, for the "Device icon" choice of the Amar Team device form and sale form.
+     * `image_url` is the picture coloured green (api/device-icon), the same look as the mobile app map.
+     * Signed like device-plans (empty body). Read only.
+     */
+    public function deviceIcons(Request $request)
+    {
+        try {
+            if ($blocked = $this->guard($request)) {
+                return $blocked;
+            }
+
+            $secret = (string) config('services.amar_team.webhook_secret');
+
+            if ($secret === '') {
+                return $this->fail('Amar Team webhook is not configured on the portal (AMAR_TEAM_WEBHOOK_SECRET is empty).', 503);
+            }
+
+            if (! $this->signatureIsValid($request, $request->getContent(), $secret)) {
+                $this->noteBadSignature($request);
+
+                return $this->fail('Bad signature', 401);
+            }
+
+            $icons = DeviceIcon::query()
+                ->orderBy('type')
+                ->orderBy('id')
+                ->get()
+                ->map(function (DeviceIcon $icon) {
+                    $path = ltrim((string) ($icon->getAttributes()['path'] ?? ''), '/');
+
+                    return [
+                        'id'        => (int) $icon->id,
+                        'title'     => ucfirst((string) ($icon->type ?: 'icon')) . ' #' . $icon->id,
+                        'type'      => $icon->type,
+                        'path'      => $path,
+                        'image_url' => $path === '' ? null : url('api/device-icon') . '?' . http_build_query(['path' => $path, 'color' => '#16a34a']),
+                    ];
+                })
+                ->values();
+
+            return response()->json(['success' => true, 'data' => $icons], 200);
+        } catch (\Throwable $e) {
+            Log::error('AmarTeam device icons: ' . $e->getMessage(), ['exception' => $e]);
 
             return $this->fail('Portal error: ' . strip_tags($e->getMessage()), 500);
         }

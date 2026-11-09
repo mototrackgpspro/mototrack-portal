@@ -74,6 +74,8 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
     Route::post('webhooks/amar-team', ['as' => 'api.webhooks.amar_team', 'uses' => 'AmarTeamWebhookController@handle']);
     # Active device plans for the Amar Team sale form (signed the same way, empty body)
     Route::get('webhooks/amar-team/device-plans', ['as' => 'api.webhooks.amar_team.device_plans', 'uses' => 'AmarTeamWebhookController@devicePlans']);
+    # Device icons for the Amar Team device form and sale form (signed the same way, empty body)
+    Route::get('webhooks/amar-team/device-icons', ['as' => 'api.webhooks.amar_team.device_icons', 'uses' => 'AmarTeamWebhookController@deviceIcons']);
     # Paid device renewals (app payments) for the Amar Team payment sync (signed the same way, read only)
     Route::get('webhooks/amar-team/payments', ['as' => 'api.webhooks.amar_team.payments', 'uses' => 'AmarTeamWebhookController@payments']);
     // Amar Team keeps its zones / sub zones in sync with the regions / sub regions (signed GET, read only)
