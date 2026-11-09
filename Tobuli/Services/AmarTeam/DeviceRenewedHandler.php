@@ -12,7 +12,8 @@ use Tobuli\Entities\DevicePlan;
  *
  * Payload:
  *   { "event": "device.renewed",
- *     "device":   { "imei": "866330054962752", "paid_through": "2027-01-31" | null, "plan_id": 3 | null },
+ *     "device":   { "imei": "866330054962752", "paid_through": "2027-01-31" | null, "plan_id": 3 | null,
+ *                   "mode": "extend" | "correct" },
  *     "payment":  { "months": 3 },
  *     "payments": [ { "id": 501, "bill_no": "...", "bill_month": "2026-11", "amount": "250.00", "discount": "0.00",
  *                     "paid_at": "2026-11-07T14:20:00+06:00", "account": "bKash 44", "account_type": "mobile_wallet",
@@ -20,9 +21,11 @@ use Tobuli\Entities\DevicePlan;
  *                     "customer_code": "MT902620", "customer_name": "Md Arafat Rahman" } ] }
  *
  * 1. The device is found by IMEI.
- * 2. Its expiry becomes the END of `paid_through` (23:59:59) — but never earlier than it already is
- *    (an app payment may have moved it further). null = a part payment: the expiry is not touched.
- *    The date is absolute, so a repeat changes nothing.
+ * 2. mode "extend" (default, after a payment): the expiry becomes the END of `paid_through` (23:59:59) — but never
+ *    earlier than it already is (an app payment may have moved it further).
+ *    mode "correct" (after a payment was reversed in Amar Team): the expiry is SET to the end of `paid_through`, also
+ *    when that is earlier (Amar Team already kept what was paid in the MotoTrack app). No "renewed" event is fired.
+ *    null = nothing fully paid: the expiry is not touched. The date is absolute, so a repeat changes nothing.
  * 3. When the new expiry is in the future the device is made active, so tracking starts again at once.
  * 4. `plan_id` (optional, an active plan) becomes the device's plan, like a portal payment does.
  * 5. `payments` are saved in amar_team_payments (one row per push), so the Payment report shows where the money
@@ -40,7 +43,7 @@ class DeviceRenewedHandler
     const PAYMENTS_TABLE = 'amar_team_payments';
 
     /**
-     * @return array{device_id: int, expiration_date: string|null, previous_expiration_date: string|null, changed: bool, active: bool, plan_status: string, payments_saved: int}
+     * @return array{device_id: int, expiration_date: string|null, previous_expiration_date: string|null, changed: bool, active: bool, plan_status: string, payments_saved: int, mode?: string}
      */
     public function handle(array $payload, string $deliveryId = ''): array
     {
@@ -56,14 +59,37 @@ class DeviceRenewedHandler
             $previous = $device->expiration_date; // null when the device never expires / never had a date
             $expiration = $previous;
 
+            $correct = $data['mode'] === 'correct';
+
             if ($data['paid_through']) {
                 $paidThrough = $data['paid_through'] . ' 23:59:59';
-                // never move the expiry back
-                $expiration = ($previous && strcmp($previous, $paidThrough) > 0) ? $previous : $paidThrough;
+                // extend: never move the expiry back; correct: the paid-through date is the truth
+                $expiration = (! $correct && $previous && strcmp($previous, $paidThrough) > 0) ? $previous : $paidThrough;
             }
 
             $changed = $expiration !== $previous;
             $makeActive = $expiration && strtotime($expiration) > time();
+
+            if ($correct) {
+                // a reversed payment: only the date is fixed (no plan change, no "renewed" event, no SIM unblock);
+                // a date in the past makes the device expire through the portal's usual expiry check
+                if ($changed) {
+                    $device->expiration_date = $expiration; // set directly: not a renewal
+                    $device->save();
+                }
+                $saved = $this->savePayments($deliveryId, $device, $data['payments'], $expiration);
+
+                return [
+                    'device_id'                => (int) $device->id,
+                    'expiration_date'          => $expiration,
+                    'previous_expiration_date' => $previous,
+                    'changed'                  => $changed,
+                    'active'                   => (bool) $device->fresh()->active,
+                    'plan_status'              => 'not_requested',
+                    'payments_saved'           => $saved,
+                    'mode'                     => 'correct',
+                ];
+            }
 
             $plan = $data['plan_id'] ? DevicePlan::active()->find($data['plan_id']) : null;
             $planStatus = ! $data['plan_id']
@@ -182,7 +208,7 @@ class DeviceRenewedHandler
     }
 
     /**
-     * @return array{imei: string, paid_through: string|null, plan_id: int|null, payments: array}
+     * @return array{imei: string, paid_through: string|null, plan_id: int|null, mode: string, payments: array}
      */
     private function validate(array $payload): array
     {
@@ -213,6 +239,8 @@ class DeviceRenewedHandler
             'imei'         => $imei,
             'paid_through' => $paidThrough,
             'plan_id'      => is_numeric($planId) && (int) $planId > 0 ? (int) $planId : null,
+            // anything but "correct" is the safe default: never move the expiry back
+            'mode'         => ($device['mode'] ?? 'extend') === 'correct' ? 'correct' : 'extend',
             'payments'     => $payments,
         ];
     }
