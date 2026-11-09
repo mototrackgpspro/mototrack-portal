@@ -1160,11 +1160,11 @@ class DistanceReportController extends Controller
         $rows = [];
 
         if ($selectedDevice && $selectedDevice->traccar) {
-            $cacheKey = 'distance-report:trip:v1:' . $this->user->id . ':' . $selectedDevice->id . ':'
+            $cacheKey = 'distance-report:trip:v2:' . $this->user->id . ':' . $selectedDevice->id . ':'
                 . sha1(json_encode([$selectedDevice->traccar_device_id, $utcFrom, $utcTo, date_default_timezone_get()]));
             $rows = $this->rememberReportData($cacheKey, 60, function () use ($selectedDevice, $utcFrom, $utcTo) {
+                // MotoTrack: the same points as the Playback page (every point with coordinates)
                 $positions = $selectedDevice->positions()
-                ->where('valid', '>', 0)
                 ->where('time', '>=', $utcFrom)
                 ->where('time', '<=', $utcTo)
                 ->orderBy('time')
@@ -1187,7 +1187,7 @@ class DistanceReportController extends Controller
             'trips'     => count($rows),
             'distance'  => $totalKm,
             'duration'  => $this->hms($totalSeconds),
-            'avg_speed' => $totalSeconds > 0 ? round($totalKm / ($totalSeconds / 3600), 2) : 0,
+            'avg_speed' => $totalSeconds > 0 ? round(array_sum(array_column($rows, 'drive_distance')) / ($totalSeconds / 3600), 2) : 0,
         ];
 
         $page   = Paginator::resolveCurrentPage();
@@ -1245,40 +1245,97 @@ class DistanceReportController extends Controller
         }) ?? '-';
     }
 
+    /**
+     * MotoTrack: trips by the same rules as the Playback page (analyse() in Frontend/Playback/index.blade.php),
+     * so both show the same distance and driving time for the same period:
+     *  - two points at most 5 min apart, either faster than 3 km/h  -> driving: distance and time count
+     *  - two points more than 5 min apart (GPS gap)                  -> straight-line distance counts when the
+     *    vehicle moved at least 200 m (it stays in the trip); the gap's time is not driving time
+     *  - anything else (stopped)                                     -> ends the trip
+     */
     private function buildTrips($positions, $from, $resolveAddresses = true)
     {
-        $rows = [];
-        $minSpeed = 3;
-        $gapThreshold = 300;
-        $tripStart = null;
-        $tripPositions = [];
+        $moveSpeed = 3;
+        $gapSec    = 300;
+        $gapMoveKm = 0.2;
 
+        $points = [];
         foreach ($positions as $pos) {
-            $speed = (float) $pos->speed;
+            if ($pos->latitude === null || $pos->longitude === null || ((float) $pos->latitude == 0 && (float) $pos->longitude == 0)) {
+                continue;   // no coordinates (Playback skips these too)
+            }
+            $points[] = $pos;
+        }
 
-            if ($speed > $minSpeed) {
-                if ($tripStart === null) {
-                    $tripStart = Carbon::parse($pos->time);
-                    $tripPositions = [$pos];
-                } else {
-                    $tripPositions[] = $pos;
-                }
+        $rows = [];
+        $trip = null;
+
+        for ($i = 1; $i < count($points); $i++) {
+            $a  = $points[$i - 1];
+            $b  = $points[$i];
+            $dt = strtotime($b->time) - strtotime($a->time);
+            $km = $this->haversine($a->latitude, $a->longitude, $b->latitude, $b->longitude);
+
+            if ($dt > $gapSec) {
+                $type = $km >= $gapMoveKm ? 'gap' : 'stop';
+            } elseif (round((float) $a->speed) > $moveSpeed || round((float) $b->speed) > $moveSpeed) {
+                $type = 'drive';
             } else {
-                if ($tripStart !== null) {
-                    $trip = $this->finalizeTrip($tripStart, $tripPositions, $gapThreshold, $resolveAddresses);
-                    if ($trip) $rows[] = $trip;
+                $type = 'stop';
+            }
+
+            if ($type === 'stop') {
+                if ($trip) {
+                    $rows[] = $this->tripRow($trip, $resolveAddresses);
+                    $trip = null;
                 }
-                $tripStart = null;
-                $tripPositions = [];
+                continue;
+            }
+
+            if (! $trip) {
+                $trip = ['first' => $a, 'last' => $b, 'drive_sec' => 0, 'drive_km' => 0, 'gap_km' => 0, 'speed_sum' => 0, 'speed_n' => 0];
+            }
+
+            $trip['last'] = $b;
+
+            if ($type === 'drive') {
+                $trip['drive_sec'] += $dt;
+                $trip['drive_km']  += $km;
+                $trip['speed_sum'] += (float) $b->speed;
+                $trip['speed_n']++;
+            } else {
+                $trip['gap_km'] += $km;
             }
         }
 
-        if ($tripStart !== null) {
-            $trip = $this->finalizeTrip($tripStart, $tripPositions, $gapThreshold, $resolveAddresses);
-            if ($trip) $rows[] = $trip;
+        if ($trip) {
+            $rows[] = $this->tripRow($trip, $resolveAddresses);
         }
 
         return $rows;
+    }
+
+    private function tripRow(array $trip, $resolveAddresses = true)
+    {
+        $first = $trip['first'];
+        $last  = $trip['last'];
+        $duration = (int) $trip['drive_sec'];   // driving time only (GPS-gap time is unknown)
+
+        return [
+            'start_time'     => Carbon::parse($first->time)->format('Y-m-d H:i:s'),
+            'end_time'       => Carbon::parse($last->time)->format('Y-m-d H:i:s'),
+            'duration'       => sprintf('%02d:%02d:%02d', intdiv($duration, 3600), intdiv($duration % 3600, 60), $duration % 60),
+            'distance'       => round($trip['drive_km'] + $trip['gap_km'], 2),
+            'drive_distance' => round($trip['drive_km'], 2),
+            'gap_distance'   => round($trip['gap_km'], 2),
+            'speed'          => $trip['speed_n'] > 0 ? round($trip['speed_sum'] / $trip['speed_n'], 2) : 0,
+            'from'           => $resolveAddresses ? $this->resolveAddress($first->latitude, $first->longitude) : '-',
+            'to'             => $resolveAddresses ? $this->resolveAddress($last->latitude, $last->longitude) : '-',
+            'from_lat'       => $first->latitude,
+            'from_lng'       => $first->longitude,
+            'to_lat'         => $last->latitude,
+            'to_lng'         => $last->longitude,
+        ];
     }
 
     private function finalizeTrip($tripStart, $positions, $gapThreshold, $resolveAddresses = true)

@@ -339,7 +339,7 @@
     {{-- ================= STATS ================= --}}
     <div class="pb-stats">
         <div class="pb-stat"><div class="pb-stat-ico" style="background:var(--pb-red)"><i class="fa fa-road"></i></div>
-            <div><small>Total KM</small><b id="stDist">--</b><em>Excludes GPS gaps</em></div></div>
+            <div><small>Total KM</small><b id="stDist">--</b><em id="stDistNote">Includes GPS gaps</em></div></div>
         <div class="pb-stat"><div class="pb-stat-ico" style="background:var(--pb-green)"><i class="fa fa-clock-o"></i></div>
             <div><small>Driving Time</small><b id="stDrive">--</b></div></div>
         <div class="pb-stat"><div class="pb-stat-ico" style="background:var(--pb-amber)"><i class="fa fa-pause"></i></div>
@@ -507,6 +507,7 @@
     var MOVE_SPEED = 3;       // above this speed the vehicle is moving
     var GAP_SEC    = 300;     // no data for longer than this = GPS gap (unknown)
     var PARK_SEC   = 300;     // a stop this long or longer = parked
+    var GAP_MOVE_KM = 0.2;    // a GPS gap whose ends are this far apart counts its straight-line distance (same as the Trip report)
     var BASE_RATE  = 20;      // route seconds per real second at 1x
 
     var map, baseLayers = {}, routeLine, doneLine, gapLines = [], carMarker, markers = [];
@@ -676,7 +677,7 @@
 
     // ---------- analysis: segments, stats, events ----------
     function analyse() {
-        var raw = [], dist = 0, drive = 0, stop = 0, park = 0, gap = 0, max = 0;
+        var raw = [], dist = 0, gapDist = 0, drive = 0, stop = 0, park = 0, gap = 0, max = 0;
 
         for (var i = 1; i < P.length; i++) {
             var a = P[i - 1], b = P[i], dt = b.ts - a.ts, type;
@@ -685,6 +686,7 @@
             else if (a.speed > MOVE_SPEED || b.speed > MOVE_SPEED) type = 'drive';
             else type = 'stop';
             var d = type === 'drive' ? hav(a, b) : 0;
+            if (type === 'gap') { d = hav(a, b); if (d < GAP_MOVE_KM) d = 0; }   // moved while GPS was missing
             var last = raw[raw.length - 1];
             if (last && last.type === type) { last.to = b.ts; last.i1 = i; last.dist += d; }
             else raw.push({ type: type, from: a.ts, to: b.ts, i0: i - 1, i1: i, dist: d });
@@ -706,10 +708,11 @@
             if (s.type === 'drive') { drive += len; dist += s.dist; }
             else if (s.type === 'stop') stop += len;
             else if (s.type === 'park') park += len;
-            else gap += len;
+            else { gap += len; gapDist += s.dist; }
         });
 
-        $('#stDist').text(km(dist));
+        $('#stDist').text(km(dist + gapDist));
+        $('#stDistNote').text(gapDist > 0 ? 'Incl. ' + km(gapDist) + ' in GPS gaps' : 'Includes GPS gaps');
         $('#stDrive').text(dur(drive));
         $('#stStop').text(dur(stop + park));
         $('#stPark').text(dur(park));
@@ -718,7 +721,7 @@
         $('#stMax').text(Math.round(max) + ' ' + SPEED_UNIT);
 
         if (gap > 0) {
-            $('#pbBannerText').text('Incomplete GPS data: ' + dur(gap) + ' unknown. Distance and speed reflect recorded data only.');
+            $('#pbBannerText').text('Incomplete GPS data: ' + dur(gap) + ' unknown. Total KM includes ' + km(gapDist) + ' measured straight across the gaps; speed uses recorded data only.');
             $('#pbBanner').css('display', 'flex');
         }
 
@@ -734,6 +737,7 @@
                 first = false; since = 0;
                 if (s.to < tEnd) EVENTS.push({ kind: 'resume', ts: s.to, i: s.i1, title: 'Journey resumed' });
             } else if (s.type === 'gap') {
+                since += s.dist;
                 EVENTS.push({ kind: 'gap', ts: s.from, to: s.to, i: s.i0, title: 'GPS data unavailable', extra: hm(s.from) + ' – ' + hm(s.to) + ' · Route unknown' });
                 if (s.to < tEnd) EVENTS.push({ kind: 'resume', ts: s.to, i: s.i1, title: 'Journey resumed' });
             }
