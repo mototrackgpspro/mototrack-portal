@@ -35,6 +35,25 @@ return [
         'webhook_secret' => env('AMAR_TEAM_WEBHOOK_SECRET'),
         'acting_user_id' => env('AMAR_TEAM_ACTING_USER_ID'),   // admin used to create users / devices (default: first admin)
         'device_config_id' => env('AMAR_TEAM_DEVICE_CONFIG_ID'), // activation commands when brand / model do not match
+
+        // Device icon for a NEW device from a sale that has no icon_id: the sale's device.vehicle.type -> icon picture
+        // (path under public/). Types are matched lower-case with spaces / dashes as "_". Unlisted types keep the default.
+        'vehicle_type_icons' => [
+            'car'         => 'images/device_icons/rotating/2.png',
+            'private_car' => 'images/device_icons/rotating/2.png',
+            'sedan'       => 'images/device_icons/rotating/2.png',
+            'microbus'    => 'images/device_icons/rotating/1.png',
+            'van'         => 'images/device_icons/rotating/1.png',
+            'minivan'     => 'images/device_icons/rotating/1.png',
+            'pickup'      => 'images/device_icons/rotating/3.png',
+            'jeep'        => 'images/device_icons/rotating/5.png',
+            'suv'         => 'images/device_icons/rotating/5.png',
+            'covered_van' => 'images/device_icons/rotating/7.png',
+            'lorry'       => 'images/device_icons/rotating/8.png',
+            'truck'       => 'images/device_icons/rotating/9.png',
+            'tanker'      => 'images/device_icons/rotating/92.png',
+            'bus'         => 'images/device_icons/rotating/94.png',
+        ],
     ],
 
     'streetview' => [

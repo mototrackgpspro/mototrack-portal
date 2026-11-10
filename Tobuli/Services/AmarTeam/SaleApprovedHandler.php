@@ -8,6 +8,7 @@ use Illuminate\Support\Str;
 use Tobuli\Entities\ApnConfig;
 use Tobuli\Entities\Device;
 use Tobuli\Entities\DeviceConfig;
+use Tobuli\Entities\DeviceIcon;
 use Tobuli\Entities\DevicePlan;
 use Tobuli\Entities\Region;
 use Tobuli\Entities\SubRegion;
@@ -180,6 +181,7 @@ class SaleApprovedHandler
                 'vehicle_number'  => trim((string) ($device['vehicle']['number'] ?? '')),
                 'chassis_number'  => trim((string) ($device['vehicle']['chassis_number'] ?? '')),
                 'sos_numbers'     => $this->sosNumbers($device),
+                'icon_id'         => $this->iconId($device['icon_id'] ?? $device['device_icon_id'] ?? null),
             ],
             'sim' => $simNumber ? [
                 'number'      => $simNumber,
@@ -251,6 +253,22 @@ class SaleApprovedHandler
     }
 
     /** A positive integer id, or null. */
+    /**
+     * The device icon of the sale (an id from GET api/webhooks/amar-team/device-icons). An unknown id is logged and
+     * ignored, so a wrong icon never blocks the sale; the device then keeps its current / default icon.
+     */
+    private function iconId($value): ?int
+    {
+        $id = $this->positiveId($value);
+
+        if ($id && ! DeviceIcon::where('id', $id)->exists()) {
+            Log::warning("AmarTeam sale: unknown device icon id {$id}, ignored");
+            return null;
+        }
+
+        return $id;
+    }
+
     private function positiveId($value): ?int
     {
         return is_numeric($value) && (int) $value > 0 ? (int) $value : null;
@@ -520,6 +538,7 @@ class SaleApprovedHandler
             'vin'                 => $info['chassis_number'] ?: null,
             'device_model'        => trim($info['brand'] . ' ' . $info['model']) ?: null,
             'installation_date'   => $info['activation_date'],
+            'icon_id'             => $info['icon_id'],   // the "Device icon" chosen in the Amar Team sale form
         ], function ($v) { return ! is_null($v) && $v !== ''; });
 
         $device = Device::where('imei', $info['imei'])->lockForUpdate()->first();
