@@ -217,11 +217,7 @@
                         <label>{{ $p == 'from' ? 'Start Time' : 'End Time' }}</label>
                         <div class="pr-input">
                             <i class="fa fa-clock-o"></i>
-                            <select name="{{ $p }}_time">
-                                @foreach ($times as $tv => $tl)
-                                    <option value="{{ $tv }}" {{ $filter[$p . '_time'] == $tv ? 'selected' : '' }}>{{ $tl }}</option>
-                                @endforeach
-                            </select>
+                            <input type="time" name="{{ $p }}_time" value="{{ $filter[$p . '_time'] }}" required>
                         </div>
                     </div>
                 </div>
@@ -376,7 +372,7 @@
     });
 
     // changing a date / time field switches to "Custom"
-    $('#prRangeBox').on('change', 'select', function () {
+    $('#prRangeBox').on('change', 'select, input[type=time]', function () {
         $('.pr-qbtn').removeClass('active');
         $('.pr-qbtn[data-range=custom]').addClass('active');
         $('#prRange').val('custom');

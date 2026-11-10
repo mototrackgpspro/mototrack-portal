@@ -183,21 +183,13 @@
             <div>
                 <label class="dl-label">Start Time</label>
                 <div class="dl-input"><i class="fa fa-clock-o"></i>
-                    <select name="start_time" class="dl-date">
-                        @foreach ($times as $tv => $tl)
-                            <option value="{{ $tv }}" {{ $startTime == $tv ? 'selected' : '' }}>{{ $tl }}</option>
-                        @endforeach
-                    </select>
+                    <input type="time" name="start_time" class="dl-date" value="{{ $startTime }}" required>
                 </div>
             </div>
             <div>
                 <label class="dl-label">End Time</label>
                 <div class="dl-input"><i class="fa fa-clock-o"></i>
-                    <select name="end_time" class="dl-date">
-                        @foreach ($times as $tv => $tl)
-                            <option value="{{ $tv }}" {{ $endTime == $tv ? 'selected' : '' }}>{{ $tl }}</option>
-                        @endforeach
-                    </select>
+                    <input type="time" name="end_time" class="dl-date" value="{{ $endTime }}" required>
                 </div>
             </div>
             <div><button type="submit" class="dl-apply"><i class="fa fa-search"></i> Apply Filters</button></div>

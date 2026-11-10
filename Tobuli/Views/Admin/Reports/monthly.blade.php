@@ -266,11 +266,7 @@
                     <div>
                         <label class="mn-label">{{ $p == 'from' ? 'Start Time' : 'End Time' }}</label>
                         <div class="mn-input"><i class="fa fa-clock-o"></i>
-                            <select name="{{ $p }}_time">
-                                @foreach ($times as $tv => $tl)
-                                    <option value="{{ $tv }}" {{ $filter[$p . '_time'] == $tv ? 'selected' : '' }}>{{ $tl }}</option>
-                                @endforeach
-                            </select>
+                            <input type="time" name="{{ $p }}_time" value="{{ $filter[$p . '_time'] }}" required>
                         </div>
                     </div>
                 </div>
@@ -431,7 +427,7 @@
         $form.trigger('submit');
     });
 
-    $('#mnRange').on('change', 'select', function () {
+    $('#mnRange').on('change', 'select, input[type=time]', function () {
         $('.mn-qbtn').removeClass('active');
         $('.mn-qbtn[data-range=custom]').addClass('active');
     });
