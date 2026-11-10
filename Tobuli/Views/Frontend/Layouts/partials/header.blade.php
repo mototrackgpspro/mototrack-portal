@@ -314,7 +314,8 @@
     #header .top-nav .main-nav .icon.content{ flex:0 0 auto !important; padding:0 !important; min-width:0; margin:0 !important; min-height:0 !important; }
     #header .top-nav .main-nav > li > a > i[class=""],
     #header .top-nav .main-nav > li > a > i.selected{ display:none; }
-    #header .top-nav .main-nav > li:last-child{ margin-left:auto; padding:0; }
+    #header .top-nav .main-nav{ justify-content:flex-end; }   /* menu packed to the right, like the admin pages */
+    #header .top-nav .main-nav > li:last-child{ margin-left:0; padding:0; }
     #header .top-nav .main-nav > li:last-child > a{
         display:block; line-height:var(--topnav-h); max-width:230px; padding:0 40px 0 20px;
         overflow:hidden; text-overflow:ellipsis; font-weight:700; font-size:var(--ui-font); color:#fff;
