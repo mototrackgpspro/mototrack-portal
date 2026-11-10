@@ -325,11 +325,7 @@
                 <div>
                     <label class="pb-label">{{ $p == 'from' ? 'Start Time' : 'End Time' }}</label>
                     <div class="pb-input"><i class="fa fa-clock-o"></i>
-                        <select class="pb-t">
-                            @foreach ($times as $tv => $tl)
-                                <option value="{{ $tv }}" {{ ($p == 'from' ? '00:00' : '23:59') == $tv ? 'selected' : '' }}>{{ $tl }}</option>
-                            @endforeach
-                        </select>
+                        <input type="time" class="pb-t" value="{{ $p == 'from' ? '00:00' : '23:59' }}" required>
                     </div>
                 </div>
             </div>
@@ -1239,7 +1235,7 @@
             setRange(r);
             if ($('#pbDevice').val()) load();
         });
-        $('.pb-row select').on('change', function () {
+        $('.pb-row select, .pb-row .pb-t').on('change', function () {
             $('.pb-qbtn').removeClass('active'); $('.pb-qbtn[data-range=custom]').addClass('active');
         });
 
