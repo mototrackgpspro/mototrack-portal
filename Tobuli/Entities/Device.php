@@ -732,8 +732,9 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
             $status = $this->getStatus();
         }
 
-        // power cut has its own colour (also when the tracker went offline on its backup battery)
-        if ($status !== self::STATUS_BLOCKED && $this->isPowerCut()) {
+        // power cut has its own colour, but only while the device is connected: an offline / expired /
+        // not-connected device always shows the offline colour (its last "power cut" data is old)
+        if (! in_array($status, [self::STATUS_BLOCKED, self::STATUS_OFFLINE], true) && $this->isPowerCut()) {
             return Arr::get($this->icon_colors, 'power_cut')
                 ?? settings('device.status_colors.colors.power_cut')
                 ?? self::DEFAULT_POWER_CUT_COLOR;
