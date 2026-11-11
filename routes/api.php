@@ -72,6 +72,8 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
     # Amar Team (sales / inventory): approved sales push the customer, device and SIM here (signed webhook)
     # No throttle here: it needs the cache (Redis) and the request is already protected by the HMAC signature
     Route::post('webhooks/amar-team', ['as' => 'api.webhooks.amar_team', 'uses' => 'AmarTeamWebhookController@handle']);
+    # Amar Team changed a device (plan / icon / vehicle / status) or moved it to another customer (signed webhook)
+    Route::post('webhooks/amar-team/device-update', ['as' => 'api.webhooks.amar_team.device_update', 'uses' => 'AmarTeamWebhookController@handle']);
     # Active device plans for the Amar Team sale form (signed the same way, empty body)
     Route::get('webhooks/amar-team/device-plans', ['as' => 'api.webhooks.amar_team.device_plans', 'uses' => 'AmarTeamWebhookController@devicePlans']);
     # Device icons for the Amar Team device form and sale form (signed the same way, empty body)

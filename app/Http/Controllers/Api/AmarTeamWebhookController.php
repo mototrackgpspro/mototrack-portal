@@ -11,6 +11,7 @@ use Tobuli\Entities\DeviceIcon;
 use Tobuli\Entities\DevicePlan;
 use Tobuli\Entities\Region;
 use Tobuli\Services\AmarTeam\DeviceRenewedHandler;
+use Tobuli\Services\AmarTeam\DeviceUpdateHandler;
 use Tobuli\Services\AmarTeam\PaymentFeed;
 use Tobuli\Services\AmarTeam\SaleApprovedHandler;
 use Tobuli\Services\AmarTeam\WebhookException;
@@ -21,6 +22,8 @@ use Tobuli\Services\AmarTeam\WebhookException;
  * POST api/webhooks/amar-team
  *   X-Mototrack-Event:     sale.approved   (a sale was approved: make the user + device)
  *                          device.renewed  (a device's bills were paid in Amar Team: new expiry + plan, activate)
+ *                          device.updated / device.transferred  (POST api/webhooks/amar-team/device-update: plan, icon,
+ *                                          vehicle, status; transferred = the device moves to another customer)
  *   X-Mototrack-Delivery:  <uuid, same on every retry>
  *   X-Mototrack-Timestamp: <unix seconds>
  *   X-Mototrack-Signature: sha256=HMAC-SHA256(secret, timestamp + "." + raw body)
@@ -39,10 +42,10 @@ class AmarTeamWebhookController extends Controller
      * Every error comes back as JSON with the real reason, so Amar Team shows it on the sale
      * (the portal's global handler would turn it into "Whoops, looks like something went wrong.").
      */
-    public function handle(Request $request, SaleApprovedHandler $handler, DeviceRenewedHandler $renewedHandler)
+    public function handle(Request $request, SaleApprovedHandler $handler, DeviceRenewedHandler $renewedHandler, DeviceUpdateHandler $updateHandler)
     {
         try {
-            return $this->process($request, $handler, $renewedHandler);
+            return $this->process($request, $handler, $renewedHandler, $updateHandler);
         } catch (\Throwable $e) {
             Log::error('AmarTeamWebhook crashed: ' . $e->getMessage(), [
                 'delivery_id' => $request->header('X-Mototrack-Delivery'),
@@ -54,7 +57,7 @@ class AmarTeamWebhookController extends Controller
         }
     }
 
-    private function process(Request $request, SaleApprovedHandler $handler, DeviceRenewedHandler $renewedHandler)
+    private function process(Request $request, SaleApprovedHandler $handler, DeviceRenewedHandler $renewedHandler, DeviceUpdateHandler $updateHandler)
     {
         if ($blocked = $this->guard($request)) {
                 return $blocked;
@@ -84,7 +87,7 @@ class AmarTeamWebhookController extends Controller
 
         $event = (string) ($request->header('X-Mototrack-Event') ?: ($payload['event'] ?? ''));
 
-        if (! in_array($event, ['sale.approved', 'device.renewed'], true)) {
+        if (! in_array($event, ['sale.approved', 'device.renewed', 'device.updated', 'device.transferred'], true)) {
             return $this->fail("Unsupported event \"{$event}\".", 422);
         }
 
@@ -135,9 +138,13 @@ class AmarTeamWebhookController extends Controller
         }
 
         try {
-            $result = $event === 'device.renewed'
-                ? $renewedHandler->handle($payload, $deliveryId)
-                : $handler->handle($payload);
+            if ($event === 'device.renewed') {
+                $result = $renewedHandler->handle($payload, $deliveryId);
+            } elseif ($event === 'device.updated' || $event === 'device.transferred') {
+                $result = $updateHandler->handle($payload);
+            } else {
+                $result = $handler->handle($payload);
+            }
         } catch (WebhookException $e) {
             $this->markFailed($deliveryId, $e->getMessage());
 
