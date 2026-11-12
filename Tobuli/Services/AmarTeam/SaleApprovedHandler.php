@@ -15,6 +15,7 @@ use Tobuli\Entities\SubRegion;
 use Tobuli\Entities\User;
 use Tobuli\Exceptions\ValidationException;
 use Tobuli\Helpers\SMS\SMSGatewayManager;
+use Tobuli\Services\DeviceActivationLog;
 use Tobuli\Services\DeviceConfigService;
 use Tobuli\Services\DeviceService;
 use Tobuli\Services\DeviceUsersService;
@@ -569,6 +570,8 @@ class SaleApprovedHandler
                 $device = $this->deviceService->create($fields + [
                     'imei' => $info['imei'],
                     'name' => $info['vehicle_number'] ?: $info['imei'],
+                    // same status colours as the Add device form
+                    'icon_colors' => ['moving' => 'green', 'stopped' => 'red', 'offline' => 'black', 'engine' => 'yellow', 'power_cut' => 'orange'],
                 ]);
                 $created = true;
             } catch (QueryException $e) {
@@ -615,7 +618,7 @@ class SaleApprovedHandler
     private function sendActivation(Device $device, array $data, User $admin): string
     {
         if (empty($data['sim'])) {
-            return 'skipped: the sale has no SIM';
+            return $this->logNotSent($device, $admin, null, 'skipped: the sale has no SIM');
         }
 
         $sosCommand = $this->sosCommand($data['device']['sos_numbers']);
@@ -652,7 +655,7 @@ class SaleApprovedHandler
         }
 
         if (empty($commands)) {
-            return 'skipped: ' . $note;
+            return $this->logNotSent($device, $admin, $config, 'skipped: ' . $note);
         }
 
         try {
@@ -668,11 +671,11 @@ class SaleApprovedHandler
                     'send_now' => true,
                 ]);
         } catch (ValidationException $e) {
-            return 'failed: ' . implode(' ', $e->getErrors()->all());
+            return $this->logNotSent($device, $admin, $config, 'failed: ' . implode(' ', $e->getErrors()->all()), $commands);
         } catch (\Throwable $e) {
             Log::error('AmarTeamWebhook activation: ' . $e->getMessage(), ['device_id' => $device->id]);
 
-            return 'failed: ' . $e->getMessage();
+            return $this->logNotSent($device, $admin, $config, 'failed: ' . $e->getMessage(), $commands);
         }
 
         if ($note !== '') {
@@ -680,6 +683,21 @@ class SaleApprovedHandler
         }
 
         return $sosCommand ? 'queued (with SOS numbers)' : 'queued';
+    }
+
+    /** activation that could not be sent: still shown in the Device activation report, with the reason */
+    private function logNotSent(Device $device, User $admin, ?DeviceConfig $config, string $status, array $commands = []): string
+    {
+        $logId = DeviceActivationLog::start((string) $device->sim_number, $commands, [
+            'device' => $device,
+            'config' => $config,
+            'user'   => $admin,
+            'source' => 'Amar Team',
+        ]);
+
+        DeviceActivationLog::update($logId, ['status' => 'failed', 'error' => Str::limit($status, 490)]);
+
+        return $status;
     }
 
     /** "SOS,A,01897666345,01710815483#" — null when there are no SOS numbers */
