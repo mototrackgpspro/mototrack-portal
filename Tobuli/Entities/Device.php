@@ -722,6 +722,20 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
         return false;
     }
 
+    /**
+     * MotoTrack status colours, the same for every device whatever is saved on it (Add device form, Amar Team,
+     * API, import or an old server default): moving green, stopped red, idling yellow, offline black.
+     * The map, the apps and the admin list all read the colours from here.
+     */
+    const MOTOTRACK_STATUS_COLORS = ['moving' => 'green', 'stopped' => 'red', 'engine' => 'yellow', 'offline' => 'black'];
+
+    public function getIconColorsAttribute($value)
+    {
+        $colors = is_array($value) ? $value : json_decode((string) $value, true);
+
+        return array_merge(is_array($colors) ? $colors : [], self::MOTOTRACK_STATUS_COLORS);
+    }
+
     public function getStatusColorAttribute() {
         return $this->getStatusColor();
     }
