@@ -30,7 +30,7 @@ class DeviceActivationReportController extends Controller
         $status   = (string) request('status', '');
 
         $today  = date('Y-m-d');
-        $defFrom = Carbon::parse($today)->subDays(29)->startOfDay();   // default: last 30 days
+        $defFrom = Carbon::parse($today)->startOfDay();   // MotoTrack default: today
         $defTo   = Carbon::parse($today)->startOfDay();
 
         $fromDay  = $this->dateParts('from', $defFrom);

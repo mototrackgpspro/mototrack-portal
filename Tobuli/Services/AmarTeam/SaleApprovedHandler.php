@@ -178,6 +178,7 @@ class SaleApprovedHandler
                 'brand'           => trim((string) ($device['brand'] ?? '')),
                 'model'           => trim((string) ($device['model'] ?? '')),
                 'activation_date' => $this->date($device['activation_date'] ?? null),
+                'warranty_date'   => $this->date($device['warranty_date'] ?? null),
                 'vehicle_number'  => trim((string) ($device['vehicle']['number'] ?? '')),
                 'chassis_number'  => trim((string) ($device['vehicle']['chassis_number'] ?? '')),
                 'sos_numbers'     => $this->sosNumbers($device),
@@ -578,6 +579,16 @@ class SaleApprovedHandler
                     throw $e;
                 }
             }
+        }
+
+        // MotoTrack: a device sold through Amar Team gets a 1-year warranty from its activation date (today when the
+        // sale has none). It is set only when the device has no warranty yet, or when the sale sends its own warranty_date.
+        $warrantyDate = $info['warranty_date']
+            ?: date('Y-m-d', strtotime(($info['activation_date'] ?: date('Y-m-d')) . ' +1 year'));
+        $currentWarranty = (string) $device->warranty_date;
+        if ($currentWarranty === '' || substr($currentWarranty, 0, 4) === '0000' || $info['warranty_date']) {
+            $device->warranty_date = $warrantyDate;
+            $device->save();
         }
 
         // the customer, and the admin (like a device added from the admin panel)

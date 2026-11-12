@@ -62,9 +62,9 @@ class DistanceReportController extends Controller
             $defFrom = Carbon::parse($monthParam . '-01');
             $defTo   = $defFrom->copy()->endOfMonth()->startOfDay();
         } else {
-            // MotoTrack default: the whole current month, every day as a column
-            $defFrom = Carbon::parse($today)->startOfMonth();
-            $defTo   = $defFrom->copy()->endOfMonth()->startOfDay();
+            // MotoTrack default: today
+            $defFrom = Carbon::parse($today)->startOfDay();
+            $defTo   = $defFrom->copy();
         }
 
         $fromDay  = $this->monthlyDateParts('from', $defFrom);
@@ -805,7 +805,7 @@ class DistanceReportController extends Controller
             $startDate = $month . '-01';
             $endDate   = Carbon::parse($startDate)->endOfMonth()->format('Y-m-d');
         } else {
-            $startDate = $this->validYmd(request('start_date')) ?: Carbon::parse($today)->subDays(6)->format('Y-m-d');
+            $startDate = $this->validYmd(request('start_date')) ?: $today; // MotoTrack default: today
             $endDate   = $this->validYmd(request('end_date')) ?: $today;
         }
 
@@ -1430,8 +1430,8 @@ class DistanceReportController extends Controller
             $devicesList = $devicesList->where('id', (int)$deviceId);
         }
 
-        // ---- date range on the last location time: all / today / yesterday / last7 / custom ----
-        $range = request('range', 'all');
+        // ---- date range on the last location time: all / today / yesterday / last7 / custom (MotoTrack default: today) ----
+        $range = request('range', 'today');
         if (!in_array($range, ['all', 'today', 'yesterday', 'last7', 'custom']))
             $range = 'all';
 

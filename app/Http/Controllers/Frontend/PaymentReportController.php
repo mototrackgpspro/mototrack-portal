@@ -30,7 +30,7 @@ class PaymentReportController extends Controller
             $limit = 25;
 
         // ---- date range (Today / Yesterday / Last 7 Days / Custom); "all" = no date filter ----
-        $range      = request('range', 'all');
+        $range      = request('range', 'today'); // MotoTrack default: today
         $customerId = (int) request('customer_id', 0);
 
         if (!in_array($range, ['all', 'today', 'yesterday', 'last7', 'custom']))
