@@ -13,7 +13,7 @@ class DeviceStatusController extends Controller
     {
         $user = Auth::user();
 
-        $devices = $user->devices()->with(['traccar'])->get();
+        $devices = $user->devices()->with(['traccar', 'sensors'])->get(); // sensors: read by the status check (was one query per vehicle)
 
         $total = $devices->count();
         $online = 0;
@@ -26,7 +26,8 @@ class DeviceStatusController extends Controller
         foreach ($devices as $device) {
             $raw = $device->getStatus();
 
-            if (!$device->active) {
+            // disabled or expired: same as the /api/vehicles summary (an expired vehicle was counted as offline here)
+            if (!$device->active || $device->isExpired()) {
                 $suspended++;
             } elseif (in_array($raw, [Device::STATUS_ONLINE, Device::STATUS_ENGINE, Device::STATUS_ACK])) {
                 $online++;
@@ -94,7 +95,7 @@ class DeviceStatusController extends Controller
      */
     protected function statusLabel(Device $device, $raw)
     {
-        if (!$device->active)
+        if (!$device->active || $device->isExpired())
             return VehiclesController::STATUS_SUSPENDED;
 
         if (!in_array($raw, [Device::STATUS_ONLINE, Device::STATUS_ENGINE, Device::STATUS_ACK]))

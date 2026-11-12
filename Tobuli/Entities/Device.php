@@ -1793,6 +1793,32 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
             ->where('traccar_devices.updated_at', '>=', $time);
     }
 
+    /**
+     * MotoTrack: devices whose data changed since $from (unix seconds), plus devices whose status changed in that time
+     * only because time passed, with no new data from the tracker:
+     *  - went offline: the last data got older than the online timeout (getTimeoutStatus())
+     *  - stopped: no location change for STOP_DURATION_OFFSET seconds / 10 minutes (getStatus(), getSpeed())
+     *  - expired: the subscription (plus the extra time) ran out
+     * The map only asks for changed devices, so without these an offline vehicle stayed "online" and a parked one stayed
+     * "moving" until the page was reloaded. Traccar times are in the server's time zone, like time() here.
+     */
+    public function scopeUpdatedOrStatusChangedAfter($query, $from, $now = null)
+    {
+        $now = $now ?: time();
+        $f = 'Y-m-d H:i:s';
+        $timeout = (int) settings('main_settings.default_object_online_timeout') * 60;
+        $extra = (int) settings('main_settings.extra_expiration_time');
+
+        return $query
+            ->traccarJoin()
+            ->where(function ($q) use ($from, $now, $timeout, $extra, $f) {
+                $q->where('traccar_devices.updated_at', '>=', date($f, $from))
+                    ->orWhereBetween('traccar_devices.server_time', [date($f, $from - $timeout - 1), date($f, $now - $timeout)])
+                    ->orWhereBetween('traccar_devices.moved_at', [date($f, $from - 600 - 1), date($f, $now - self::STOP_DURATION_OFFSET)])
+                    ->orWhereBetween('devices.expiration_date', [date($f, $from - $extra - 1), date($f, $now - $extra)]);
+            });
+    }
+
     public function scopeUpdatedBefore($query, $time)
     {
         return $query

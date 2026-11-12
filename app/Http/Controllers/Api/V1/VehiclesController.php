@@ -30,27 +30,8 @@ class VehiclesController extends Controller
 
     public function index()
     {
-        // the key carries the customer's current vehicle list (ids + active flag), so a vehicle that was just added,
-        // removed or suspended shows in the app at once instead of after the 10 minute cache
-        return $this->cachedJson('vehicles', function () {
-            return $this->buildIndex();
-        }, 600, $this->vehiclesStamp());
-    }
-
-    protected function vehiclesStamp(): string
-    {
-        try {
-            $rows = \DB::table('user_device_pivot')
-                ->where('user_id', (int) $this->user->id)
-                ->orderBy('device_id')
-                ->get(['device_id', 'active']);
-
-            return md5($rows->map(function ($r) {
-                return $r->device_id . ':' . (int) $r->active;
-            })->implode(','));
-        } catch (\Throwable $e) {
-            return '';
-        }
+        // MotoTrack: never cached - the status, speed and position of every vehicle are read live on each call
+        return $this->buildIndex();
     }
 
     protected function buildIndex()

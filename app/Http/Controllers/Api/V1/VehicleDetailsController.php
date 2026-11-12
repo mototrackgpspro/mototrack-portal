@@ -15,9 +15,8 @@ class VehicleDetailsController extends Controller
 
     public function index()
     {
-        return $this->cachedJson('vehicle-details', function () {
-            return $this->buildIndex();
-        });
+        // MotoTrack: never cached - the vehicle's status is read live on each call
+        return $this->buildIndex();
     }
 
     protected function buildIndex()

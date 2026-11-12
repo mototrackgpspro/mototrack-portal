@@ -785,7 +785,7 @@ class DeviceModalHelper extends ModalHelper
 
         $items = $query
             ->filter($this->data)
-            ->updatedAfter(date('Y-m-d H:i:s', $time))
+            ->updatedOrStatusChangedAfter($time, $now) // MotoTrack: also vehicles that went offline / stopped with no new data
             ->clearOrdersBy()
             ->get();
 

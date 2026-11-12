@@ -32,6 +32,9 @@ class DashboardController extends Controller
             return $this->buildDashboardData();
         });
 
+        // MotoTrack: vehicle status is never cached - counts and the offline list are read live on every load
+        $data = array_merge($data, $this->buildStatusData());
+
         // user dashboard shows the app sliders in place of the "Vehicle Overview" banner (not cached: edits show at once)
         $data['sliders'] = ($this->user->isAdmin() || $this->user->isManager()) ? collect() : $this->dashboardSliders();
 
@@ -57,84 +60,8 @@ class DashboardController extends Controller
     {
         $devices = $this->user->accessibleDevices()->with(['traccar', 'users'])->get();
 
-        $total = $devices->count();
-        $activated = $devices->where('active', true)->count();
-        $inactivated = $devices->where('active', false)->count();
-
-        $expired = 0;
-        $expiringSoon = 0;
-        $online = 0;
-        $offline = 0;
-        $offlineDevices = [];
-
-        foreach ($devices as $device) {
-            if ($device->active) {
-                if ($device->isExpired()) {
-                    $expired++;
-                } elseif ($device->expiration_date && $device->expiration_date !== '0000-00-00' && $device->expiration_date !== '0000-00-00 00:00:00') {
-                    $expiresAt = Carbon::parse($device->expiration_date);
-                    if ($expiresAt->isFuture() && $expiresAt->diffInDays(Carbon::now()) <= 7) {
-                        $expiringSoon++;
-                    }
-                }
-
-                $status = $this->liveStatus($device);
-                if ($status === Device::STATUS_ONLINE || $status === Device::STATUS_ENGINE || $status === Device::STATUS_ACK) {
-                    $online++;
-                } elseif ($status === Device::STATUS_OFFLINE || $status === Device::STATUS_BLOCKED) {
-                    $offline++;
-
-                    // list shown when the Offline card is clicked
-                    $lastSeen = $device->traccar ? $device->traccar->server_time : null;
-                    if (!$lastSeen || substr($lastSeen, 0, 4) === '0000') $lastSeen = null;
-                    $ago = '-';
-                    if ($lastSeen) {
-                        try { $ago = Carbon::parse($lastSeen)->diffForHumans(); } catch (\Exception $e) {}
-                    }
-
-                    // last known position = where the device went offline
-                    $offLat = $device->traccar->lastValidLatitude ?? null;
-                    $offLng = $device->traccar->lastValidLongitude ?? null;
-                    $offAddress = '';
-                    if ($offLat && $offLng && ($offLat != 0 || $offLng != 0)) {
-                        try {
-                            $geo = $this->dashboardAddress($offLat, $offLng, true);
-                            if ($geo) {
-                                $arr = method_exists($geo, 'toArray') ? $geo->toArray() : (array) $geo;
-                                $offAddress = !empty($arr['address']) ? $arr['address'] : '';
-                            }
-                        } catch (\Exception $e) {}
-                    } else {
-                        $offLat = $offLng = null;
-                    }
-
-                    // customer phone numbers / emails, used by the modal search
-                    $offPhones = [];
-                    try {
-                        foreach ($device->users as $u) {
-                            if (!empty($u->phone_number)) $offPhones[] = $u->phone_number;
-                            if (!empty($u->email)) $offPhones[] = $u->email;
-                        }
-                    } catch (\Exception $e) {}
-
-                    $offlineDevices[] = [
-                        'customer'  => implode(' ', array_unique($offPhones)),
-                        'lat'       => $offLat ? (float) $offLat : null,
-                        'lng'       => $offLng ? (float) $offLng : null,
-                        'address'   => $offAddress,
-                        'device'    => $device->name,
-                        'plate'     => $device->plate_number ?: '-',
-                        'imei'      => $device->imei,
-                        'last_seen' => $lastSeen ?: 'Never',
-                        'ago'       => $ago,
-                        'ts'        => $lastSeen ? strtotime($lastSeen) : 0,
-                    ];
-                }
-            }
-        }
-
-        // longest offline first
-        usort($offlineDevices, function ($a, $b) { return $a['ts'] - $b['ts']; });
+        // vehicle status (online / offline / expired counts and the offline list) is not part of this cached
+        // snapshot: index() reads it live on every load, see buildStatusData()
 
         $recentPositions = [];
         $lastLocations = [];
@@ -263,10 +190,128 @@ class DashboardController extends Controller
         $regionStats = $canSeeRegions ? $this->regionStats($devices) : [];
 
         return compact(
-            'total', 'activated', 'inactivated', 'expired', 'expiringSoon',
-            'online', 'offline', 'offlineDevices', 'lastLocations', 'recentPositions',
+            'lastLocations', 'recentPositions',
             'chartLabels', 'chartData',
             'isAdminDashboard', 'powerCuts', 'powerCutCount', 'powerCutActive', 'regionStats'
+        );
+    }
+
+    /**
+     * MotoTrack: live vehicle status for the dashboard cards (never cached): total / active / inactive / expired /
+     * expiring soon / online / offline counts and the list shown when the Offline card is clicked.
+     */
+    private function buildStatusData()
+    {
+        $devices = $this->user->accessibleDevices()->with(['traccar'])->get();
+
+        // phones / emails of the customers are needed only for offline vehicles: one query for all of them
+        $statuses = [];
+        $offlineIds = [];
+        foreach ($devices as $device) {
+            if ($device->active) {
+                $statuses[$device->id] = $this->liveStatus($device);
+                if ($statuses[$device->id] === Device::STATUS_OFFLINE || $statuses[$device->id] === Device::STATUS_BLOCKED) {
+                    $offlineIds[] = $device->id;
+                }
+            }
+        }
+        $usersByDevice = [];
+        if ($offlineIds) {
+            try {
+                foreach (array_chunk($offlineIds, 1000) as $chunk) {
+                    \DB::table('user_device_pivot')
+                        ->join('users', 'users.id', '=', 'user_device_pivot.user_id')
+                        ->whereIn('user_device_pivot.device_id', $chunk)
+                        ->get(['user_device_pivot.device_id', 'users.phone_number', 'users.email'])
+                        ->each(function ($row) use (&$usersByDevice) {
+                            $usersByDevice[$row->device_id][] = $row;
+                        });
+                }
+            } catch (\Exception $e) {}
+        }
+
+        $total = $devices->count();
+        $activated = $devices->where('active', true)->count();
+        $inactivated = $devices->where('active', false)->count();
+
+        $expired = 0;
+        $expiringSoon = 0;
+        $online = 0;
+        $offline = 0;
+        $offlineDevices = [];
+
+        foreach ($devices as $device) {
+            if ($device->active) {
+                if ($device->isExpired()) {
+                    $expired++;
+                } elseif ($device->expiration_date && $device->expiration_date !== '0000-00-00' && $device->expiration_date !== '0000-00-00 00:00:00') {
+                    $expiresAt = Carbon::parse($device->expiration_date);
+                    if ($expiresAt->isFuture() && $expiresAt->diffInDays(Carbon::now()) <= 7) {
+                        $expiringSoon++;
+                    }
+                }
+
+                $status = $statuses[$device->id];
+                if ($status === Device::STATUS_ONLINE || $status === Device::STATUS_ENGINE || $status === Device::STATUS_ACK) {
+                    $online++;
+                } elseif ($status === Device::STATUS_OFFLINE || $status === Device::STATUS_BLOCKED) {
+                    $offline++;
+
+                    // list shown when the Offline card is clicked
+                    $lastSeen = $device->traccar ? $device->traccar->server_time : null;
+                    if (!$lastSeen || substr($lastSeen, 0, 4) === '0000') $lastSeen = null;
+                    $ago = '-';
+                    if ($lastSeen) {
+                        try { $ago = Carbon::parse($lastSeen)->diffForHumans(); } catch (\Exception $e) {}
+                    }
+
+                    // last known position = where the device went offline
+                    $offLat = $device->traccar->lastValidLatitude ?? null;
+                    $offLng = $device->traccar->lastValidLongitude ?? null;
+                    $offAddress = '';
+                    if ($offLat && $offLng && ($offLat != 0 || $offLng != 0)) {
+                        try {
+                            $geo = $this->dashboardAddress($offLat, $offLng, true);
+                            if ($geo) {
+                                $arr = method_exists($geo, 'toArray') ? $geo->toArray() : (array) $geo;
+                                $offAddress = !empty($arr['address']) ? $arr['address'] : '';
+                            }
+                        } catch (\Exception $e) {}
+                    } else {
+                        $offLat = $offLng = null;
+                    }
+
+                    // customer phone numbers / emails, used by the modal search
+                    $offPhones = [];
+                    try {
+                        foreach (($usersByDevice[$device->id] ?? []) as $u) {
+                            if (!empty($u->phone_number)) $offPhones[] = $u->phone_number;
+                            if (!empty($u->email)) $offPhones[] = $u->email;
+                        }
+                    } catch (\Exception $e) {}
+
+                    $offlineDevices[] = [
+                        'customer'  => implode(' ', array_unique($offPhones)),
+                        'lat'       => $offLat ? (float) $offLat : null,
+                        'lng'       => $offLng ? (float) $offLng : null,
+                        'address'   => $offAddress,
+                        'device'    => $device->name,
+                        'plate'     => $device->plate_number ?: '-',
+                        'imei'      => $device->imei,
+                        'last_seen' => $lastSeen ?: 'Never',
+                        'ago'       => $ago,
+                        'ts'        => $lastSeen ? strtotime($lastSeen) : 0,
+                    ];
+                }
+            }
+        }
+
+        // longest offline first
+        usort($offlineDevices, function ($a, $b) { return $a['ts'] - $b['ts']; });
+
+        return compact(
+            'total', 'activated', 'inactivated', 'expired', 'expiringSoon',
+            'online', 'offline', 'offlineDevices'
         );
     }
 
