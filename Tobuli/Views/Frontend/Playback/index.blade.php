@@ -503,6 +503,7 @@
     var MOVE_SPEED = 3;       // above this speed the vehicle is moving
     var GAP_SEC    = 300;     // no data for longer than this = GPS gap (unknown)
     var PARK_SEC   = 300;     // a stop this long or longer = parked
+    var MAX_KMH     = 150;    // a step faster than this is a GPS jump: its distance is ignored (same in the Trip report)
     var GAP_MOVE_KM = 0.2;    // a GPS gap whose ends are this far apart counts its straight-line distance (same as the Trip report)
     var BASE_RATE  = 20;      // route seconds per real second at 1x
 
@@ -683,6 +684,7 @@
             else type = 'stop';
             var d = type === 'drive' ? hav(a, b) : 0;
             if (type === 'gap') { d = hav(a, b); if (d < GAP_MOVE_KM) d = 0; }   // moved while GPS was missing
+            if (dt > 0 && hav(a, b) / (dt / 3600) > MAX_KMH) d = 0;              // GPS jump, not real movement
             var last = raw[raw.length - 1];
             if (last && last.type === type) { last.to = b.ts; last.i1 = i; last.dist += d; }
             else raw.push({ type: type, from: a.ts, to: b.ts, i0: i - 1, i1: i, dist: d });

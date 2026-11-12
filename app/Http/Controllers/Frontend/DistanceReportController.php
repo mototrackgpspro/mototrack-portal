@@ -1160,7 +1160,7 @@ class DistanceReportController extends Controller
         $rows = [];
 
         if ($selectedDevice && $selectedDevice->traccar) {
-            $cacheKey = 'distance-report:trip:v2:' . $this->user->id . ':' . $selectedDevice->id . ':'
+            $cacheKey = 'distance-report:trip:v3:' . $this->user->id . ':' . $selectedDevice->id . ':'
                 . sha1(json_encode([$selectedDevice->traccar_device_id, $utcFrom, $utcTo, date_default_timezone_get()]));
             $rows = $this->rememberReportData($cacheKey, 60, function () use ($selectedDevice, $utcFrom, $utcTo) {
                 // MotoTrack: the same points as the Playback page (every point with coordinates)
@@ -1258,6 +1258,7 @@ class DistanceReportController extends Controller
         $moveSpeed = 3;
         $gapSec    = 300;
         $gapMoveKm = 0.2;
+        $maxKmh    = 150;   // a step faster than this is a GPS jump: its distance is ignored (same in Playback)
 
         $points = [];
         foreach ($positions as $pos) {
@@ -1275,6 +1276,9 @@ class DistanceReportController extends Controller
             $b  = $points[$i];
             $dt = strtotime($b->time) - strtotime($a->time);
             $km = $this->haversine($a->latitude, $a->longitude, $b->latitude, $b->longitude);
+            if ($dt > 0 && $km / ($dt / 3600) > $maxKmh) {
+                $km = 0;
+            }
 
             if ($dt > $gapSec) {
                 $type = $km >= $gapMoveKm ? 'gap' : 'stop';
