@@ -101,6 +101,8 @@
                                 data-toggle="tooltip"
                                 title="{{ trans("global.{$item->getStatus()}") }}">
                         </span>
+                        {{-- MotoTrack: the status in words too - devices can have their own colours, so a colour alone is ambiguous --}}
+                        <div style="font-size:11px;line-height:1.2;margin-top:3px;color:#6b7280;">{{ trans("global.{$item->getStatus()}") }}</div>
                     </td>
                     <td>
                         {{ $item->server_time ? (substr($item->server_time, 0, 4) == '0000' ? '-' : Formatter::time()->format($item->server_time)) : trans('front.not_connected') }}
