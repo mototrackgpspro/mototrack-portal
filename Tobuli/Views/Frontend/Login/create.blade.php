@@ -307,11 +307,7 @@
 
             <div class="gps-card__foot">
                 <span>
-                    @if (settings('main_settings.allow_users_registration'))
-                        New here? <a href="{!! route('registration.create') !!}">Create an account</a>
-                    @else
-                        Need help? <a href="tel:01818668800">01818668800</a>
-                    @endif
+                    Need help? <a href="tel:01818668800">01818668800</a>
                 </span>
                 <span>&copy; {{ date('Y') }} MOTOTRACK</span>
             </div>

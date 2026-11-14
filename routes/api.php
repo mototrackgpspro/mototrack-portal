@@ -60,7 +60,7 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
     Route::any('geo_address', ['as' => 'api.geo_address', 'uses' => 'ApiController@geoAddress']);
 
     Route::get('registration_status', function () {
-        return ['status' => settings('main_settings.allow_users_registration') ? 1 : 0];
+        return ['status' => 0];   // MotoTrack: self registration is off
     });
     Route::get('app-settings', ['as' => 'api.app_settings', 'uses' => 'V1\AppSettingsController@index']);
     // device picture coloured with a status colour, the same look as the web map (mobile app map markers)

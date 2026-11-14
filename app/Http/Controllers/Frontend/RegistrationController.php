@@ -11,9 +11,8 @@ class RegistrationController extends Controller
     {
         parent::__construct();
 
-        if (!settings('main_settings.allow_users_registration')) {
-            abort(404);
-        }
+        // MotoTrack: no self registration (web and app); accounts are made by the admin / Amar Team
+        abort(404);
     }
 
     public function create()
