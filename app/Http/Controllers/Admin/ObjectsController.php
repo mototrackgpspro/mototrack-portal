@@ -437,6 +437,10 @@ class ObjectsController extends BaseController
 
     public function paymentModal($id)
     {
+        if (! $this->user->isAdmin()) {
+            abort(403);   // MotoTrack: payments from the portal are admin only
+        }
+
         $device = Device::find($id);
 
         if (!$device || !$this->user->can('edit', $device)) {
@@ -450,6 +454,10 @@ class ObjectsController extends BaseController
 
     public function paymentStore(\Illuminate\Http\Request $request, $id)
     {
+        if (! $this->user->isAdmin()) {
+            abort(403);   // MotoTrack: payments from the portal are admin only
+        }
+
         $device = Device::find($id);
 
         if (!$device || !$this->user->can('edit', $device)) {
@@ -498,6 +506,10 @@ class ObjectsController extends BaseController
 
     public function bulkPaymentModal()
     {
+        if (! $this->user->isAdmin()) {
+            abort(403);   // MotoTrack: payments from the portal are admin only
+        }
+
         $ids = array_values(array_filter((array) request('id')));
 
         if (empty($ids)) {
@@ -523,6 +535,10 @@ class ObjectsController extends BaseController
 
     public function bulkPaymentStore(\Illuminate\Http\Request $request)
     {
+        if (! $this->user->isAdmin()) {
+            abort(403);   // MotoTrack: payments from the portal are admin only
+        }
+
         $validator = Validator::make($request->all(), [
             'id'      => 'required|array|min:1',
             'id.*'    => 'integer',

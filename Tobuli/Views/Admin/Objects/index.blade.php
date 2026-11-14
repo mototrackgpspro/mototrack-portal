@@ -50,11 +50,13 @@
                         <i class="fa fa-download" title="{{ trans('admin.export_devices') }}"></i>
                     </a>
                 </li>
+                @if (Auth::User()->isAdmin())
                 <li role="presentation" class="">
                     <a href="javascript:" type="button" class="" data-multi="bulk_payment">
                         <i class="fa fa-credit-card" title="{{ trans('admin.bulk_payment') }}"></i>
                     </a>
                 </li>
+                @endif
                 <li role="presentation" class="">
                     <a href="javascript:" type="button" class="" data-multi="set_active">
                         <i class="fa fa-check-circle" title="Activate selected devices"></i>

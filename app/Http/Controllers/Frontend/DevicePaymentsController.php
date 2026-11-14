@@ -28,6 +28,10 @@ class DevicePaymentsController extends Controller
 {
     public function index()
     {
+        if (! $this->user->isAdmin()) {
+            abort(403);   // MotoTrack: payments from the portal are admin only
+        }
+
         $devices = $this->user->devices()
             ->reorder('devices.name', 'asc')
             ->get(['devices.id', 'devices.name', 'devices.imei', 'devices.plate_number', 'devices.expiration_date', 'devices.device_type_id', 'devices.active']);
@@ -73,6 +77,10 @@ class DevicePaymentsController extends Controller
 
     public function checkout(Request $request)
     {
+        if (! $this->user->isAdmin()) {
+            abort(403);   // MotoTrack: payments from the portal are admin only
+        }
+
         $validator = Validator::make($request->all(), [
             'device_id'   => 'required|array|min:1',
             'device_id.*' => 'integer',

@@ -9,8 +9,10 @@
                     $multiActions = array_merge($multiActions, ['do_destroy' => trans('admin.delete_selected')]);
                 }
                 if (Auth::User()->perm('devices', 'edit')) {
+                    if (Auth::User()->isAdmin()) {
+                        $multiActions['bulk_payment'] = trans('admin.bulk_payment');   // payments: admin only
+                    }
                     $multiActions = array_merge($multiActions, [
-                        'bulk_payment' => trans('admin.bulk_payment'),
                         'assign' => trans('admin.assign_selected'),
                         'set_active' => trans('admin.activate_selected'),
                         'set_inactive' => trans('admin.inactivate_selected')
@@ -185,7 +187,7 @@
 
                     @if (Auth::user()->perm('devices', 'edit'))
                         <td style="white-space:nowrap;">
-                            @if (!in_array($item->id, $paidDeviceIds ?? []))
+                            @if (Auth::User()->isAdmin() && !in_array($item->id, $paidDeviceIds ?? []))
                                 <a href="{{ route('payments.devices', ['device_id' => [$item->id]]) }}"
                                    class="btn btn-xs btn-success">
                                     <i class="fa fa-credit-card"></i> Pay

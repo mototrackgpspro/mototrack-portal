@@ -90,8 +90,8 @@
     </div>
 @endif
 
-{{-- Customer: pay for one or more devices with DGePay (anyone who can view devices) --}}
-@if (Auth::User()->perm('devices', 'view'))
+{{-- Pay for Devices: admin only --}}
+@if (Auth::User()->isAdmin())
     <a class="rail-item {{ request()->routeIs('payments.devices*') ? 'active' : '' }}" href="{{ route('payments.devices') }}" title="Pay for Devices"><i class="fa fa-money"></i><span class="rail-label">Pay for Devices</span></a>
 @endif
 
