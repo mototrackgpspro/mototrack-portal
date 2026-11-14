@@ -352,48 +352,7 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
             ],
         ];
 
-        $token = $this->authenticate();
-
-        if (!$token) {
-            $this->handleException(new Exception('DGePay authentication failed. Check client_id/secret_key in .env'));
-        }
-
-        $jsonBody = json_encode($payload, JSON_UNESCAPED_SLASHES);
-        $checksumString = $this->buildChecksumString($payload);
-        $signature = $this->generateSignature($checksumString);
-        $encryptedBody = $this->encryptPayload($jsonBody);
-
-        $url = rtrim($this->config['base_url'], '/') . "/payment_gateway/initiate_payment";
-        $headers = [
-            "Authorization: Bearer " . $token,
-            "Signature: " . $signature,
-            "Content-Type: text/plain",
-        ];
-
-        $resp = $this->httpPost($url, $headers, $encryptedBody);
-
-        \Log::info('DgepayGateway: initiate_payment response', [
-            'status' => $resp['status'],
-            'body'   => $resp['body'],
-            'curl'   => $resp['curl_err'],
-        ]);
-
-        if ($resp['status'] < 200 || $resp['status'] >= 300) {
-            $this->handleException(new Exception('DGePay initiate payment failed: ' . $resp['body']));
-        }
-
-        $respData = json_decode($resp['body'], true);
-        $paymentUrl = $respData['redirect_url']
-            ?? $respData['payment_url']
-            ?? $respData['data']['webview_url']
-            ?? $respData['data']['redirect_url']
-            ?? null;
-
-        if (!$paymentUrl) {
-            $this->handleException(new Exception('DGePay did not return payment URL. Response: ' . $resp['body']));
-        }
-
-        return Redirect::away($paymentUrl);
+        return Redirect::away($this->requestPaymentUrl($payload, $order->user));
     }
 
     /**
@@ -444,7 +403,7 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
             ],
         ];
 
-        return $this->initiatePayment($payload);
+        return $this->initiatePayment($payload, $user);
     }
 
     /**
@@ -497,7 +456,7 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
 
         return [
             'transaction_id' => $unique_txn_id,
-            'payment_url'    => $this->requestPaymentUrl($payload),
+            'payment_url'    => $this->requestPaymentUrl($payload, $user),
             'amount'         => $amount,
         ];
     }
@@ -506,13 +465,55 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
      * Sends the payment request to DGePay and redirects the customer to the DGePay page.
      * (Same request as checkout(), used by checkoutMultiple().)
      */
-    private function initiatePayment(array $payload)
+    private function initiatePayment(array $payload, $user = null)
     {
-        return Redirect::away($this->requestPaymentUrl($payload));
+        return Redirect::away($this->requestPaymentUrl($payload, $user));
     }
 
-    /** Sends the initiate_payment request to DGePay and returns the payment page address. */
-    private function requestPaymentUrl(array $payload): string
+    /**
+     * Sends the initiate_payment request to DGePay and returns the payment page address.
+     * MotoTrack: also sends the customer's name (meta_data.custom_field_4) and username (custom_field_5).
+     * If DGePay refuses the request with them, it is sent again exactly as before, so a payment never fails because of them.
+     */
+    private function requestPaymentUrl(array $payload, $user = null): string
+    {
+        $customer = $user ? $this->customerMeta($user) : [];
+
+        if ($customer) {
+            try {
+                $withCustomer = $payload;
+                $withCustomer['meta_data'] = ($payload['meta_data'] ?? []) + $customer;
+
+                return $this->sendInitiatePayment($withCustomer);
+            } catch (\Throwable $e) {
+                \Log::warning('DgepayGateway: initiate_payment with customer name / username failed, sending without them', [
+                    'txn'   => $payload['unique_txn_id'] ?? null,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return $this->sendInitiatePayment($payload);
+    }
+
+    /** customer name and username for DGePay; empty if not known */
+    private function customerMeta($user): array
+    {
+        try {
+            $client = $user->client;
+            $name = trim(($client->first_name ?? '') . ' ' . ($client->last_name ?? ''));
+            $username = trim((string) ($user->username ?? '')) ?: trim((string) ($user->email ?? ''));
+
+            return array_filter([
+                'custom_field_4' => mb_substr($name, 0, 100),
+                'custom_field_5' => mb_substr($username, 0, 100),
+            ], 'strlen');
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    private function sendInitiatePayment(array $payload): string
     {
         $token = $this->authenticate();
 
