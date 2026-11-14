@@ -420,28 +420,51 @@
     </nav>
 
 <script>
-    // "Pop-up alerts" on / off in the bell menu, same switch and same saved choice as the admin pages
-    $(function () {
+    // "Pop-up alerts" on / off in the bell menu, same switch and same saved choice as the admin pages.
+    // No window "load" here: on the map page it can come very late (or never), so set up on DOM ready
+    // and hook toastr as soon as it is loaded (it is loaded after this header).
+    (function () {
         var TOAST_KEY = 'mt_admin_toast_alerts';
         function toastsOn() {
             try { return localStorage.getItem(TOAST_KEY) !== '0'; } catch (e) { return true; }
         }
-        $('#mtToastToggle').prop('checked', toastsOn()).on('change', function () {
-            var on = this.checked;
-            try { localStorage.setItem(TOAST_KEY, on ? '1' : '0'); } catch (e) {}
-            $(this).closest('.nav-bell-toast').toggleClass('is-off', !on).find('.nav-bell-toast-state').text(on ? 'On' : 'Off');
-            if (!on && window.toastr) { try { toastr.clear(); } catch (e) {} }
-        }).trigger('change');
-
-        // the map shows device alerts with app.notice.info(..., {backgroundColor: ...}); other messages are left alone
-        if (window.app && app.notice && app.notice.info && !app.notice.mtToastWrapped) {
-            var info = app.notice.info;
-            app.notice.info = function (text, opts) {
-                if (!toastsOn() && opts && 'backgroundColor' in opts) return;
-                return info.apply(this, arguments);
-            };
-            app.notice.mtToastWrapped = true;
+        function paint(box) {
+            var label = box.closest('.nav-bell-toast');
+            if (!label) return;
+            label.classList.toggle('is-off', !box.checked);
+            var state = label.querySelector('.nav-bell-toast-state');
+            if (state) state.textContent = box.checked ? 'On' : 'Off';
         }
-    });
+
+        document.addEventListener('change', function (e) {
+            var box = e.target;
+            if (!box || box.id !== 'mtToastToggle') return;
+            try { localStorage.setItem(TOAST_KEY, box.checked ? '1' : '0'); } catch (err) {}
+            paint(box);
+            if (!box.checked && window.toastr) { try { toastr.clear(); } catch (err) {} }
+        });
+
+        function init() {
+            var box = document.getElementById('mtToastToggle');
+            if (box) { box.checked = toastsOn(); paint(box); }
+        }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+
+        // device alerts are shown with toastr.info(text, null, {backgroundColor: ...}); other messages are left alone
+        var tries = 0, timer = setInterval(function () {
+            if (window.toastr && toastr.info) {
+                clearInterval(timer);
+                if (toastr.mtToastWrapped) return;
+                var info = toastr.info;
+                toastr.info = function (message, title, opts) {
+                    if (!toastsOn() && opts && 'backgroundColor' in opts) return;
+                    return info.apply(this, arguments);
+                };
+                toastr.mtToastWrapped = true;
+            } else if (++tries > 600) {
+                clearInterval(timer);
+            }
+        }, 100);
+    })();
 </script>
 </div>
