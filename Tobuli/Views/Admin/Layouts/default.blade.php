@@ -937,7 +937,7 @@
                 }
             } catch (e) {}
 
-            try { if (ev.sound) new Audio(ev.sound).play().catch(function () {}); } catch (e) {}
+            try { if (ev.sound && toastsOn()) new Audio(ev.sound).play().catch(function () {}); } catch (e) {}   // no sound while pop-up alerts are off
         }
 
         function poll() {
