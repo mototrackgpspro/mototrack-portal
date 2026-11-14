@@ -30,7 +30,7 @@ class VehicleDetailsController extends Controller
             ], 422);
         }
 
-        $device = $this->user->devices()->find($deviceId);
+        $device = $this->user->apiDevices()->find($deviceId);
 
         if (!$device) {
             return response()->json([

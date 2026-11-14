@@ -27,7 +27,7 @@ class WarrantyController extends Controller
         $deviceId = request()->input('device_id') ?: request()->input('vehicle_id');
         $imei     = trim((string) request()->input('imei'));
 
-        $query = $this->user->isAdmin() ? Device::query() : $this->user->devices();
+        $query = $this->user->apiDevices();
 
         if (empty($deviceId) && $imei === '') {
             $items = $query->get()->map(function ($device) {

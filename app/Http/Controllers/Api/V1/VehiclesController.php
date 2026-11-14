@@ -51,7 +51,7 @@ class VehiclesController extends Controller
         // Light first pass: only what the summary and the status need (live row + sensors).
         // driver / type / icon are loaded later, for the vehicles of the requested page only.
         $devices = $this->user
-            ->devices()
+            ->apiDevices()
             ->with(['traccar', 'sensors'])
             ->orderBy('devices.name', 'asc')
             ->get();
@@ -171,7 +171,7 @@ class VehiclesController extends Controller
             $since      = date('Y-m-d H:i:s', $sinceStamp);
             $found      = [];
 
-            $devices = $this->user->devices()->with(['traccar', 'sensors'])->get();
+            $devices = $this->user->apiDevices()->with(['traccar', 'sensors'])->get();
 
             // 4) alerts that mean the vehicle moved, one query for all vehicles
             $eventMoves = $this->lastMovingEventStamps($devices->pluck('id')->all(), $sinceStamp);
@@ -305,7 +305,7 @@ class VehiclesController extends Controller
         $rows = [];
         $sinceStamp = time() - $hours * 3600;
 
-        foreach ($this->user->devices()->with('traccar')->get() as $device) {
+        foreach ($this->user->apiDevices()->with('traccar')->get() as $device) {
             $row = [
                 'id'                => (int) $device->id,
                 'name'              => $device->name,

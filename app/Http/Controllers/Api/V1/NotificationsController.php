@@ -39,7 +39,7 @@ class NotificationsController extends Controller
         $page    = max(1, (int) request()->input('page', 1));
 
         // only the devices attached to this user
-        $deviceIds = $this->user->devices()->pluck('devices.id')->all();
+        $deviceIds = $this->user->apiDevices()->pluck('devices.id')->all();
 
         $deviceId = request()->input('device_id');
 

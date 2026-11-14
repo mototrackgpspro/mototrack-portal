@@ -521,6 +521,42 @@ class User extends AbstractEntity implements
             ->orderBy('name', 'asc');
     }
 
+    /**
+     * MotoTrack mobile API: the devices this user may see, by role (the same rule as the web panel's accessibleDevices()).
+     *   Admin, Supervisor, National : every device of every region
+     *   Manager (Reseller / Operator): the devices of himself and of the accounts under him (users.manager_id)
+     *   everyone else                : only the devices on his own account
+     * Returns a plain Device query (not a relation), so ->find($id) / ->pluck() / ->get() stay inside the rule.
+     */
+    public function apiDevices()
+    {
+        if ($this->isAdmin() || $this->isGlobalManager()) {
+            return Device::query()->orderBy('devices.name', 'asc');
+        }
+
+        if ($this->isManager()) {
+            $userId = (int) $this->id;
+
+            return Device::query()
+                ->where(function ($query) use ($userId) {
+                    $query->where('devices.user_id', $userId)
+                        ->orWhereIn('devices.id', function ($sub) use ($userId) {
+                            $sub->select('user_device_pivot.device_id')
+                                ->from('user_device_pivot')
+                                ->whereIn('user_device_pivot.user_id', function ($users) use ($userId) {
+                                    $users->select('users.id')
+                                        ->from('users')
+                                        ->where('users.id', $userId)
+                                        ->orWhere('users.manager_id', $userId);
+                                });
+                        });
+                })
+                ->orderBy('devices.name', 'asc');
+        }
+
+        return $this->devices();
+    }
+
     public function devices_sms() {
         return $this->belongsToMany('Tobuli\Entities\Device', 'user_device_pivot', 'user_id', 'device_id')
             ->where('sim_number', '!=', '')
