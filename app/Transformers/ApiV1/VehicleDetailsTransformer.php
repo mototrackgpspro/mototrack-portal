@@ -54,6 +54,12 @@ class VehicleDetailsTransformer extends BaseTransformer {
             'engine_changed_stamp' => CustomerVehicleTransformer::engineChangedStamp($device),
             'tail'                => $device->tail,
 
+            // MotoTrack: battery readings the tracker sends (Traccar attributes in the latest position), null when it
+            // does not send them. power = vehicle battery volts, battery = tracker's own battery volts, level = percent
+            'power_voltage'       => $this->parameterNumber($device, 'power'),
+            'battery_voltage'     => $this->parameterNumber($device, 'battery'),
+            'battery_level'       => $this->parameterNumber($device, 'batteryLevel'),
+
             // travel
             'today_travel'        => Formatter::distance()->format($device->getSumDistance($this->getTodayFrom())),
             'today_travel_unit'   => Formatter::distance()->unit(),
@@ -92,6 +98,20 @@ class VehicleDetailsTransformer extends BaseTransformer {
             'sensors'             => $device->getFormatSensors(),
             'services'            => $device->getFormatServices(),
         ];
+    }
+
+    /**
+     * A numeric tracker attribute (e.g. 'power') rounded to 2 decimals, or null when it is missing or not a number.
+     */
+    protected function parameterNumber(Device $device, $key)
+    {
+        try {
+            $value = $device->getParameter($key);
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        return is_numeric($value) ? round((float) $value, 2) : null;
     }
 
     /**
