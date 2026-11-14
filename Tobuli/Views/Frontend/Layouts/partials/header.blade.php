@@ -413,9 +413,35 @@
             @if (app()->providerIsLoaded(\Staff\StaffServiceProvider::class) && \Staff\Roles::isStaff(Auth::user()))
                 @include('staff::partials.nav')
             @else
-                @include('Frontend.Layouts.partials.notification_bell')
+                @include('Frontend.Layouts.partials.notification_bell', ['toastToggle' => true])
                 {!! getNavigation() !!}
             @endif
         </ul>
     </nav>
+
+<script>
+    // "Pop-up alerts" on / off in the bell menu, same switch and same saved choice as the admin pages
+    $(function () {
+        var TOAST_KEY = 'mt_admin_toast_alerts';
+        function toastsOn() {
+            try { return localStorage.getItem(TOAST_KEY) !== '0'; } catch (e) { return true; }
+        }
+        $('#mtToastToggle').prop('checked', toastsOn()).on('change', function () {
+            var on = this.checked;
+            try { localStorage.setItem(TOAST_KEY, on ? '1' : '0'); } catch (e) {}
+            $(this).closest('.nav-bell-toast').toggleClass('is-off', !on).find('.nav-bell-toast-state').text(on ? 'On' : 'Off');
+            if (!on && window.toastr) { try { toastr.clear(); } catch (e) {} }
+        }).trigger('change');
+
+        // the map shows device alerts with app.notice.info(..., {backgroundColor: ...}); other messages are left alone
+        if (window.app && app.notice && app.notice.info && !app.notice.mtToastWrapped) {
+            var info = app.notice.info;
+            app.notice.info = function (text, opts) {
+                if (!toastsOn() && opts && 'backgroundColor' in opts) return;
+                return info.apply(this, arguments);
+            };
+            app.notice.mtToastWrapped = true;
+        }
+    });
+</script>
 </div>

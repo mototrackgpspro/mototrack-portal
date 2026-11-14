@@ -99,8 +99,8 @@
         </div>
         <div class="col-sm-6">
             <div class="form-group">
-                {!! Form::label('staff_sub_region_id', 'Sub Region:') !!}
-                {!! Form::select('sub_region_id', $subRegions, $item->sub_region_id, ['class' => 'form-control', 'id' => 'staff_sub_region_id']) !!}
+                {!! Form::label('staff_sub_region_id', 'Sub Regions:') !!}
+                {!! Form::select('sub_region_ids[]', $subRegions, $selectedSubRegions, ['class' => 'form-control', 'id' => 'staff_sub_region_id', 'multiple' => 'multiple', 'data-live-search' => 'true', 'data-selected-text-format' => 'count > 2', 'title' => '-- Select --']) !!}
             </div>
         </div>
     </div>
@@ -182,7 +182,7 @@
 
         $('#staff_region_id').on('change', function () {
             var $sub = $('#staff_sub_region_id');
-            $sub.html('<option value="">-- Select --</option>');
+            $sub.html('');
             if ($.fn.selectpicker) { try { $sub.selectpicker('refresh'); } catch (e) {} }
             if (!$(this).val()) return;
             $.get('{{ route("admin.clients.get_sub_regions") }}', {region_id: $(this).val()}, function (data) {

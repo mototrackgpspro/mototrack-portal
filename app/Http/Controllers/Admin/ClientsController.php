@@ -1093,6 +1093,8 @@ class ClientsController extends BaseController
             throw new ValidationException(['region_id' => 'The selected region does not exist.']);
         }
 
+        $subRegionIds = $this->staffSubRegionIds($in, $role, $regionId);
+
         $input = [
             'active'                => empty($in['active']) ? 0 : 1,
             'group_id'              => $role,
@@ -1103,7 +1105,7 @@ class ClientsController extends BaseController
             'password'              => $in['password'] ?? null,
             'password_confirmation' => $in['password_confirmation'] ?? null,
             'region_id'             => $regionId,
-            'sub_region_id'         => !empty($in['sub_region_id']) ? $in['sub_region_id'] : null,
+            'sub_region_id'         => $subRegionIds[0] ?? null,
             'client'                => [
                 'first_name' => $in['client']['first_name'] ?? null,
                 'last_name'  => $in['client']['last_name'] ?? null,
@@ -1124,6 +1126,7 @@ class ClientsController extends BaseController
         try {
             $user = $this->userService->create($input);
             $user->markEmailAsVerified();
+            \Tobuli\Services\StaffSubRegions::sync($user, $subRegionIds);
 
             if (isset($input['client'])) {
                 $this->userClientService->setUser($user)->update($input['client']);
@@ -1229,7 +1232,10 @@ class ClientsController extends BaseController
             ? ['' => '-- ' . trans('admin.select') . ' --'] + \Tobuli\Entities\SubRegion::where('region_id', $item->region_id)->orderBy('title')->pluck('title', 'id')->all()
             : ['' => '-- ' . trans('admin.select') . ' --'];
 
-        return View::make('admin::Clients.edit_staff')->with(compact('item', 'roles', 'regions', 'subRegions'));
+        unset($subRegions['']);   // multiple select: no "-- Select --" row
+        $selectedSubRegions = \Tobuli\Services\StaffSubRegions::ids($item);
+
+        return View::make('admin::Clients.edit_staff')->with(compact('item', 'roles', 'regions', 'subRegions', 'selectedSubRegions'));
     }
 
     public function updateStaff()
@@ -1255,6 +1261,8 @@ class ClientsController extends BaseController
             throw new ValidationException(['region_id' => 'The selected region does not exist.']);
         }
 
+        $subRegionIds = $this->staffSubRegionIds($in, $role, $regionId);
+
         $input = [
             'active'                => empty($in['active']) ? 0 : 1,
             'group_id'              => $role,
@@ -1265,7 +1273,7 @@ class ClientsController extends BaseController
             'password'              => $in['password'] ?? null,
             'password_confirmation' => $in['password_confirmation'] ?? null,
             'region_id'             => in_array($role, self::STAFF_REGION_ROLES, true) ? $regionId : null,
-            'sub_region_id'         => in_array($role, self::STAFF_REGION_ROLES, true) && !empty($in['sub_region_id']) ? $in['sub_region_id'] : null,
+            'sub_region_id'         => $subRegionIds[0] ?? null,
             'client'                => [
                 'first_name' => $in['client']['first_name'] ?? null,
                 'last_name'  => $in['client']['last_name'] ?? null,
@@ -1290,6 +1298,7 @@ class ClientsController extends BaseController
 
         try {
             $this->userService->update($user, $save);
+            \Tobuli\Services\StaffSubRegions::sync($user, $subRegionIds);
 
             $this->userClientService->setUser($user)->update($input['client']);
 
@@ -1352,6 +1361,25 @@ class ClientsController extends BaseController
             'plan'    => $is_plan_set,
             'grouped_permissions' => $this->permissionService->group($permissions),
         ]);
+    }
+
+    /** MotoTrack: the staff member's sub regions (several allowed), only ones of the chosen region; none for roles without a region */
+    private function staffSubRegionIds(array $in, int $role, ?int $regionId): array
+    {
+        \Tobuli\Services\StaffSubRegions::ensureTable();   // before the transaction: creating a table ends it
+
+        $ids = array_filter(array_map('intval', (array) ($in['sub_region_ids'] ?? $in['sub_region_id'] ?? [])));
+
+        if (!$ids || !$regionId || !in_array($role, self::STAFF_REGION_ROLES, true)) {
+            return [];
+        }
+
+        return \Tobuli\Entities\SubRegion::where('region_id', $regionId)
+            ->whereIn('id', $ids)
+            ->orderBy('title')
+            ->pluck('id')
+            ->map('intval')
+            ->all();
     }
 
     public function getSubRegions()
