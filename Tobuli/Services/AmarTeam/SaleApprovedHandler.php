@@ -728,8 +728,28 @@ class SaleApprovedHandler
             }
         }
 
+        // brand written differently in Amar Team, e.g. "jimi-concox" for the "Concox" configuration
+        if (! $match && $brand !== '') {
+            $match = $configs->first(function ($c) use ($brand) {
+                $cb = strtolower(trim($c->brand));
+                return $cb !== '' && (strpos($brand, $cb) !== false || strpos($cb, $brand) !== false);
+            });
+        }
+
         if (! $match && $id = config('services.amar_team.device_config_id')) {
             $match = DeviceConfig::active()->find($id);
+        }
+
+        // no match (e.g. "Other" brand): all MotoTrack trackers use the GT06 port, so use the default
+        // configuration: "... MotoTrack server" first, then the Add device form default (Concox / GT06), then the only one
+        if (! $match) {
+            $byName = function ($word) use ($configs) {
+                return $configs->first(function ($c) use ($word) {
+                    return stripos($c->fullName, $word) !== false;
+                });
+            };
+            $match = $byName('mototrack') ?: $byName('concox') ?: $byName('gt06')
+                ?: ($configs->count() === 1 ? $configs->first() : null);
         }
 
         return $match;
