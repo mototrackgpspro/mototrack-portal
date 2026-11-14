@@ -498,20 +498,7 @@
             @endif
         </div>
 
-        @if (!empty($isAdminDashboard))
-        <div class="dash-panel" id="powerCutPanel">
-            <div class="dash-panel-head">
-                <h4><i class="fa fa-bolt"></i> Power Cut Locations (last 24 hours)</h4>
-                <span class="panel-meta">Still cut <b>{{ $powerCutActive ?? $powerCutCount }}</b></span>
-            </div>
-            <div class="pc-wrap">
-                <div id="powerCutMap"></div>
-                @if (!$powerCutCount)
-                    <div class="pc-empty"><i class="fa fa-check-circle"></i>No power cuts in the last 24 hours</div>
-                @endif
-            </div>
-        </div>
-        @else
+        @if (empty($isAdminDashboard))
         <div class="dash-panel">
             <div class="dash-panel-head">
                 <h4><i class="fa fa-line-chart"></i> Distance Overview ({{ \Carbon\Carbon::now()->format('M Y') }})</h4>
@@ -573,6 +560,22 @@
                     </tr>
                     </tfoot>
                 </table>
+            </div>
+        </div>
+        @endif
+
+        {{-- Power cut map: last panel of the admin dashboard --}}
+        @if (!empty($isAdminDashboard))
+        <div class="dash-panel" id="powerCutPanel">
+            <div class="dash-panel-head">
+                <h4><i class="fa fa-bolt"></i> Power Cut Locations (last 24 hours)</h4>
+                <span class="panel-meta">Still cut <b>{{ $powerCutActive ?? $powerCutCount }}</b></span>
+            </div>
+            <div class="pc-wrap">
+                <div id="powerCutMap"></div>
+                @if (!$powerCutCount)
+                    <div class="pc-empty"><i class="fa fa-check-circle"></i>No power cuts in the last 24 hours</div>
+                @endif
             </div>
         </div>
         @endif
