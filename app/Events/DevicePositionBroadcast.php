@@ -3,12 +3,14 @@
 namespace App\Events;
 
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
+use Illuminate\Support\Facades\Cache;
 use Tobuli\Entities\Device;
+use Tobuli\Entities\User;
 
 /**
  * Live position push for the mobile app / live map.
  *
- * Published through the Redis broadcaster to every user of the device, room md5('user_<id>')
+ * Published through the Redis broadcaster to every user who can see the device in the app, room md5('user_<id>')
  * (the same rooms the web panel already joins). socket/socket.js forwards it to the
  * connected clients as the `position` event.
  *
@@ -39,11 +41,36 @@ class DevicePositionBroadcast extends Event implements ShouldBroadcastNow
             'timestamp' => $timestamp ?: time(),
         ];
 
-        $this->rooms = $device->users()->pluck('users.id')
-            ->map(function ($userId) {
-                return md5('user_' . $userId);
-            })
-            ->all();
+        $this->rooms = self::roomsFor($device);
+    }
+
+    /**
+     * The rooms of everyone who sees this device in the app (the same rule as User::apiDevices()): the users it is
+     * assigned to, the manager above each of them, the account that created it, and every Admin, Supervisor and
+     * National user. Without this a National or Manager user, who sees the device by role and not by assignment,
+     * would never get its live position. Worked out at most once a minute per device (this runs for every position).
+     *
+     * @return string[]
+     */
+    protected static function roomsFor(Device $device)
+    {
+        $userIds = Cache::remember('position_room_users:' . $device->id, 60, function () use ($device) {
+            $assigned = $device->users()->pluck('users.id')->all();
+
+            $managers = $assigned
+                ? User::whereIn('id', $assigned)->whereNotNull('manager_id')->pluck('manager_id')->all()
+                : [];
+
+            $global = User::whereIn('group_id', [1, 6, 9])->pluck('id')->all();
+
+            $creator = $device->user_id ? [$device->user_id] : [];
+
+            return array_values(array_unique(array_map('intval', array_merge($assigned, $managers, $global, $creator))));
+        });
+
+        return array_map(function ($userId) {
+            return md5('user_' . $userId);
+        }, $userIds);
     }
 
     public function broadcastOn()
