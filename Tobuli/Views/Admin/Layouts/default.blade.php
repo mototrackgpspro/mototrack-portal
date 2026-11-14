@@ -770,7 +770,7 @@
         @if (app()->providerIsLoaded(\Staff\StaffServiceProvider::class) && \Staff\Roles::isStaff(Auth::user()))
             @include('staff::partials.nav')
         @else
-        @include('Frontend.Layouts.partials.notification_bell')
+        @include('Frontend.Layouts.partials.notification_bell', ['toastToggle' => true])
         {!! getNavigation() !!}
         @endif
     </ul>
@@ -895,6 +895,18 @@
         var seen = {}, lastTime = null, interval = Math.max(parseInt(app.checkFrequency, 10) || 5, 5) * 1000;
         var lang = window.lang || {};
 
+        // On / off switch for the on-screen alert pop-ups (kept in this browser; default is on)
+        var TOAST_KEY = 'mt_admin_toast_alerts';
+        function toastsOn() {
+            try { return localStorage.getItem(TOAST_KEY) !== '0'; } catch (e) { return true; }
+        }
+        $('#mtToastToggle').prop('checked', toastsOn()).on('change', function () {
+            var on = this.checked;
+            try { localStorage.setItem(TOAST_KEY, on ? '1' : '0'); } catch (e) {}
+            $(this).closest('.nav-bell-toast').toggleClass('is-off', !on).find('.nav-bell-toast-state').text(on ? 'On' : 'Off');
+            if (!on && window.toastr) { try { toastr.clear(); } catch (e) {} }
+        }).trigger('change');
+
         if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
             try { Notification.requestPermission(); } catch (e) {}
         }
@@ -908,7 +920,7 @@
             var body = $('<div>').html(parts.join(', ')).text();
 
             try {
-                if (app.notice && app.notice.info) {
+                if (toastsOn() && app.notice && app.notice.info) {
                     var delay = (typeof ev.delay !== 'undefined' ? ev.delay : 5) * 1000;
                     app.notice.info($('<div>').text(title).html() + '<br>' + $('<div>').text(body).html(), {
                         backgroundColor: ev.color, timeOut: delay, extendedTimeOut: delay ? 1000 : 0, closeButton: true

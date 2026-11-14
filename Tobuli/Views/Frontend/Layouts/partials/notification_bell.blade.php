@@ -19,6 +19,14 @@
             <strong>Notifications</strong>
             <a href="javascript:void(0)" class="nav-bell-markall">Mark all as read</a>
         </div>
+        @if (!empty($toastToggle))
+            {{-- Admin pages only: show / hide the on-screen alert pop-ups (saved in this browser) --}}
+            <label class="nav-bell-toast" title="Show the pop-up box when a device alert comes in">
+                <input type="checkbox" id="mtToastToggle" checked>
+                <span>Pop-up alerts</span>
+                <span class="nav-bell-toast-state">On</span>
+            </label>
+        @endif
         <div class="nav-bell-list"><div class="nav-bell-empty">Loading…</div></div>
     </div>
 </li>
@@ -88,6 +96,10 @@
     }
     .nav-bell .nav-bell-head a{ color:#2f7bd1; font-size:12px; text-decoration:none; }
     .nav-bell .nav-bell-head a:hover{ text-decoration:underline; }
+    .nav-bell .nav-bell-toast{ display:flex; align-items:center; gap:8px; margin:0; padding:8px 14px; border-bottom:1px solid #eee; font-size:12px; font-weight:600; color:#333; cursor:pointer; }
+    .nav-bell .nav-bell-toast input{ margin:0; }
+    .nav-bell .nav-bell-toast .nav-bell-toast-state{ margin-left:auto; font-weight:700; color:#2f9e44; }
+    .nav-bell .nav-bell-toast.is-off .nav-bell-toast-state{ color:#e5484d; }
     .nav-bell .nav-bell-list{ max-height:420px; overflow-y:auto; }
     .nav-bell .nav-bell-item{
         display:flex; gap:10px; padding:10px 16px; border-bottom:1px solid #f0f2f6;
