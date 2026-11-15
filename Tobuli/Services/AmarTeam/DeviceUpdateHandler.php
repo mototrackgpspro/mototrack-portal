@@ -16,7 +16,8 @@ use Tobuli\Services\UserService;
  * Amar Team "device.updated" / "device.transferred": a device was changed (plan, icon, vehicle, status) or given to
  * another customer in Amar Team.
  *
- * 1. The device is found by IMEI (404 when it is not in the portal).
+ * 1. The device is found by IMEI. MotoTrack: when it is not in the portal yet it is created first, exactly like a
+ *    sale (SaleApprovedHandler: customer, device, plan, region, activation SMS), then updated as below.
  * 2. The customer who has it NOW (`customer`) is found by customer code (username), then by phone, then by
  *    `customer_account.username`. When there is none, the user is made from `customer_account`.
  * 3. When the device belongs to other customers, it is moved: detached from them, attached to the new user.
@@ -39,6 +40,12 @@ class DeviceUpdateHandler
     public function handle(array $payload): array
     {
         $data = $this->validate($payload);
+
+        $deviceCreated = false;
+        if (! Device::where('imei', $data['imei'])->exists()) {
+            $this->createMissingDevice($payload, $data);   // own transaction, like a sale
+            $deviceCreated = true;
+        }
 
         $admin = $this->actingAdmin();
         setActingUser($admin);
@@ -67,9 +74,40 @@ class DeviceUpdateHandler
             'user_id'      => (string) $user->id,
             'device_id'    => (string) $device->id,
             'user_created' => $userCreated,
+            'device_created' => $deviceCreated,
             'moved'        => $moved,
             'plan_status'  => $planStatus,
         ];
+    }
+
+    /** device not in the portal yet: made through the sale handler from what this event carries */
+    private function createMissingDevice(array $payload, array $data): void
+    {
+        $device   = is_array($payload['device'] ?? null) ? $payload['device'] : [];
+        $customer = is_array($payload['customer'] ?? null) ? $payload['customer'] : [];
+        $account  = is_array($payload['customer_account'] ?? null) ? $payload['customer_account'] : [];
+
+        $customer['phone'] = $customer['phone'] ?? ($data['phone'] ?: ($account['phone'] ?? null));
+        $customer['name']  = $customer['name'] ?? ($account['name'] ?? null);
+        $customer['address'] = $customer['address'] ?? ($account['address'] ?? null);
+
+        $vehicle = is_array($device['vehicle'] ?? null) ? $device['vehicle'] : [];
+        $vehicle['number'] = $vehicle['number'] ?? $data['vehicle'];
+
+        $sim = is_array($device['sim'] ?? null) ? $device['sim'] : (is_array($payload['sim'] ?? null) ? $payload['sim'] : null);
+
+        app(SaleApprovedHandler::class)->handle([
+            'customer' => $customer,
+            'account'  => $account ?: null,
+            'device'   => array_merge($device, [
+                'imei'    => $data['imei'],
+                'plan_id' => $data['plan_id'],
+                'icon_id' => $data['icon_id'],
+                'vehicle' => $vehicle,
+            ]),
+            'sim'      => $sim,
+            'actions'  => ['create_user' => true, 'create_device' => true, 'send_activation_command' => true],
+        ]);
     }
 
     private function validate(array $payload): array
