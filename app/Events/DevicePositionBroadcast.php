@@ -63,9 +63,34 @@ class DevicePositionBroadcast extends Event implements ShouldBroadcastNow
 
             $global = User::whereIn('group_id', [1, 6, 9])->pluck('id')->all();
 
+            // Regional Heads see a device by region: his sub region when he has one, else his region
+            $customers = $assigned
+                ? User::whereIn('id', $assigned)->where('group_id', 2)->get(['id', 'region_id', 'sub_region_id'])
+                : collect();
+            $subRegionIds = $customers->pluck('sub_region_id')->filter()->unique()->values()->all();
+            $regionIds = $customers->pluck('region_id')->filter()->unique()->values()->all();
+            $regionManagers = [];
+            if ($subRegionIds || $regionIds) {
+                $regionManagers = User::where('group_id', 7)
+                    ->where(function ($query) use ($subRegionIds, $regionIds) {
+                        if ($subRegionIds) {
+                            $query->whereIn('sub_region_id', $subRegionIds);
+                        }
+                        if ($regionIds) {
+                            $query->orWhere(function ($noSub) use ($regionIds) {
+                                $noSub->whereIn('region_id', $regionIds)
+                                    ->where(function ($empty) {
+                                        $empty->whereNull('sub_region_id')->orWhere('sub_region_id', 0);
+                                    });
+                            });
+                        }
+                    })
+                    ->pluck('id')->all();
+            }
+
             $creator = $device->user_id ? [$device->user_id] : [];
 
-            return array_values(array_unique(array_map('intval', array_merge($assigned, $managers, $global, $creator))));
+            return array_values(array_unique(array_map('intval', array_merge($assigned, $managers, $regionManagers, $global, $creator))));
         });
 
         return array_map(function ($userId) {

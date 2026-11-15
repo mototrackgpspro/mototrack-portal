@@ -525,6 +525,7 @@ class User extends AbstractEntity implements
      * MotoTrack mobile API: the devices this user may see, by role (the same rule as the web panel's accessibleDevices()).
      *   Admin, Supervisor, National : every device of every region
      *   Manager (Reseller / Operator): the devices of himself and of the accounts under him (users.manager_id)
+     *   Regional Head (group 7)       : the customers of his region, or only of his sub region when one is set
      *   everyone else                : only the devices on his own account
      * Returns a plain Device query (not a relation), so ->find($id) / ->pluck() / ->get() stay inside the rule.
      */
@@ -536,7 +537,6 @@ class User extends AbstractEntity implements
 
         if ($this->isManager()) {
             $userId = (int) $this->id;
-
             return Device::query()
                 ->where(function ($query) use ($userId) {
                     $query->where('devices.user_id', $userId)
@@ -549,6 +549,28 @@ class User extends AbstractEntity implements
                                         ->where('users.id', $userId)
                                         ->orWhere('users.manager_id', $userId);
                                 });
+                        });
+                })
+                ->orderBy('devices.name', 'asc');
+        }
+
+        // MotoTrack: Regional Head. Sees the devices of the customers of his region; when a sub region is set on his
+        // account, only the customers of that sub region. No region at all = only the devices on his own account.
+        if ((int) $this->group_id === 7 && ((int) $this->region_id > 0 || (int) $this->sub_region_id > 0)) {
+            $regionId = (int) $this->region_id;
+            $subRegionId = (int) $this->sub_region_id;
+
+            return Device::query()
+                ->whereIn('devices.id', function ($sub) use ($regionId, $subRegionId) {
+                    $sub->select('user_device_pivot.device_id')
+                        ->from('user_device_pivot')
+                        ->whereIn('user_device_pivot.user_id', function ($customers) use ($regionId, $subRegionId) {
+                            $customers->select('users.id')->from('users')->where('users.group_id', 2);
+                            if ($subRegionId > 0) {
+                                $customers->where('users.sub_region_id', $subRegionId);
+                            } else {
+                                $customers->where('users.region_id', $regionId);
+                            }
                         });
                 })
                 ->orderBy('devices.name', 'asc');

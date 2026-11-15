@@ -46,6 +46,12 @@ class VehicleDetailsController extends Controller
         // geofences linked to this device (via alerts or geofences.device_id), for drawing on the map
         $item['geofences'] = (new DeviceGeofenceMapService($this->user))->forDevice((int) $device->id);
 
+        // MotoTrack: the device's SIM number and IMEI are for staff only (Admin, Supervisor, National, Reseller,
+        // Operator, Regional Head). Customers and normal users never receive them.
+        if (!($this->user->isAdmin() || $this->user->isManager() || (int) $this->user->group_id === 7)) {
+            unset($item['sim_number'], $item['imei']);
+        }
+
         // MotoTrack: the vehicle's customer (name and phone), shown on the app's vehicle details page
         $item['customer'] = $this->customerOf($device);
 
