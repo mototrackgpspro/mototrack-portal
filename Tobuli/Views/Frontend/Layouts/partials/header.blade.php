@@ -450,6 +450,20 @@
         }
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 
+        // the alert sound (the map's only "new Audio(...)") stays silent while pop-up alerts are off
+        var NativeAudio = window.Audio;
+        if (NativeAudio && !NativeAudio.mtToastWrapped) {
+            window.Audio = function (src) {
+                var audio = new NativeAudio(src), play = audio.play;
+                audio.play = function () {
+                    return toastsOn() ? play.apply(audio, arguments) : Promise.resolve();
+                };
+                return audio;
+            };
+            window.Audio.prototype = NativeAudio.prototype;
+            window.Audio.mtToastWrapped = true;
+        }
+
         // device alerts are shown with toastr.info(text, null, {backgroundColor: ...}); other messages are left alone
         var tries = 0, timer = setInterval(function () {
             if (window.toastr && toastr.info) {
