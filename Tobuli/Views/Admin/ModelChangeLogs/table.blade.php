@@ -28,6 +28,9 @@
                 </td>
                 <td>
                     {!! $item->description !!}
+                    @if (!empty($item->properties['source']))
+                        <span class="label label-info">{{ $item->properties['source'] }}</span>
+                    @endif
                 </td>
                 <td>
                     {!! $item->log_name !!}

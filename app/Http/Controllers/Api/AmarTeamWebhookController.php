@@ -82,6 +82,8 @@ class AmarTeamWebhookController extends Controller
 
         Log::info('AmarTeamWebhook accepted', ['ip' => $this->clientIp($request), 'delivery_id' => $request->header('X-Mototrack-Delivery')]);
 
+        $this->logChangesAsMyTeam();
+
         $payload = json_decode($body, true);
 
         if (! is_array($payload)) {
@@ -382,6 +384,28 @@ class AmarTeamWebhookController extends Controller
     }
 
     /** HMAC-SHA256(secret, timestamp + "." + body), and the timestamp is at most 5 minutes old */
+    /**
+     * Users / devices created or changed by this request go to Model change logs (Setup -> Logs) like a change made
+     * in the portal: by the acting admin (AMAR_TEAM_ACTING_USER_ID, else the first admin), marked "My Team".
+     */
+    private function logChangesAsMyTeam(): void
+    {
+        try {
+            $id = config('services.amar_team.acting_user_id');
+
+            $admin = $id
+                ? \Tobuli\Entities\User::find($id)
+                : \Tobuli\Entities\User::where('group_id', \Tobuli\Services\PermissionService::GROUP_ADMIN)->where('active', 1)->orderBy('id')->first();
+
+            if ($admin) {
+                app()->instance('mototrack.change_log_causer', $admin);
+                app()->instance('mototrack.change_log_source', 'My Team');
+            }
+        } catch (\Throwable $e) {
+            Log::warning('AmarTeamWebhook change log: ' . $e->getMessage());   // never stops the webhook
+        }
+    }
+
     private function signatureIsValid(Request $request, string $body, string $secret): bool
     {
         $timestamp = (string) $request->header('X-Mototrack-Timestamp');

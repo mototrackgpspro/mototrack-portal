@@ -42,8 +42,12 @@ trait ChangeLogs
                     return;
                 }
 
-                //tmp
-                if (!auth()->user()) {
+                // MotoTrack: changes made without a logged-in user (My Team webhook) are logged for the
+                // acting admin bound by that request, marked with their source; other background work stays unlogged
+                $causer = auth()->user()
+                    ?: (app()->bound('mototrack.change_log_causer') ? app('mototrack.change_log_causer') : null);
+
+                if (!$causer) {
                     return;
                 }
 
@@ -68,7 +72,12 @@ trait ChangeLogs
                     $logger = app(ActivityLogger::class)
                         ->useLog($logName)
                         ->performedOn($model)
+                        ->causedBy($causer)
                         ->withProperties($attrs);
+
+                    if (!auth()->user() && app()->bound('mototrack.change_log_source')) {
+                        $logger->withProperty('source', app('mototrack.change_log_source'));
+                    }
 
                     if (method_exists($model, 'tapActivity')) {
                         $logger->tap([$model, 'tapActivity'], $eventName);
