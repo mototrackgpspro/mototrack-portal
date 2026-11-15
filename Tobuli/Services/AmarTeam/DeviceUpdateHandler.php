@@ -84,6 +84,9 @@ class DeviceUpdateHandler
         }
 
         $phone = preg_replace('/\D+/', '', (string) ($customer['phone'] ?? $account['phone'] ?? ''));
+        if (strlen($phone) === 13 && strpos($phone, '880') === 0) {
+            $phone = '0' . substr($phone, 3);   // 8801XXXXXXXXX -> 01XXXXXXXXX, same as a sale
+        }
         $code = strtolower(trim((string) ($customer['customer_code'] ?? '')));
 
         if ($code === '' && $phone === '') {
@@ -109,7 +112,7 @@ class DeviceUpdateHandler
 
     private function findOrCreateUser(array $data): array
     {
-        $candidates = array_values(array_unique(array_filter([$data['code'], strtolower($data['username'])])));
+        $candidates = array_values(array_unique(array_filter([$data['code'], $data['phone'], strtolower($data['username'])])));
 
         foreach ($candidates as $username) {
             if ($user = User::where('username', $username)->lockForUpdate()->first()) {
@@ -135,15 +138,22 @@ class DeviceUpdateHandler
             }
         }
 
-        // a new customer (typical after a transfer): made from customer_account
-        $username = $data['username'] !== '' ? $data['username'] : $data['phone'];
+        // a new customer (typical after a transfer): made from customer_account.
+        // MotoTrack: the username is ALWAYS the customer's main number (never customer_account.username / an alternative number)
+        $username = $data['phone'];
 
-        if ($username === '' || $data['phone'] === '') {
-            throw new WebhookException('The new customer needs customer_account.phone to make a portal account.');
+        if (! preg_match('/^01\d{9}$/', $username)) {
+            throw new WebhookException('The new customer needs a main phone number like 01XXXXXXXXX to make a portal account.');
         }
 
         if (User::withTrashed()->where('username', $username)->exists()) {
             throw new WebhookException("The username {$username} is already used by another portal account.", 422);
+        }
+
+        $deleted = User::onlyTrashed()->whereNotNull('phone_number')->where('phone_number', '!=', '')
+            ->whereRaw("RIGHT($clean, 10) = ?", [substr($username, -10)])->first();
+        if ($deleted) {
+            throw new WebhookException("The phone number {$username} belongs to a deleted portal account (#{$deleted->id}). Restore that account instead of making a new one.", 409);
         }
 
         $input = [

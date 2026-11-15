@@ -294,6 +294,11 @@ class SaleApprovedHandler
             return [$user, false];
         }
 
+        // the account whose username is the customer's main number is this customer (even if its phone field differs)
+        if ($user = User::where('username', $customer['phone'])->lockForUpdate()->first()) {
+            return [$user, false];
+        }
+
         $byPhone = $this->usersByPhone($customer['phone']);
 
         if ($byPhone->count() > 1) {
