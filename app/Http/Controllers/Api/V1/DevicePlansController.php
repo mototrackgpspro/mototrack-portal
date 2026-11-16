@@ -11,9 +11,9 @@ class DevicePlansController extends Controller
 
     public function index()
     {
-        return $this->cachedJson('device-plans', function () {
-            return $this->buildIndex();
-        });
+        // MotoTrack: never cached - the plans and prices are read live from the database on each call, so a price
+        // changed in the admin shows in the app at once
+        return $this->buildIndex();
     }
 
     protected function buildIndex()
