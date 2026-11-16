@@ -8,6 +8,7 @@
                 </a>
                 <a href="javascript:" class="btn btn-default" data-id="{{ $item->id }}"><i class="icon delete"></i></a>
             </div>
+            <div style="font-size:12px;font-weight:600;color:#6b7280;text-align:center;margin-bottom:4px;">ID {{ $item->id }}</div>
             <img src="{{ asset($item->path) }}" alt="Image">
         </div>
     @endforeach
