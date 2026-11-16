@@ -439,7 +439,7 @@ class SaleApprovedHandler
      * Only empty values are filled: a region the portal admin already gave the user is never changed
      * (Regional Heads see customers by region, so a silent change would move the customer).
      */
-    private function applyRegion(User $user, array $customer): User
+    public function applyRegion(User $user, array $customer): User
     {
         $region = $customer['region_id'] ? Region::find($customer['region_id']) : null;
 
