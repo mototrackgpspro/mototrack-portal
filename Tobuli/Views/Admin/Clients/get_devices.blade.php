@@ -1,5 +1,6 @@
 <table class="table table-condensed">
     <tr class="">
+        <th style="width:70px;text-align:center">Icon</th>
         {!! tableHeader('validation.attributes.title') !!}
         {!! tableHeader('validation.attributes.imei') !!}
         {!! tableHeader('global.online', 'style="text-align:center"') !!}
@@ -12,6 +13,16 @@
 @if (count($items))
     @foreach ($items as $device)
         <tr>
+            <td style="text-align:center">
+                @if ($device->icon && $device->icon->path && $device->icon->type !== 'arrow')
+                    <img src="{{ asset($device->icon->path) }}" alt="" title="ID {{ $device->icon_id }}" style="max-width:28px;max-height:34px;">
+                @elseif ($device->icon)
+                    <i class="ico ico-object-arrow" title="ID {{ $device->icon_id }} (arrow)" style="font-size:18px;color:#6b7280"></i>
+                @else
+                    <span style="color:#9ca3af">-</span>
+                @endif
+                <div style="font-size:10px;color:#9ca3af;line-height:1.2">{{ $device->icon_id ? 'ID ' . $device->icon_id : '' }}</div>
+            </td>
             <td>{{ $device->name }}</td>
             <td>{{ $device->imei }}</td>
             <td style="text-align: center">
@@ -40,7 +51,7 @@
     @endforeach
 @else
     <tr>
-        <td class="no-data" colspan="5">
+        <td class="no-data" colspan="6">
             {{ trans('admin.no_data') }}
         </td>
     </tr>

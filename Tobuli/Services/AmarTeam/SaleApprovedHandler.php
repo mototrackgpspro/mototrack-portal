@@ -620,7 +620,7 @@ class SaleApprovedHandler
      * (sent last, in the same queue, so the device gets it after its server / APN setup). Never fails the webhook:
      * the user and device are already saved, the status tells Amar Team what happened.
      */
-    private function sendActivation(Device $device, array $data, User $admin): string
+    public function sendActivation(Device $device, array $data, User $admin, bool $sendNow = true): string
     {
         if (empty($data['sim'])) {
             return $this->logNotSent($device, $admin, null, 'skipped: the sale has no SIM');
@@ -674,7 +674,7 @@ class SaleApprovedHandler
                     'config'   => $config,
                     'user'     => $admin,
                     'source'   => 'Amar Team',
-                    'send_now' => true,
+                    'send_now' => $sendNow,
                 ]);
         } catch (ValidationException $e) {
             return $this->logNotSent($device, $admin, $config, 'failed: ' . implode(' ', $e->getErrors()->all()), $commands);

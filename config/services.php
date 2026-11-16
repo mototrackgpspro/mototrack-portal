@@ -36,6 +36,12 @@ return [
         'acting_user_id' => env('AMAR_TEAM_ACTING_USER_ID'),   // admin used to create users / devices (default: first admin)
         'device_config_id' => env('AMAR_TEAM_DEVICE_CONFIG_ID'), // activation commands when brand / model do not match
 
+        // device.updated: how Amar Team's expiry_date is applied. extend (default) = only a future date later than the
+        // portal's own expiry; set = exactly as sent (a past date expires the device and the customer's account); off = ignored
+        'device_expiry_mode' => env('AMAR_TEAM_DEVICE_EXPIRY_MODE', 'extend'),
+        // device.updated: send the setup SMS (APN + server address) to a device that has never connected (once a day per device)
+        'device_server_sms' => env('AMAR_TEAM_DEVICE_SERVER_SMS', true),
+
         // Device icon for a NEW device from a sale that has no icon_id: the sale's device.vehicle.type -> icon picture
         // (path under public/). Types are matched lower-case with spaces / dashes as "_". Unlisted types keep the default.
         'vehicle_type_icons' => [

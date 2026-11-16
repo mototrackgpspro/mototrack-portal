@@ -2,11 +2,13 @@
 
 namespace Tobuli\Services\AmarTeam;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Tobuli\Entities\Device;
 use Tobuli\Entities\DeviceIcon;
 use Tobuli\Entities\DevicePlan;
 use Tobuli\Entities\User;
+use Tobuli\Services\DeviceActivationLog;
 use Tobuli\Services\DeviceUsersService;
 use Tobuli\Services\PermissionService;
 use Tobuli\Services\UserClientService;
@@ -21,7 +23,18 @@ use Tobuli\Services\UserService;
  *    `customer_account.username`. When there is none, the user is made from `customer_account`.
  * 3. When the device belongs to other customers, it is moved: detached from them, attached to the new user.
  *    Admin users stay attached. History, position and expiry stay with the device.
- * 4. plan, icon, vehicle number and active / inactive are applied. monthly_fee is not stored (the plan holds the price).
+ * 4. plan, icon, vehicle number, SIM number and active / inactive are applied. monthly_fee is not stored (the plan holds the price).
+ * 5. expiry_date (Amar Team: the customer's bill day) is applied by services.amar_team.device_expiry_mode:
+ *      extend (default): only a FUTURE date that is later than the portal's expiry. A date in the past, or earlier than
+ *                        the portal's expiry, is skipped: setting it would switch off a running device (and, through
+ *                        Device::boot, the customer's account date) that may be paid for. Payments set the expiry through
+ *                        device.renewed.
+ *      set:              the date is set exactly as sent, also in the past or earlier (the device then expires).
+ *      off:              the date is ignored.
+ * 6. After the commit: when the device has a SIM but has NEVER connected to the server (the "Not connected" text of the
+ *    device list) a setup SMS is sent (APN + server address, same as the sale's activation SMS) so the tracker points at
+ *    this server. A connected device is skipped. At most one setup SMS per device every 24 hours; switch off with
+ *    services.amar_team.device_server_sms = false. The result is returned as `command_status`.
  *
  * Safe to repeat: the same data again changes nothing.
  */
@@ -55,6 +68,7 @@ class DeviceUpdateHandler
             [$user, $userCreated] = $this->findOrCreateUser($data);
             $moved = $this->moveDevice($device, $user, $admin);
             $planStatus = $this->applyFields($device, $user, $data);
+            $expiryStatus = $this->applyExpiry($device, $data);
 
             commitTransaction();
         } catch (\Throwable $e) {
@@ -63,12 +77,17 @@ class DeviceUpdateHandler
             throw $e;
         }
 
+        // after the commit: everything above is saved, so a problem with the SMS never undoes it
+        $serverSms = $this->sendServerSetupSms($device, $data, $admin);
+
         return [
-            'user_id'      => (string) $user->id,
-            'device_id'    => (string) $device->id,
-            'user_created' => $userCreated,
-            'moved'        => $moved,
-            'plan_status'  => $planStatus,
+            'user_id'        => (string) $user->id,
+            'device_id'      => (string) $device->id,
+            'user_created'   => $userCreated,
+            'moved'          => $moved,
+            'plan_status'    => $planStatus,
+            'expiry_status'  => $expiryStatus,
+            'command_status' => mb_substr($serverSms, 0, 250),   // the webhook log column holds 255 characters
         ];
     }
 
@@ -96,6 +115,9 @@ class DeviceUpdateHandler
         $planId = $device['plan_id'] ?? null;
         $iconId = $device['icon_id'] ?? null;
 
+        // brand / model / SIM operator: only used to pick the setup SMS (not part of Amar Team's change hash)
+        $activation = is_array($payload['activation'] ?? null) ? $payload['activation'] : [];
+
         return [
             'imei'     => $imei,
             'code'     => $code,
@@ -107,7 +129,33 @@ class DeviceUpdateHandler
             'icon_id'  => is_numeric($iconId) && (int) $iconId > 0 ? (int) $iconId : null,
             'vehicle'  => trim((string) ($device['vehicle_number'] ?? '')),
             'status'   => in_array($device['status'] ?? null, ['active', 'inactive'], true) ? $device['status'] : null,
+            'sim'      => $this->cleanSim($device['sim_number'] ?? null),
+            'expiry'   => $this->cleanDate($device['expiry_date'] ?? null),
+            'brand'    => trim((string) ($activation['brand'] ?? '')),
+            'model'    => trim((string) ($activation['model'] ?? ($device['model'] ?? ''))),
+            'operator' => trim((string) ($activation['sim_operator'] ?? '')),
         ];
+    }
+
+    /** SIM number like 01XXXXXXXXX ('' = none or not a Bangladeshi number: the portal's SIM is left alone) */
+    private function cleanSim($value): string
+    {
+        $sim = preg_replace('/\D+/', '', (string) $value);
+
+        if (strlen($sim) === 13 && strpos($sim, '880') === 0) {
+            $sim = '0' . substr($sim, 3);
+        }
+
+        return preg_match('/^01\d{9}$/', $sim) ? $sim : '';
+    }
+
+    /** Y-m-d or null (an empty or bad value is ignored, never an error) */
+    private function cleanDate($value)
+    {
+        $value = trim((string) $value);
+        $date = \DateTime::createFromFormat('Y-m-d', $value);
+
+        return $date && $date->format('Y-m-d') === $value ? $value : null;
     }
 
     private function findOrCreateUser(array $data): array
@@ -230,6 +278,11 @@ class DeviceUpdateHandler
             $fields['icon_id'] = $data['icon_id'];
         }
 
+        // the SIM inside the device (an empty value never wipes the portal's SIM)
+        if ($data['sim'] !== '' && $data['sim'] !== trim((string) $device->sim_number)) {
+            $fields['sim_number'] = $data['sim'];
+        }
+
         if ($data['status'] === 'inactive') {
             $fields['active'] = false;
         } elseif ($data['status'] === 'active' && (! $device->expiration_date || strtotime($device->expiration_date) > time())) {
@@ -255,6 +308,97 @@ class DeviceUpdateHandler
         $user->devicePlans()->syncWithoutDetaching([$plan->id]);
 
         return 'set: ' . $plan->title;
+    }
+
+    /** The expiry date from Amar Team: see the class comment, point 5. Returns what happened, for the webhook log. */
+    private function applyExpiry(Device $device, array $data): string
+    {
+        if ($data['expiry'] === null) {
+            return 'not_requested';
+        }
+
+        $mode = config('services.amar_team.device_expiry_mode', 'extend');
+
+        if ($mode === 'off') {
+            return 'skipped: expiry sync is switched off';
+        }
+
+        $expiration = $data['expiry'] . ' 23:59:59';
+        $current = $device->expiration_date;   // null = the device has no expiry date
+
+        if ($current && strcmp($current, $expiration) === 0) {
+            return 'same: ' . $expiration;
+        }
+
+        if ($mode !== 'set') {
+            if (strtotime($expiration) <= time()) {
+                return "skipped: {$data['expiry']} is in the past, the portal keeps its expiry";
+            }
+
+            if ($current && strcmp($current, $expiration) > 0) {
+                return "skipped: the portal expiry {$current} is later";
+            }
+        }
+
+        // set directly: this is not a renewal (no "subscription renewed" event) and the device is not re-enabled here
+        $device->setExpirationDate($expiration);
+
+        return 'set: ' . $expiration;
+    }
+
+    /**
+     * A device that has never connected gets the setup SMS (APN + server address) so it points at this server.
+     * Never throws: returns a short status for the webhook log (queued... / skipped: ... / failed: ...).
+     */
+    private function sendServerSetupSms(Device $device, array $data, User $admin): string
+    {
+        if (! config('services.amar_team.device_server_sms', true)) {
+            return 'not_requested';
+        }
+
+        try {
+            $device = Device::with('traccar')->find($device->id);   // fresh: the SIM saved above and the tracker times
+
+            if (! $device) {
+                return 'skipped: device not found';
+            }
+
+            if (trim((string) $device->sim_number) === '') {
+                return 'skipped: the device has no SIM number';
+            }
+
+            if (! $device->active) {
+                return 'skipped: the device is switched off';
+            }
+
+            // the same test as the "Not connected" text of the device list: no position and no ack ever received
+            $time = max($device->getTime(), $device->getAckTime());
+
+            if (! empty($time) && substr((string) $time, 0, 4) !== '0000') {
+                return 'skipped: the device is connected';
+            }
+
+            // one setup SMS per device per day (every push of the same device would otherwise send it again)
+            if (DeviceActivationLog::ensureTable()
+                && DB::table(DeviceActivationLog::TABLE)
+                    ->where('imei', $device->imei)
+                    ->where('source', 'Amar Team')
+                    ->where('created_at', '>=', date('Y-m-d H:i:s', time() - 86400))
+                    ->exists()) {
+                return 'skipped: a setup SMS was already sent in the last 24 hours';
+            }
+
+            // queued (the "send" queue worker of the scheduler sends them one after the other): a web worker is never held
+            // for the SMS delays, even when many devices are pushed in a row
+            return app(SaleApprovedHandler::class)->sendActivation($device, [
+                'sim'    => ['number' => $device->sim_number, 'operator' => $data['operator']],
+                'device' => ['brand' => $data['brand'], 'model' => $data['model'], 'sos_numbers' => []],
+            ], $admin, false);
+        } catch (\Throwable $e) {
+            Log::error('AmarTeamWebhook device setup SMS: ' . $e->getMessage(), ['imei' => $data['imei']]);
+
+            return 'failed: ' . $e->getMessage();
+        }
     }
 
     private function actingAdmin(): User
