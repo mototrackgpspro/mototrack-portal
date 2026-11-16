@@ -61,8 +61,26 @@
             var id = selected();
             try { if (id) app.devices.select(id); } catch (e) {}   // same call as clicking the selected row again
         });
+        // while one vehicle is selected: zoom to it once (so it is not hidden inside a cluster) and let it slide
+        // smoothly between updates (Leaflet slideTo, same as the "device move animation" plugin), only for that time
+        var animateDefault = null, zoomedFor = null;
         setInterval(function () {
-            document.body.classList.toggle('mt-isolate', !!selected());
+            var id = selected();
+            document.body.classList.toggle('mt-isolate', !!id);
+            if (!window.app || !app.settings || !app.map) return;
+
+            if (animateDefault === null) animateDefault = !!app.settings.animateDeviceMove;
+            app.settings.animateDeviceMove = id ? true : animateDefault;
+
+            if (!id) { zoomedFor = null; return; }
+            if (zoomedFor === id) return;
+            try {
+                var device = app.devices.get(id);
+                if (device && device.getLatLng && device.getLatLng()) {
+                    zoomedFor = id;
+                    app.map.setView(device.getLatLng(), Math.max(app.map.getZoom(), 16));
+                }
+            } catch (e) {}
         }, 400);
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

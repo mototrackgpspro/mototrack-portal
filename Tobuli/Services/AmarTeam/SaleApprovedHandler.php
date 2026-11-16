@@ -627,7 +627,8 @@ class SaleApprovedHandler
         }
 
         $sosCommand = $this->sosCommand($data['device']['sos_numbers']);
-        $config = $this->findDeviceConfig($data['device']['brand'], $data['device']['model']);
+        $config = $this->namedDeviceConfig($data['device']['brand'], $data['device']['model'],
+            $this->findDeviceConfig($data['device']['brand'], $data['device']['model']));
         $commands = [];
         $apnData = [];
         $note = '';
@@ -709,6 +710,48 @@ class SaleApprovedHandler
     private function sosCommand(array $numbers): ?string
     {
         return $numbers ? 'SOS,A,' . implode(',', $numbers) . '#' : null;
+    }
+
+    /**
+     * Amar Team brand / model with no configuration of that exact name yet: create it in Setup -> Device configuration
+     * with the commands of the configuration that was matched, so the next sale finds it by name and it can be edited there.
+     */
+    private function namedDeviceConfig(string $brand, string $model, ?DeviceConfig $match): ?DeviceConfig
+    {
+        $brand = trim($brand);
+        $model = trim($model);
+
+        if (! $match || $brand === '' || $model === '') {
+            return $match;
+        }
+
+        if (strtolower(trim($match->brand)) === strtolower($brand) && strtolower(trim($match->model)) === strtolower($model)) {
+            return $match;
+        }
+
+        try {
+            $named = DeviceConfig::where('brand', $brand)->where('model', $model)->first();   // may exist but be inactive
+
+            if ($named && ! $named->active) {
+                return $match;   // switched off on purpose in Setup: keep it off
+            }
+
+            if (! $named) {
+                $named = DeviceConfig::create([
+                    'brand'    => $brand,
+                    'model'    => $model,
+                    'commands' => $match->commands,
+                    'edited'   => 1,   // ours: never replaced by vendor updates
+                    'active'   => 1,
+                ]);
+            }
+
+            return $named;
+        } catch (\Throwable $e) {
+            Log::warning('AmarTeamWebhook device config create: ' . $e->getMessage());
+
+            return $match;
+        }
     }
 
     private function findDeviceConfig(string $brand, string $model): ?DeviceConfig
