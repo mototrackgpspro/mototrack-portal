@@ -18,7 +18,9 @@ use Tobuli\Services\UserService;
  * Amar Team "device.updated" / "device.transferred": a device was changed (plan, icon, vehicle, status) or given to
  * another customer in Amar Team.
  *
- * 1. The device is found by IMEI (404 when it is not in the portal).
+ * 1. The device is found by IMEI. When it is not in the portal: 404, unless services.amar_team.device_create_missing
+ *    (AMAR_TEAM_DEVICE_CREATE_MISSING=true) is on: then the customer and the device are made first through the sale
+ *    handler (an existing customer / device is reused, never duplicated; no activation SMS from there, step 6 sends it).
  * 2. The customer who has it NOW (`customer`) is found by customer code (username), then by phone, then by
  *    `customer_account.username`. When there is none, the user is made from `customer_account`.
  * 3. When the device belongs to other customers, it is moved: detached from them, attached to the new user.
@@ -53,6 +55,14 @@ class DeviceUpdateHandler
     {
         $data = $this->validate($payload);
 
+        // Device not in the portal yet: make it (and its customer, when missing) like a sale. A device that is already
+        // here is never made again. Off by default (see the class comment).
+        $deviceCreated = false;
+        if (config('services.amar_team.device_create_missing', false) && ! Device::where('imei', $data['imei'])->exists()) {
+            $this->createMissingDevice($payload, $data);   // own transaction, like a sale
+            $deviceCreated = true;
+        }
+
         $admin = $this->actingAdmin();
         setActingUser($admin);
 
@@ -84,11 +94,44 @@ class DeviceUpdateHandler
             'user_id'        => (string) $user->id,
             'device_id'      => (string) $device->id,
             'user_created'   => $userCreated,
+            'device_created' => $deviceCreated,
             'moved'          => $moved,
             'plan_status'    => $planStatus,
             'expiry_status'  => $expiryStatus,
             'command_status' => mb_substr($serverSms, 0, 250),   // the webhook log column holds 255 characters
         ];
+    }
+
+    /**
+     * Make a missing device through the sale handler (customer found by phone or made, device made, plan applied).
+     * No activation SMS is requested here: sendServerSetupSms() below sends it (queued, once per 24 hours, only when the
+     * tracker has never connected). Throws a WebhookException (bad phone, IMEI not 15 digits ...): the message is shown in
+     * Amar Team next to the device.
+     */
+    private function createMissingDevice(array $payload, array $data): void
+    {
+        $device   = is_array($payload['device'] ?? null) ? $payload['device'] : [];
+        $customer = is_array($payload['customer'] ?? null) ? $payload['customer'] : [];
+        $account  = is_array($payload['customer_account'] ?? null) ? $payload['customer_account'] : [];
+
+        $customer['phone']   = $data['phone'] !== '' ? $data['phone'] : ($account['phone'] ?? null);
+        $customer['name']    = $customer['name'] ?? ($account['name'] ?? null);
+        $customer['address'] = $customer['address'] ?? ($account['address'] ?? null);
+
+        app(SaleApprovedHandler::class)->handle([
+            'customer' => $customer,
+            'account'  => $account ?: null,
+            'device'   => [
+                'imei'    => $data['imei'],
+                'plan_id' => $data['plan_id'],
+                'icon_id' => $data['icon_id'],
+                'brand'   => $data['brand'],
+                'model'   => $data['model'],
+                'vehicle' => ['number' => $data['vehicle']],
+            ],
+            'sim'      => $data['sim'] !== '' ? ['number' => $data['sim'], 'operator' => $data['operator']] : null,
+            'actions'  => ['create_user' => true, 'create_device' => true, 'send_activation_command' => false],
+        ]);
     }
 
     private function validate(array $payload): array

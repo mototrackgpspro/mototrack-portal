@@ -39,6 +39,8 @@ return [
         // device.updated: how Amar Team's expiry_date is applied. extend (default) = only a future date later than the
         // portal's own expiry; set = exactly as sent (a past date expires the device and the customer's account); off = ignored
         'device_expiry_mode' => env('AMAR_TEAM_DEVICE_EXPIRY_MODE', 'extend'),
+        // device.updated: make a device (and its customer) that is not in the portal yet, like a sale (false = answer 404)
+        'device_create_missing' => env('AMAR_TEAM_DEVICE_CREATE_MISSING', false),
         // device.updated: send the setup SMS (APN + server address) to a device that has never connected (once a day per device)
         'device_server_sms' => env('AMAR_TEAM_DEVICE_SERVER_SMS', true),
 

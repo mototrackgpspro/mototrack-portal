@@ -40,6 +40,8 @@
             {!! tableHeader('Warranty') !!}
             {!! tableHeader('Payment Status') !!}
             {!! tableHeader('Payment') !!}
+            {!! tableHeaderSort($items->sorting, 'devices.created_at', 'Created at') !!}
+            {!! tableHeaderSort($items->sorting, 'devices.updated_at', 'Updated at') !!}
             {!! tableHeader('admin.actions', 'style="text-align: right;"') !!}
         </tr>
         </thead>
@@ -203,6 +205,9 @@
                         <td></td>
                     @endif
 
+                    <td style="white-space:nowrap;">{{ $item->created_at ? Formatter::time()->human($item->created_at) : '-' }}</td>
+                    <td style="white-space:nowrap;">{{ $item->updated_at ? Formatter::time()->human($item->updated_at) : '-' }}</td>
+
                     {{-- MotoTrack: every action as an icon button in the row (no dropdown); hover shows the name --}}
                     <td class="actions mt-row-actions">
                         <div class="mt-act-row">
@@ -246,7 +251,7 @@
             @endforeach
         @else
             <tr class="">
-                <td class="no-data" colspan="15">
+                <td class="no-data" colspan="17">
                     {!! trans('admin.no_data') !!}
                 </td>
             </tr>
