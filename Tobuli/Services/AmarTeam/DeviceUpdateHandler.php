@@ -33,7 +33,10 @@ use Tobuli\Services\UserService;
  *                        device.renewed.
  *      set:              the date is set exactly as sent, also in the past or earlier (the device then expires).
  *      off:              the date is ignored.
- * 6. After the commit: when the device has a SIM but has NEVER connected to the server (the "Not connected" text of the
+ * 6. region / sub region: a customer who has NO region yet gets the one of his Amar Team zone / sub zone (the portal ids
+ *    when the zone is linked, else found or made by name, same as a sale). A customer who already has a region is never moved
+ *    (Regional Heads see customers by region); admin users are skipped.
+ * 7. After the commit: when the device has a SIM but has NEVER connected to the server (the "Not connected" text of the
  *    device list) a setup SMS is sent (APN + server address, same as the sale's activation SMS) so the tracker points at
  *    this server. A connected device is skipped. At most one setup SMS per device every 24 hours; switch off with
  *    services.amar_team.device_server_sms = false. The result is returned as `command_status`.
@@ -78,6 +81,7 @@ class DeviceUpdateHandler
             [$user, $userCreated] = $this->findOrCreateUser($data);
             $moved = $this->moveDevice($device, $user, $admin);
             $planStatus = $this->applyFields($device, $user, $data);
+            $regionStatus = $this->applyRegion($user, $data);
             $expiryStatus = $this->applyExpiry($device, $data);
 
             commitTransaction();
@@ -98,6 +102,7 @@ class DeviceUpdateHandler
             'moved'          => $moved,
             'plan_status'    => $planStatus,
             'expiry_status'  => $expiryStatus,
+            'region_status'  => $regionStatus,
             'command_status' => mb_substr($serverSms, 0, 250),   // the webhook log column holds 255 characters
         ];
     }
@@ -132,6 +137,34 @@ class DeviceUpdateHandler
             'sim'      => $data['sim'] !== '' ? ['number' => $data['sim'], 'operator' => $data['operator']] : null,
             'actions'  => ['create_user' => true, 'create_device' => true, 'send_activation_command' => false],
         ]);
+    }
+
+    /**
+     * Give a customer with no region the region / sub region of his Amar Team zone (the work is done by the sale handler,
+     * so a zone is matched / made exactly like a sale). A region that is already set is never changed.
+     */
+    private function applyRegion(User $user, array $data): string
+    {
+        if ($user->isAdmin()) {
+            return 'skipped: admin user';
+        }
+
+        if (! empty($user->region_id)) {
+            return 'skipped: the customer already has a region';
+        }
+
+        if (! $data['region_id'] && $data['zone'] === '') {
+            return 'skipped: the customer has no zone in Amar Team';
+        }
+
+        app(SaleApprovedHandler::class)->applyRegion($user, [
+            'region_id'     => $data['region_id'],
+            'sub_region_id' => $data['sub_region_id'],
+            'zone'          => $data['zone'],
+            'sub_zone'      => $data['sub_zone'],
+        ]);
+
+        return $user->region_id ? 'set: region #' . $user->region_id : 'skipped: no region found';
     }
 
     private function validate(array $payload): array
@@ -177,6 +210,10 @@ class DeviceUpdateHandler
             'brand'    => trim((string) ($activation['brand'] ?? '')),
             'model'    => trim((string) ($activation['model'] ?? ($device['model'] ?? ''))),
             'operator' => trim((string) ($activation['sim_operator'] ?? '')),
+            'region_id'     => is_numeric($customer['portal_region_id'] ?? null) && (int) $customer['portal_region_id'] > 0 ? (int) $customer['portal_region_id'] : null,
+            'sub_region_id' => is_numeric($customer['portal_sub_region_id'] ?? null) && (int) $customer['portal_sub_region_id'] > 0 ? (int) $customer['portal_sub_region_id'] : null,
+            'zone'          => mb_substr(trim((string) ($customer['zone'] ?? '')), 0, 191),
+            'sub_zone'      => mb_substr(trim((string) ($customer['sub_zone'] ?? '')), 0, 191),
         ];
     }
 
