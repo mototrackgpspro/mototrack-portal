@@ -59,6 +59,9 @@ class VehicleDetailsTransformer extends BaseTransformer {
             'power_voltage'       => $this->parameterNumber($device, 'power'),
             'battery_voltage'     => $this->parameterNumber($device, 'battery'),
             'battery_level'       => $this->parameterNumber($device, 'batteryLevel'),
+            // MotoTrack: the tracker's SIM signal strength (Traccar attribute 'rssi': GT06 sends 0-4). Only the strength;
+            // the SIM serial (iccid) and the cell tower are never sent to the app.
+            'signal_rssi'         => $this->parameterNumber($device, 'rssi'),
 
             // travel
             'today_travel'        => Formatter::distance()->format($device->getSumDistance($this->getTodayFrom())),
