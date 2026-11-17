@@ -34,6 +34,19 @@
                             'data-filter' => 'true']) !!}
                 </div>
                 <div class="form-group">
+                    {!! Form::select('search_subject_type', $subjectTypes, $input['search_subject_type'] ?? null, [
+                            'class' => 'form-control',
+                            'title' => trans('front.type'),
+                            'data-filter' => 'true']) !!}
+                </div>
+                <div class="form-group" style="width: 160px">
+                    {!! Form::select('search_zone', $regions, $input['search_zone'] ?? null, [
+                            'class' => 'form-control',
+                            'title' => 'Zone',
+                            'data-live-search' => 'true',
+                            'data-filter' => 'true']) !!}
+                </div>
+                <div class="form-group">
                     {!! Form::select('search_descriptions[]', $descriptions, $items->sorting['descriptions'] ?? null, [
                             'class' => 'form-control',
                             'multiple' => 'multiple',

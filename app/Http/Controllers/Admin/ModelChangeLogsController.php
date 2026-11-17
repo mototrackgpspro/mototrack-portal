@@ -9,6 +9,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\View as FacadeView;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Tobuli\Entities\ModelChangeLog;
+use Tobuli\Entities\Region;
 use Tobuli\Entities\User;
 use Tobuli\Exporters\EntityManager\ModelChangeLog\ExportManager;
 use Tobuli\Helpers\Formatter\Facades\Formatter;
@@ -45,9 +46,11 @@ class ModelChangeLogsController extends BaseController
         $items->sorting['descriptions'] = $descriptions;
 
         $descriptions = $this->getDescriptions();
+        $subjectTypes = $this->getSubjectTypes();
+        $regions = Region::orderBy('title')->pluck('title', 'id')->prepend('All zones', '')->all();
 
         return FacadeView::make('admin::ModelChangeLogs.' . ($request->ajax() ? 'table' : 'index'))
-            ->with(compact('items', 'input', 'descriptions'));
+            ->with(compact('items', 'input', 'descriptions', 'subjectTypes', 'regions'));
     }
 
     public function export(Request $request): BinaryFileResponse
@@ -77,6 +80,8 @@ class ModelChangeLogsController extends BaseController
         $descriptions = $input['search_descriptions'] ?? [];
         $dateFrom = $input['search_date_from'] ?? null;
         $dateTo = $input['search_date_to'] ?? null;
+        $subjectType = $input['search_subject_type'] ?? '';   // 'device' | 'user'
+        $zone = $input['search_zone'] ?? '';                   // region id of the customer the change is about
 
         $query = ModelChangeLog::with(['subject', 'causer'])->search($searchPhrase);
 
@@ -98,6 +103,32 @@ class ModelChangeLogsController extends BaseController
                         $query->where('subject_id', $subjectId);
                     });
                 }
+            });
+        }
+
+        // subject type: device / user
+        if ($subjectType) {
+            $query->where('subject_type', $subjectType);
+        }
+
+        // zone: the change is about a device whose owner, or a user, is in this region
+        if ($zone) {
+            $zone = (int) $zone;
+            $query->where(function (Builder $query) use ($zone) {
+                $query->where(function (Builder $q) use ($zone) {
+                    $q->where('subject_type', 'user')
+                        ->whereIn('subject_id', function ($sub) use ($zone) {
+                            $sub->select('id')->from('users')->where('region_id', $zone);
+                        });
+                })->orWhere(function (Builder $q) use ($zone) {
+                    $q->where('subject_type', 'device')
+                        ->whereIn('subject_id', function ($sub) use ($zone) {
+                            $sub->select('user_device_pivot.device_id')
+                                ->from('user_device_pivot')
+                                ->join('users', 'users.id', '=', 'user_device_pivot.user_id')
+                                ->where('users.region_id', $zone);
+                        });
+                });
             });
         }
 
@@ -145,6 +176,11 @@ class ModelChangeLogsController extends BaseController
                 ->prepend(trans('front.nothing_selected'), '')
                 ->all();
         });
+    }
+
+    private function getSubjectTypes(): array
+    {
+        return ['' => 'All types', 'device' => 'Device', 'user' => 'User'];
     }
 
     private function getDescriptions(): array
