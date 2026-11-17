@@ -207,10 +207,10 @@
 
                             <div class="input-group">
                                 <div class="checkbox input-group-btn">
-                                    {!! Form::checkbox('enable_devices_limit', 1, (!is_null($objects_limit) || !is_null(settings('main_settings.devices_limit'))), !is_null($objects_limit) ? ['disabled' => 'disabled'] : []) !!}
+                                    {!! Form::checkbox('enable_devices_limit', 1, true, !is_null($objects_limit) ? ['disabled' => 'disabled'] : []) !!}
                                     {!! Form::label(null, null) !!}
                                 </div>
-                                {!! Form::text('devices_limit', settings('main_settings.devices_limit'), ['class' => 'form-control']) !!}
+                                {!! Form::text('devices_limit', settings('main_settings.devices_limit') ?: 10, ['class' => 'form-control']) !!}
                             </div>
                             @if (!is_null($objects_limit))
                                 <div class="help-block"> {{ trans('front.maximum_of_objects').': '.$objects_limit }}</div>

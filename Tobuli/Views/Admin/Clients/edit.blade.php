@@ -209,7 +209,8 @@
                                         {!! Form::checkbox('enable_devices_limit', 1, (!is_null($objects_limit) || !is_null($item->devices_limit)), !is_null($objects_limit) ? ['disabled' => 'disabled'] : []) !!}
                                         {!! Form::label(null, null) !!}
                                     </div>
-                                    {!! Form::text('devices_limit', $item->devices_limit, ['class' => 'form-control']) !!}
+                                    {{-- MotoTrack: the device limit is set only when adding; view-only here (still submitted, so the saved limit is kept) --}}
+                                    {!! Form::text('devices_limit', $item->devices_limit, ['class' => 'form-control', 'readonly' => 'readonly']) !!}
                                 </div>
                                 @if (!is_null($objects_limit))
                                     <div class="help-block"> {{ trans('front.maximum_of_objects').': '.$objects_limit }}</div>

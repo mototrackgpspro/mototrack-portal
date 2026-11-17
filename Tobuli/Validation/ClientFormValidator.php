@@ -32,7 +32,7 @@ class ClientFormValidator extends Validator {
             'available_maps' => 'required|array',
             'group_id' => 'in:1,2,3,4,5,6,7,8,9',
             'role_id' => 'in:1,2,3,4,5,6,7,8,9',
-            'devices_limit' => 'required_if:enable_devices_limit,1|integer',
+            // MotoTrack: the device limit is set only when adding a user, so it is not validated on edit
             'expiration_date' => 'required_if:enable_expiration_date,1|date',
             'default_login_methods' => 'boolean',
             'login_methods' => 'array',
