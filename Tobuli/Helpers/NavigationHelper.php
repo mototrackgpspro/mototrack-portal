@@ -10,16 +10,10 @@ function getNavigation() {
             ->accessibleDevices()
             ->count('devices.id');
 
-        $online_devices = Auth::User()
-            ->accessibleDevices()
-            ->online(config('tobuli.device_offline_minutes'))
-            ->count('devices.id');
-
         $total_users = \Tobuli\Entities\User::userAccessible(Auth::User())->count();
 
         return [
             'total_devices'  => $total_devices,
-            'online_devices' => $online_devices,
             'total_users'    => $total_users
         ];
     });
@@ -47,7 +41,7 @@ function getNavigation() {
     #Objects
     if (Auth::User()->can('view', new \Tobuli\Entities\Device())) {
         $items[] = [
-            'title' => '<i class="icon device"></i> ' . '<span class="text">' . 'Devices' . ' (' . Arr::get($stats, 'online_devices', 0) . '/' . Arr::get($stats, 'total_devices', 0) . ')</span>',
+            'title' => '<i class="icon device"></i> ' . '<span class="text">' . 'Devices' . ' (' . Arr::get($stats, 'total_devices', 0) . ')</span>', // MotoTrack: one count only (total)
             'route' => 'admin.objects.index',
             'childs' => []
         ];
