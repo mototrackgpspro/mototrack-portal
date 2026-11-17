@@ -75,12 +75,22 @@ class SendEventsCommand extends Command
                     continue;
                 }
 
-                if ($item->user)
-                    setActingUser($item->user);
+                // MotoTrack: the alert's user was deleted - nobody to notify. Without this the worker crashed on
+                // the same item after every restart and no alert was sent for anyone.
+                if (!$item->user) {
+                    $item->delete();
+                    continue;
+                }
 
+                setActingUser($item->user);
 
-                foreach ($item->channels as $channel => $receiver)
-                    $this->toChannel($channel, $receiver, $item);
+                // MotoTrack: one broken alert must never stop the worker - log it, drop it, go on with the rest
+                try {
+                    foreach ($item->channels as $channel => $receiver)
+                        $this->toChannel($channel, $receiver, $item);
+                } catch (\Throwable $e) {
+                    \Log::warning('events:check skipped send_queue #' . $item->id . ': ' . $e->getMessage());
+                }
 
                 $item->delete();
             }
