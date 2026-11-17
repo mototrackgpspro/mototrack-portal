@@ -46,9 +46,15 @@
                         }
                     @endphp
                     <td>
+                        @if ($item->trashed())
+                            {{-- MotoTrack: deleted user --}}
+                            <span class="u-pill off" title="{{ $item->deleted_reason }}">Deleted</span>
+                            <span class="u-sub" style="font-size:11px;color:#6b7280;">{{ $item->deleted_at ? \Carbon\Carbon::parse($item->deleted_at)->format('Y-m-d H:i') : '' }}</span>
+                        @else
                         <span class="u-pill {{ $item->active ? 'on' : 'off' }}">
                             {{ $item->active ? trans('validation.attributes.active') : 'Inactive' }}
                         </span>
+                        @endif
                     </td>
                     <td>
                         <div class="u-user">
@@ -105,10 +111,19 @@
                     </td>
                     <td class="actions">
                         @php
-                            $canEdit = auth()->user()->can('edit', $item);
-                            $canLogin = auth()->user()->can('login_as', $item);
-                            $canRemove = auth()->user()->id != $item->id && auth()->user()->can('remove', $item);
+                            $isDeleted = $item->trashed();
+                            $canEdit = !$isDeleted && auth()->user()->can('edit', $item);
+                            $canLogin = !$isDeleted && auth()->user()->can('login_as', $item);
+                            $canRemove = !$isDeleted && auth()->user()->id != $item->id && auth()->user()->can('remove', $item);
+                            $canRestore = $isDeleted && auth()->user()->can('remove', $item);
                         @endphp
+
+                        @if($canRestore)
+                            {{-- MotoTrack: bring a deleted user back --}}
+                            <a href="javascript:" class="btn btn-xs btn-success js-user-restore" data-url="{{ route('admin.clients.restore', $item->id) }}" style="border-radius:8px;">
+                                <i class="fa fa-undo"></i> Restore
+                            </a>
+                        @endif
 
                         @if($canEdit || $canLogin || $canRemove)
                             <div class="btn-group dropdown droparrow" data-position="fixed">

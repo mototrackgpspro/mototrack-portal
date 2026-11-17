@@ -59,7 +59,7 @@ if [ -n "$BAD" ]; then
 fi
 if [ -n "$BAD" ]; then
     repair_app
-    supervisorctl restart gpswox-insert 'mototrack-events:*' >/dev/null
+    supervisorctl restart 'gpswox-insert:*' 'mototrack-events:*' >/dev/null
     sleep 5
     if [ -n "$(bad_workers)" ]; then
         ERR=$(tail -n 5 "$APP/storage/logs/insert.log" | grep -v '^\s*$' | tail -n 2)
@@ -76,7 +76,7 @@ LAST=$(php artisan tinker --execute="echo \Tobuli\Entities\Device::query()->join
 if [ -n "$LAST" ]; then
     AGE=$(( ( $(date -u +%s) - $(date -u -d "$LAST" +%s 2>/dev/null || echo 0) ) / 60 ))
     if [ "$AGE" -gt "$STALE_MIN" ]; then
-        supervisorctl restart gpswox-insert 'mototrack-events:*' >/dev/null
+        supervisorctl restart 'gpswox-insert:*' 'mototrack-events:*' >/dev/null
         alert_once "No new positions for ${AGE} min (last: $LAST UTC) - workers restarted"
     fi
 fi

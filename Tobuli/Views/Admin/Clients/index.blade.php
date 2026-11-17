@@ -151,6 +151,10 @@
                 <div class="form-group search">
                     {!! Form::text('search_device', null, ['class' => 'form-control', 'placeholder' => trans('admin.search_device_imei'), 'data-filter' => 'true']) !!}
                 </div>
+                {{-- MotoTrack: show deleted users --}}
+                <div class="form-group" style="width:170px;">
+                    {!! Form::select('deleted', ['' => 'Current users', 'only' => 'Deleted users', 'with' => 'All users'], null, ['class' => 'form-control', 'data-filter' => 'true', 'id' => 'users-deleted-filter']) !!}
+                </div>
             </div>
         </div>
 
@@ -162,6 +166,24 @@
 
 @section('javascript')
 <script>
+    // MotoTrack: deleted users filter + restore
+    $(document).on('change', '#users-deleted-filter', function () {
+        tables.get('table_{{ $section }}');
+    });
+    $(document).on('click', '.js-user-restore', function (e) {
+        e.preventDefault();
+        if (!confirm('Restore this user? The account will be active again.')) return;
+        $.ajax({
+            url: $(this).data('url'),
+            type: 'POST',
+            data: { _token: '{{ csrf_token() }}' },
+            success: function () { tables.get('table_{{ $section }}'); },
+            error: function (xhr) {
+                alert((xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Could not restore the user.');
+            }
+        });
+    });
+
     $(document).ready(function() {
         $(document).on('change', 'select[name="group_id"]', showHideClientFields);
 

@@ -118,7 +118,12 @@ class ClientsController extends BaseController
         $input = array_merge(['limit' => 25], request()->input());
         $sort = $input['sorting'] ?? ($this->api ? ['sort_by' => 'users.id', 'sort' => 'desc'] : ['sort_by' => 'email', 'sort' => 'asc']);
 
+        // MotoTrack: deleted users filter - '' = current users (default), 'only' = deleted users, 'with' = both
+        $deleted = (string) ($input['deleted'] ?? '');
+
         $items = User::userAccessible($this->user)
+            ->when($deleted === 'only', function (Builder $query) { $query->onlyTrashed(); })
+            ->when($deleted === 'with', function (Builder $query) { $query->withTrashed(); })
             ->withCount('subusers')
             ->withCount('devices')
             ->with('client:id,first_name,last_name')
@@ -993,6 +998,21 @@ class ClientsController extends BaseController
 
         if (!$this->user->can('remove', $user)) {
             return Response::json(['status' => 0], 403);
+        }
+
+        // MotoTrack: phone, username and email must stay unique - refuse when a current user already uses one of them
+        foreach (['phone_number', 'username', 'email'] as $field) {
+            $value = trim((string) $user->{$field});
+            if ($value === '') {
+                continue;
+            }
+            $taken = \Tobuli\Entities\User::where($field, $value)->where('id', '!=', $user->id)->exists();
+            if ($taken) {
+                return Response::json([
+                    'status'  => 0,
+                    'message' => 'Cannot restore: another user already has this ' . str_replace('_', ' ', $field) . ' (' . $value . ').',
+                ], 422);
+            }
         }
 
         $user->restore();
