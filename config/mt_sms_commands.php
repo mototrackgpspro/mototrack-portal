@@ -40,6 +40,29 @@ return [
         ],
     ],
 
+    // MotoTrack: mobile data APN of the tracker's SIM. Without the right APN the tracker has no internet and never
+    // reaches the server. The tracker restarts so the new APN is used at once.
+    'APN (mobile data)' => [
+        'apn_banglalink' => [
+            'label'    => 'APN: Banglalink (blweb)',
+            'commands' => ['APN,blweb#', 'RESET#'],
+            'menu'     => false,
+            'note'     => 'For a Banglalink SIM (019 / 014). Sets the APN to blweb, then restarts the tracker.',
+        ],
+        'apn_gp' => [
+            'label'    => 'APN: Grameenphone (gpinternet)',
+            'commands' => ['APN,gpinternet#', 'RESET#'],
+            'menu'     => false,
+            'note'     => 'For a Grameenphone SIM (017 / 013). Sets the APN to gpinternet, then restarts the tracker.',
+        ],
+        'apn_robi' => [
+            'label'    => 'APN: Robi / Airtel (internet)',
+            'commands' => ['APN,internet#', 'RESET#'],
+            'menu'     => false,
+            'note'     => 'For a Robi or Airtel SIM (018 / 016). Sets the APN to internet, then restarts the tracker.',
+        ],
+    ],
+
     'Engine' => [
         'engine_cut' => [
             'label'    => 'Engine cut',
