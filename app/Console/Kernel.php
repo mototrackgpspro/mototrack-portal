@@ -154,10 +154,11 @@ class Kernel extends ConsoleKernel {
             ->withoutOverlapping();
 
         // MotoTrack: trackers online with the ignition on but no new GPS location for 30 min get APN (by SIM
-        // operator) + server + restart by SMS, through the "send" queue. Once per tracker per 6 hours, max 30 per run.
+        // operator) + server + restart by SMS, through the "send" queue. Runs once an hour; once per tracker
+        // per 6 hours, max 30 per run.
         $schedule
             ->command('devices:auto_repair')
-            ->everyTenMinutes()
+            ->hourly()
             ->withoutOverlapping()
             ->runInBackground();
 
