@@ -18,7 +18,8 @@ use Tobuli\Services\PermissionService;
  *   SERVER,1,gps.mototrack24.com,6023,0#   (the same command as "Point to MotoTrack server")
  *   RESET#
  *
- * Only GT06 trackers with the ignition ON are repaired: "Update settings" turns the GPS off 30 minutes after the
+ * No SMS when the device is inactive / expired or its customer is inactive / deleted (checked again just before
+ * each send). Only GT06 trackers with the ignition ON are repaired: "Update settings" turns the GPS off 30 minutes after the
  * vehicle stops (SENDS,30#), so a parked vehicle with no new location is normal and must not be restarted.
  * A tracker is repaired at most once per --cooldown hours, and at most --limit trackers per run (SMS cost).
  * Every send is shown in the Device Activation report (source "Auto repair").
@@ -71,13 +72,22 @@ class DevicesAutoRepairCommand extends Command
             ->with('traccar')
             ->get();
 
+        $blockedByUser = $this->devicesWithInactiveCustomer($devices->pluck('id')->all());
+
         $candidates = [];
-        $skipped = ['ignition_off' => 0, 'cooldown' => 0];
+        $skipped = ['ignition_off' => 0, 'cooldown' => 0, 'inactive_user' => 0];
 
         foreach ($devices as $device) {
             $traccar = $device->traccar;
 
-            if (! $traccar || $device->isExpired()) {
+            // device switched off or subscription expired: no SMS
+            if (! $traccar || ! $device->active || $device->isExpired()) {
+                continue;
+            }
+
+            // its customer is inactive or deleted: no SMS
+            if (isset($blockedByUser[$device->id])) {
+                $skipped['inactive_user']++;
                 continue;
             }
 
@@ -111,8 +121,8 @@ class DevicesAutoRepairCommand extends Command
         }
 
         $this->line(sprintf(
-            '%d tracker(s) connected with no GPS for %d+ min (skipped: %d ignition off/unknown, %d repaired in the last %dh)',
-            count($candidates), $minutes, $skipped['ignition_off'], $skipped['cooldown'], $cooldown
+            '%d tracker(s) connected with no GPS for %d+ min (skipped: %d inactive/deleted customer, %d ignition off/unknown, %d repaired in the last %dh)',
+            count($candidates), $minutes, $skipped['inactive_user'], $skipped['ignition_off'], $skipped['cooldown'], $cooldown
         ));
 
         if (! $candidates) {
@@ -150,6 +160,13 @@ class DevicesAutoRepairCommand extends Command
 
             if ($dryRun) {
                 $this->line('[dry-run] ' . $line);
+                continue;
+            }
+
+            // check again right before sending: the device or its customer may have been switched off meanwhile
+            $device->refresh();
+            if (! $device->active || $device->isExpired() || $this->devicesWithInactiveCustomer([$device->id])) {
+                $this->line('skipped (device or customer inactive) ' . $line);
                 continue;
             }
 
@@ -200,6 +217,31 @@ class DevicesAutoRepairCommand extends Command
         }
 
         return null;
+    }
+
+    /**
+     * [device_id => true] for devices that have a customer (any non-admin user) who is inactive or deleted.
+     * Devices owned only by admins are not blocked.
+     */
+    private function devicesWithInactiveCustomer(array $deviceIds): array
+    {
+        $blocked = [];
+
+        foreach (array_chunk($deviceIds, 1000) as $chunk) {
+            DB::table('user_device_pivot')
+                ->join('users', 'users.id', '=', 'user_device_pivot.user_id')
+                ->whereIn('user_device_pivot.device_id', $chunk)
+                ->where('users.group_id', '!=', PermissionService::GROUP_ADMIN)
+                ->where(function ($q) {
+                    $q->where('users.active', 0)->orWhereNotNull('users.deleted_at');
+                })
+                ->pluck('user_device_pivot.device_id')
+                ->each(function ($id) use (&$blocked) {
+                    $blocked[(int) $id] = true;
+                });
+        }
+
+        return $blocked;
     }
 
     /** [device_id => true] for trackers already auto-repaired within the cooldown */

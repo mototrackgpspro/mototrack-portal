@@ -156,9 +156,13 @@ class Kernel extends ConsoleKernel {
         // MotoTrack: trackers online with the ignition on but no new GPS location for 30 min get APN (by SIM
         // operator) + server + restart by SMS, through the "send" queue. Runs once an hour; once per tracker
         // per 6 hours, max 30 per run.
+        // OFF unless the server .env has AUTO_REPAIR_ENABLED=true (turn it on / off there, no deploy needed).
         $schedule
             ->command('devices:auto_repair')
             ->hourly()
+            ->when(function () {
+                return filter_var(env('AUTO_REPAIR_ENABLED', false), FILTER_VALIDATE_BOOLEAN);
+            })
             ->withoutOverlapping()
             ->runInBackground();
 
