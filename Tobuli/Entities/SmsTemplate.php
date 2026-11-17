@@ -18,7 +18,16 @@ class SmsTemplate extends AbstractEntity {
     {
         $template_builder = (new TemplateManager())->loadTemplateBuilder($this->name);
 
-        return $template_builder->setUser($user)->buildTemplate($this, $data);
+        $result = $template_builder->setUser($user)->buildTemplate($this, $data);
+
+        // MotoTrack: a customer SMS must never carry the tracker IMEI / SIM number / protocol / device password.
+        // This is the one place every customer SMS (alerts, expiry, service, sharing ...) is built; tracker
+        // commands are built from DeviceConfig, not here, so they are not touched.
+        if (is_array($result) && isset($result['body'])) {
+            $result['body'] = \Tobuli\Helpers\SMS\CustomerSmsText::clean((string) $result['body']);
+        }
+
+        return $result;
     }
 
     public function scopeNotOwn($query, $user_id)

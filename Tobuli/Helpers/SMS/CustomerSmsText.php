@@ -56,6 +56,9 @@ class CustomerSmsText
         $text = preg_replace('/imei\s*[:#\-]?\s*\d{6,20}/iu', '', $text);
         // "Protocol: gt06"
         $text = preg_replace('/protocol\s*[:#\-]\s*[a-z0-9_\-]+/iu', '', $text);
+        // "SIM: 01958065877" / "SIM No 01958065877" / "(SIM number: ...)" - a labelled SIM number (6-20 digits)
+        $text = preg_replace('/[ \t]*\(\s*sim(?:\s*(?:no|number))?\s*[:#\-]?\s*\d{6,20}\s*\)/iu', '', $text);
+        $text = preg_replace('/\bsim(?:\s*(?:no|number))?\s*[:#\-]?\s*\d{6,20}/iu', '', $text);
         // bare 14-20 digit numbers (IMEI / ICCID): keep only the last 4 digits
         $text = preg_replace_callback('/(?<!\d)\d{14,20}(?!\d)/', function ($m) {
             return '****' . substr($m[0], -4);
@@ -69,6 +72,8 @@ class CustomerSmsText
         $text = preg_replace('/[ \t]{2,}/', ' ', $text);          // double spaces
         $text = preg_replace('/[ \t]+([.,;:!?)])/', '$1', $text);   // space before punctuation
         $text = preg_replace('/\(\s*\)/', '', $text);               // empty brackets
+        $text = preg_replace('/,\s*,+/', ',', $text);                  // ", ," left after a removal
+        $text = preg_replace('/([,;:\-])\s*$/m', '', $text);          // a separator left at a line end
         $text = preg_replace('/^[ \t]*[A-Za-z ]{2,20}:[ \t]*$/m', '', $text); // "Label:" left on its own line
         $text = preg_replace("/(\r?\n){3,}/", "\n\n", $text);       // blank lines
 

@@ -85,12 +85,14 @@ class Kernel extends ConsoleKernel {
 
         $schedule->command('queue:work redis --sleep=3 --tries=1 --queue=tracker')
             ->everyMinute()
+            ->runInBackground()   // never block schedule:run (a foreground queue:work runs forever and hangs the scheduler)
             ->withoutOverlapping();
 
         // MotoTrack: GPS device activation SMS are queued on the "send" queue. Without a worker for
         // that queue they are never sent, so make sure it is processed even if supervisor has none.
         $schedule->command('queue:work redis --queue=send --tries=1 --stop-when-empty')
             ->everyMinute()
+            ->runInBackground()   // activation / server SMS: drain the "send" queue without blocking the tick
             ->withoutOverlapping();
 
         $schedule
