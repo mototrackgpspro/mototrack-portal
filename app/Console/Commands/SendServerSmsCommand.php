@@ -29,11 +29,18 @@ class SendServerSmsCommand extends Command
         {--send : actually queue the SMS (without this flag nothing is sent, only counted)}
         {--limit=200 : the most devices to send to in one run}
         {--cooldown=24 : do not send again to a device that already got this SMS in the last N hours}
-        {--command= : the SMS text (default: the SERVER command, or env DEVICE_SERVER_SMS_COMMAND)}';
+        {--command= : the SMS text (default: the SERVER command, or env DEVICE_SERVER_SMS_COMMAND)}
+        {--exclude= : extra customer phone numbers whose devices to skip, comma separated}';
 
     protected $description = 'Send the server-pointing SMS to offline / not-connected devices (queued, logged in the activation report)';
 
     const SOURCE = 'Server SMS';
+
+    /** Customers whose devices must never get the server SMS (add more with --exclude or env DEVICE_SERVER_SMS_EXCLUDE_PHONES). */
+    const DEFAULT_EXCLUDE_PHONES = [
+        '01713039197', // Tamiz Uddin
+        '01305577543', // Rakib Motors / Monju Sarker
+    ];
 
     public function handle(DeviceConfigService $configService): int
     {
@@ -78,12 +85,16 @@ class SendServerSmsCommand extends Command
                 ->all();
         }
 
+        // devices of excluded customers: never sent to (matched by main number / phone, last 10 digits)
+        $excludedDeviceIds = $this->excludedDeviceIds();
+
         $timeoutSeconds = (int) settings('main_settings.default_object_online_timeout') * 60;
         $offlineBefore  = time() - $timeoutSeconds;
 
-        $offline = 0;   // offline devices with a SIM (would-be targets)
-        $queued  = 0;   // SMS actually queued this run
-        $skipped = 0;   // offline+SIM but in cooldown
+        $offline  = 0;   // offline devices with a SIM (would-be targets)
+        $queued   = 0;   // SMS actually queued this run
+        $skipped  = 0;   // offline+SIM but in cooldown
+        $excluded = 0;   // devices of excluded customers
 
         Device::query()
             ->where('active', 1)
@@ -92,9 +103,15 @@ class SendServerSmsCommand extends Command
             ->with('traccar')
             ->orderBy('id')
             ->chunkById(300, function ($devices) use (
-                &$offline, &$queued, &$skipped, $recent, $offlineBefore, $send, $limit, $command, $admin, $configService
+                &$offline, &$queued, &$skipped, &$excluded, $recent, $excludedDeviceIds, $offlineBefore, $send, $limit, $command, $admin, $configService
             ) {
                 foreach ($devices as $device) {
+                    // excluded customer: never send, whatever the device state
+                    if (isset($excludedDeviceIds[$device->id])) {
+                        $excluded++;
+                        continue;
+                    }
+
                     // offline = never reported, or last server contact older than the online timeout (same as the dashboard)
                     $serverTime = strtotime((string) $device->getServerTime());
                     if ($serverTime >= $offlineBefore) {
@@ -133,7 +150,7 @@ class SendServerSmsCommand extends Command
                 return true;
             });
 
-        $this->info("Offline devices with a SIM: {$offline}. Already sent in the last {$cooldown}h (skipped): {$skipped}.");
+        $this->info("Offline devices with a SIM: {$offline}. Already sent in the last {$cooldown}h (skipped): {$skipped}. Excluded customers' devices skipped: {$excluded}.");
 
         if (! $send) {
             $eligible = max(0, $offline - $skipped);
@@ -147,6 +164,43 @@ class SendServerSmsCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /** device ids that belong to the excluded customers (keys of the returned array) */
+    private function excludedDeviceIds(): array
+    {
+        $raw = array_merge(self::DEFAULT_EXCLUDE_PHONES, explode(',', (string) ($this->option('exclude')
+            ?: env('DEVICE_SERVER_SMS_EXCLUDE_PHONES', ''))));
+
+        $last10 = [];
+        foreach ($raw as $p) {
+            $digits = preg_replace('/\D+/', '', (string) $p);
+            if (strlen($digits) >= 10) {
+                $last10[substr($digits, -10)] = true;
+            }
+        }
+        $last10 = array_keys($last10);
+
+        if (! $last10) {
+            return [];
+        }
+
+        $clean = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone_number, ' ', ''), '-', ''), '+', ''), '(', ''), ')', ''), '.', '')";
+
+        $userIds = User::where(function ($q) use ($last10, $clean) {
+            $q->whereIn(DB::raw("RIGHT($clean, 10)"), $last10)
+                ->orWhereIn(DB::raw('RIGHT(username, 10)'), $last10);
+        })->pluck('id')->all();
+
+        if (! $userIds) {
+            return [];
+        }
+
+        return DB::table('user_device_pivot')
+            ->whereIn('user_id', $userIds)
+            ->pluck('device_id')
+            ->flip()
+            ->all();
     }
 
     private function sender(User $admin)
