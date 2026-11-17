@@ -70,6 +70,7 @@ class Kernel extends ConsoleKernel {
         'App\Console\Commands\DgepayReconcileCommand',
         'App\Console\Commands\SyncManagerRegionDevicesCommand',
         'App\Console\Commands\BillCallRemindersCommand',
+        'App\Console\Commands\DevicesAutoRepairCommand',
     ];
 
     /**
@@ -151,6 +152,14 @@ class Kernel extends ConsoleKernel {
             ->cron('0 15,18,21 * * *')
             ->timezone('Asia/Dhaka')
             ->withoutOverlapping();
+
+        // MotoTrack: trackers online with the ignition on but no new GPS location for 30 min get APN (by SIM
+        // operator) + server + restart by SMS, through the "send" queue. Once per tracker per 6 hours, max 30 per run.
+        $schedule
+            ->command('devices:auto_repair')
+            ->everyTenMinutes()
+            ->withoutOverlapping()
+            ->runInBackground();
 
         // MotoTrack: a manager sees every vehicle of his region, also the ones added after he was saved
         $schedule
