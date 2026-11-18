@@ -353,6 +353,11 @@ class DeviceUpdateHandler
         $fields = [];
 
         if ($data['vehicle'] !== '') {
+            // MyTeam's vehicle number is both the device name and the plate number
+            $name = SaleApprovedHandler::syncedDeviceName($device, $data['vehicle']);
+            if ($name !== null) {
+                $fields['name'] = $name;
+            }
             $fields['plate_number'] = $data['vehicle'];
         }
 

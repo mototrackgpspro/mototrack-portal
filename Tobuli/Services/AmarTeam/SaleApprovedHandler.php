@@ -533,6 +533,22 @@ class SaleApprovedHandler
 
     /* ------------------------------------------------------------------ device */
 
+    /**
+     * MotoTrack: the device name that a MyTeam sync should set, or null to keep the current name.
+     * The vehicle number from MyTeam is both the device name and the plate number in the portal, so whenever MyTeam
+     * sends a vehicle number the name follows it. An empty vehicle number never changes the name.
+     */
+    public static function syncedDeviceName(Device $device, ?string $vehicle): ?string
+    {
+        $vehicle = trim((string) $vehicle);
+
+        if ($vehicle === '' || trim((string) $device->name) === $vehicle) {
+            return null;
+        }
+
+        return $vehicle;
+    }
+
     private function findOrCreateDevice(array $data, User $user, User $admin): array
     {
         $info = $data['device'];
@@ -563,6 +579,11 @@ class SaleApprovedHandler
                     "IMEI {$info['imei']} belongs to another user (" . ($other->phone_number ?: $other->email ?: "#{$other->id}") . ').',
                     409
                 );
+            }
+
+            $name = self::syncedDeviceName($device, $info['vehicle_number']);
+            if ($name !== null) {
+                $fields['name'] = $name;
             }
 
             $device->update($fields);
