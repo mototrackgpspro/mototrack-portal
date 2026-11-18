@@ -72,6 +72,7 @@ class Kernel extends ConsoleKernel {
         'App\Console\Commands\BillCallRemindersCommand',
         'App\Console\Commands\TestCallAlertCommand',
         'App\Console\Commands\DevicesAutoRepairCommand',
+        'App\Console\Commands\CleanOldPositionsCommand',
     ];
 
     /**
@@ -169,6 +170,15 @@ class Kernel extends ConsoleKernel {
         $schedule
             ->command('managers:sync-region-devices')
             ->everyFiveMinutes();
+
+        // MotoTrack: delete GPS positions older than 180 days, every night at 3:10 AM Bangladesh time (quiet hours).
+        // Only position history; devices, events, reports and users are kept. Check first: php artisan positions:clean --dry-run
+        $schedule
+            ->command('positions:clean --days=180')
+            ->dailyAt('03:10')
+            ->timezone('Asia/Dhaka')
+            ->withoutOverlapping()
+            ->runInBackground();
 
         // MotoTrack: keep this LAST - records every run of the jobs above for the admin "Server Status" page
         // (start, end, duration, exit code, output when it fails). It only listens and never changes a job.
