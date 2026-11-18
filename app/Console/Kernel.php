@@ -70,6 +70,7 @@ class Kernel extends ConsoleKernel {
         'App\Console\Commands\DgepayReconcileCommand',
         'App\Console\Commands\SyncManagerRegionDevicesCommand',
         'App\Console\Commands\BillCallRemindersCommand',
+        'App\Console\Commands\TestCallAlertCommand',
         'App\Console\Commands\DevicesAutoRepairCommand',
     ];
 
