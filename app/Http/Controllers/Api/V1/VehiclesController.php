@@ -48,6 +48,14 @@ class VehiclesController extends Controller
             $statusFilter = strtolower(self::STATUS_IDLING);
         }
 
+        // MotoTrack app (?fast=1, no search, no status filter): read only the requested page from the database, not every
+        // device of the account. An Admin / National account has thousands of devices; the app loads them page by page
+        // and does not use the summary, so each page costs only its own vehicles.
+        $search = trim((string) request()->input('search', ''));
+        if (request()->boolean('fast') && $search === '' && $statusFilter === '') {
+            return $this->buildFastPage($perPage, $page);
+        }
+
         // Light first pass: only what the summary and the status need (live row + sensors).
         // driver / type / icon are loaded later, for the vehicles of the requested page only.
         $devices = $this->user
@@ -81,8 +89,6 @@ class VehiclesController extends Controller
 
         // optional search by vehicle name or IMEI (partial, case-insensitive);
         // applied after the summary so "summary" still covers all vehicles
-        $search = trim((string) request()->input('search', ''));
-
         if ($search !== '') {
             $needle = mb_strtolower($search);
 
@@ -132,6 +138,54 @@ class VehiclesController extends Controller
                 'per_page'     => $perPage,
                 'current_page' => $page,
                 'last_page'    => max(1, (int) ceil($total / $perPage)),
+            ],
+            'items'   => $paged,
+        ], 200);
+    }
+
+    /**
+     * One page of vehicles for the app (?fast=1), read with LIMIT / OFFSET: the same items as the normal list, without
+     * reading every device of the account first. `summary` has only the total (the app counts the statuses itself).
+     */
+    protected function buildFastPage(int $perPage, int $page)
+    {
+        $total = (clone $this->user->apiDevices())->count('devices.id');
+        $lastPage = max(1, (int) ceil($total / $perPage));
+
+        $pageDevices = $this->user
+            ->apiDevices()
+            ->with(['traccar', 'sensors'])
+            ->orderBy('devices.id', 'asc') // after the name order: a stable order, so no vehicle is on two pages
+            ->forPage($page, $perPage)
+            ->get();
+
+        $labels = [];
+        foreach ($pageDevices as $device) {
+            $labels[$device->id] = $this->statusLabel($device, $device->getStatus());
+        }
+
+        $items = FractalTransformer::setSerializer(WithoutDataArraySerializer::class)
+            ->collection($pageDevices, CustomerVehicleTransformer::class)
+            ->toArray();
+
+        $geofences = (new DeviceGeofenceMapService($this->user))
+            ->forDevices($pageDevices->pluck('id')->all());
+
+        $paged = array_map(function ($item, $device) use ($labels, $geofences) {
+            $item['status'] = $labels[$device->id];
+            $item['geofences'] = $geofences[$device->id] ?? [];
+
+            return $item;
+        }, $items, $pageDevices->all());
+
+        return response()->json([
+            'status'  => 1,
+            'summary' => ['total' => $total],
+            'pagination' => [
+                'total'        => $total,
+                'per_page'     => $perPage,
+                'current_page' => $page,
+                'last_page'    => $lastPage,
             ],
             'items'   => $paged,
         ], 200);
