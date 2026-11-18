@@ -488,7 +488,8 @@ class Event extends AbstractEntity implements DisplayInterface
             ],
             [
                 'type' => Event::TYPE_IGNITION_OFF,
-                'title' => trans('front.ignition_on'),
+                // MotoTrack: was front.ignition_on, so "Ignition off" alerts were listed as "Ignition on"
+                'title' => trans('front.ignition_off'),
             ],
             [
                 'type' => Event::TYPE_MOVE_START,

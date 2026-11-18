@@ -68,10 +68,22 @@ function EventSys(data) {
         }
         if (options.address != null) {
             message += window.lang.address + ': ' + options.address + '<br>';
-            notificationMessage += window.lang.speed + ': ' + options.speed + ' ' + app.settings.units.speed.unit + ', ';
+            // MotoTrack: was the speed a second time instead of the address
+            notificationMessage += window.lang.address + ': ' + options.address + ', ';
+        }
+        // MotoTrack: when it happened (Bangladesh time, as in the bell and the app push)
+        if (options.time) {
+            message += options.time + '<br>';
+            notificationMessage += options.time + ', ';
         }
 
         notificationMessage = notificationMessage.slice(0, notificationMessage.length - 2);
+
+        // MotoTrack: same title as the push of this alert ("<vehicle> <alert>"); both use the tag
+        // mt-event-<id>, so whichever arrives last replaces the other with the same text
+        if (options.device != null && options.device.name) {
+            notificationTitle = options.device.name + ' ' + notificationTitle;
+        }
 
         //app.notice.info(message, window.lang.event, {timeOut: 60000});
         let delay = (typeof options.delay !== 'undefined' ? options.delay : 5) * 1000;
@@ -87,7 +99,9 @@ function EventSys(data) {
 
         new Notifications().notify(
             decodeHtmlEntity(notificationTitle),
-            decodeHtmlEntity(notificationMessage)
+            decodeHtmlEntity(notificationMessage),
+            null,
+            'mt-event-' + options.id
         );
     };
 

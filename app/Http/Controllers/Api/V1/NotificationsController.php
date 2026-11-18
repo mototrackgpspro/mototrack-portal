@@ -27,9 +27,17 @@ class NotificationsController extends Controller
      */
     public function index()
     {
+        // MotoTrack: the cache key carries the user's newest alert id, so a new alert shows in the app at once
+        // (it was hidden for up to 10 minutes while the push and the portal bell already showed it)
+        try {
+            $latestId = (int) Event::where('user_id', $this->user->id)->max('id');
+        } catch (\Throwable $e) {
+            return $this->buildIndex();
+        }
+
         return $this->cachedJson('notifications', function () {
             return $this->buildIndex();
-        });
+        }, 600, (string) $latestId);
     }
 
     protected function buildIndex()
@@ -112,6 +120,8 @@ class NotificationsController extends Controller
                 'address'   => $event->address,
                 'time'      => Formatter::time()->convert($event->time),
                 'created_at'=> Formatter::time()->convert($event->created_at),
+                // same value as `time`, with the Bangladesh offset (2026-11-18T10:19:00+06:00), as in the push data
+                'event_time'=> $event->time ? date('Y-m-d\TH:i:sP', strtotime(Formatter::time()->convert($event->time))) : null,
             ];
         })->values();
 

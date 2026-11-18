@@ -58,6 +58,11 @@ class PushNotification extends AbstractNotification implements InputAwareInterfa
             }
         }
 
+        // MotoTrack: the queued event is rebuilt from JSON with only its fillable fields, so it has no id and no
+        // created_at (events are mass inserted). Look the saved row up, so the push carries the same id and times
+        // as the portal bell / popup and the app's notification list.
+        $saved = $this->savedEvent($sendQueue);
+
         switch ($sendQueue->type) {
             case 'expiring_user':
             case 'expired_user':
@@ -89,10 +94,36 @@ class PushNotification extends AbstractNotification implements InputAwareInterfa
                 if ($address) {
                     $body = "\u{1F4CD} " . $address . "\n" . $body;
                 }
+
+                // When it happened (Bangladesh time, same as the portal). A push can arrive late (phone off,
+                // no internet: kept up to 24 h), so the alert time must be in the text, not only the arrival time.
+                $eventTime = $this->eventTime($sendQueue->data);
+                if ($eventTime) {
+                    $body .= "\n\u{1F552} " . Formatter::time()->convert($eventTime, 'd M Y, h:i A');
+                }
                 break;
         }
 
         $data = $sendQueue->data ? $sendQueue->data->toArray() : [];
+
+        if ($sendQueue->data instanceof Event) {
+            $eventTime = $this->eventTime($sendQueue->data);
+
+            // one time format for the app: Bangladesh time with its offset, so it can never be read as UTC
+            if ($eventTime) {
+                $data['time'] = Formatter::time()->convert($eventTime);
+                $data['event_time'] = date('Y-m-d\TH:i:sP', strtotime($data['time']));
+            }
+
+            if ($saved) {
+                $data['id'] = $saved->id;
+                $data['event_id'] = (string) $saved->id;
+                $data['created_at'] = Formatter::time()->convert($saved->getRawOriginal('created_at'));
+            }
+
+            // the text of the alert exactly as the portal and the app list show it
+            $data['message'] = $sendQueue->data->message;
+        }
 
         // The vehicle, for the MotoTrack app's call screen (name big, plate under it). FCM data values are text.
         if ($device) {
@@ -110,8 +141,8 @@ class PushNotification extends AbstractNotification implements InputAwareInterfa
         }
 
         // same tag as the web app's own popup for this event (web-push.js), so the browser shows it once
-        if ($sendQueue->data instanceof Event && $sendQueue->data->id) {
-            $data['notification_tag'] = 'mt-event-' . $sendQueue->data->id;
+        if ($saved) {
+            $data['notification_tag'] = 'mt-event-' . $saved->id;
         }
 
         try {
@@ -119,6 +150,60 @@ class PushNotification extends AbstractNotification implements InputAwareInterfa
         } catch (ConnectException | ClientException | ServerException $e) {
             throw new SendException($e->getMessage(), $e->getCode(), $e);
         }
+    }
+
+    /**
+     * MotoTrack: the saved events row of this queued alert (id, created_at), or null. Never throws.
+     * Also gives the rebuilt event its created_at, so "Stopped for ..." is counted to the same moment as in the
+     * portal (it fell back to the GPS time before and could show a different duration).
+     */
+    private function savedEvent(SendQueue $sendQueue): ?Event
+    {
+        $event = $sendQueue->data;
+
+        if (!$event instanceof Event || !$event->device_id || !$event->getAttribute('time')) {
+            return null;
+        }
+
+        try {
+            $saved = Event::query()
+                ->select(['id', 'created_at'])
+                ->where('user_id', $sendQueue->user_id)
+                ->where('device_id', $event->device_id)
+                ->where('type', $event->type)
+                ->where('time', $event->getAttribute('time'))
+                ->when($event->alert_id, function ($query) use ($event) {
+                    $query->where('alert_id', $event->alert_id);
+                })
+                ->orderBy('id', 'desc')
+                ->first();
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        if ($saved && $saved->getRawOriginal('created_at')) {
+            $event->setRawAttributes(
+                array_merge($event->getAttributes(), ['created_at' => $saved->getRawOriginal('created_at')])
+            );
+        }
+
+        return $saved;
+    }
+
+    /** The GPS time of the alert (stored in Bangladesh time), or null. */
+    private function eventTime($event): ?string
+    {
+        if (!$event instanceof Event) {
+            return null;
+        }
+
+        $time = $event->getAttribute('time');
+
+        if (empty($time) || substr((string) $time, 0, 4) === '0000' || strtotime((string) $time) < 946684800) {
+            return null;
+        }
+
+        return (string) $time;
     }
 
     /**
