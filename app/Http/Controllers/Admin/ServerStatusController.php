@@ -58,6 +58,110 @@ class ServerStatusController
         ];
     }
 
+    /**
+     * Only the IMPORTANT problems, for the alert pop-up on every admin page (partials/system_alerts).
+     * Warnings, crontab lines, error counts and CPU are left out on purpose: only a stopped / failed service,
+     * worker or key job pops up.
+     */
+    public function alerts()
+    {
+        $status = $this->status();
+        $alerts = [];
+
+        $add = function ($id, $title, $detail, $hint = null) use (&$alerts) {
+            if (!isset($alerts[$id])) {
+                $alerts[$id] = ['id' => $id, 'title' => $title, 'detail' => (string) $detail, 'hint' => $hint];
+            }
+        };
+
+        if (!$status['available'] || $status['age'] > self::ALERT_STALE_AFTER) {
+            $add('monitor', 'Server monitor stopped',
+                $status['available'] ? 'No report for ' . round($status['age'] / 60) . ' min.' : 'No report at all.',
+                'Root cron must run scripts/monitor-collect.php every minute. Until it does, nothing below is checked.');
+        }
+
+        if ($status['available']) {
+            foreach ($status['groups'] as $group) {
+                $important = self::IMPORTANT_CHECKS[$group['name']] ?? null;
+
+                if ($important === null) {
+                    continue;
+                }
+
+                foreach ($group['checks'] as $check) {
+                    if (($check['status'] ?? '') !== 'fail') {
+                        continue;
+                    }
+                    if ($important !== '*' && !in_array($check['name'], $important, true)) {
+                        continue;
+                    }
+
+                    $add($group['name'] . '|' . $check['name'], $check['name'], $check['detail'] ?? '', $check['hint'] ?? null);
+                }
+            }
+        }
+
+        $schedule = $status['schedule'];
+
+        if (!empty($schedule['available'])) {
+            if (isset($schedule['activity_age']) && $schedule['activity_age'] !== null && $schedule['activity_age'] > self::ALERT_STALE_AFTER) {
+                $add('scheduler', 'Scheduled jobs stopped',
+                    'No job has started for ' . round($schedule['activity_age'] / 60) . ' min.',
+                    'Check the scheduler on the server: supervisorctl status');
+            }
+
+            foreach ($schedule['tasks'] as $task) {
+                if ($task['state'] !== 'fail' || !self::isImportantJob($task['command'])) {
+                    continue;
+                }
+
+                $failure = $task['last_failure']['output'] ?? null;
+                $add('job|' . $task['key'], 'Job failed: ' . $task['command'], $task['note'] ?? 'Last run failed.',
+                    $failure ? mb_substr(trim($failure), -300) : null);
+            }
+        }
+
+        return response()->json([
+            'status'     => 1,
+            'checked_at' => $status['generated_at'] ?? null,
+            'alerts'     => array_values($alerts),
+        ]);
+    }
+
+    /** group => check names that pop up when they FAIL ('*' = every check of the group) */
+    const IMPORTANT_CHECKS = [
+        'Services'          => '*',
+        'Workers'           => '*',
+        'Live data'         => ['Redis answers', 'Redis saves its data', 'Newest position saved', 'Positions waiting to be inserted'],
+        'Payments & deploy' => ['DGePay payment gateway', 'Last deploy'],
+        'Server'            => ['Disk space used', 'Memory available'],
+    ];
+
+    /** scheduled jobs whose failure pops up (start of the command) */
+    const IMPORTANT_JOBS = [
+        'queue:work',
+        'devices:check_offline',
+        'devices:expiry_supervisor',
+        'devices_expiration:check',
+        'dgepay:reconcile',
+        'devices:bill_call_reminders',
+        'devices:auto_repair',
+    ];
+
+    /** the monitor / scheduler counts as stopped after this (seconds) */
+    const ALERT_STALE_AFTER = 300;
+
+    private static function isImportantJob(string $command): bool
+    {
+        foreach (self::IMPORTANT_JOBS as $prefix) {
+            if (strpos($command, $prefix) === 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** The jobs of app/Console/Kernel.php and their runs. Never breaks the page. */
     private function schedule(): array
     {

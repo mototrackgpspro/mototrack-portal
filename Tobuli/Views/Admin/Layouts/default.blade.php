@@ -1063,5 +1063,8 @@
 @if(config('fcm.web.enabled'))
 <script src="{{ asset_resource('assets/js/web-push.js') }}" type="text/javascript"></script>
 @endif
+@if (Auth::check() && Auth::User()->isAdmin())
+@include('admin::Layouts.partials.system_alerts')
+@endif
 </body>
 </html>

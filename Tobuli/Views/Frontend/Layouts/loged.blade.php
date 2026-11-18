@@ -379,5 +379,8 @@
 </div>
 
 @include('Frontend.Popups.index')
+@if (Auth::check() && Auth::User()->isAdmin())
+@include('admin::Layouts.partials.system_alerts')
+@endif
 </body>
 </html>

@@ -799,6 +799,7 @@ Route::group(['as' => 'admin.', 'prefix' => 'admin', 'middleware' => ['auth','au
     # MotoTrack: Server Status (admin only, read only)
     Route::get('server-status', ['as' => 'server_status.index', 'uses' => 'ServerStatusController@index']);
     Route::get('server-status/data', ['as' => 'server_status.data', 'uses' => 'ServerStatusController@data']);
+    Route::get('server-status/alerts', ['as' => 'server_status.alerts', 'uses' => 'ServerStatusController@alerts']);
     # MotoTrack: ERP API clients (portal)
     Route::get('erp-clients', ['as' => 'erp_clients.index', 'uses' => '\App\ErpApi\Http\ErpClientsAdminController@index']);
     Route::post('erp-clients', ['as' => 'erp_clients.store', 'uses' => '\App\ErpApi\Http\ErpClientsAdminController@store']);

@@ -52,10 +52,13 @@ class ScheduleMonitor
         }
     }
 
-    /** Short stable id of a job (same expression + command = same job). */
+    /**
+     * Short stable id of a job (same expression + command = same job). Built from the label, not the full command:
+     * the command starts with the PHP binary, which is "php" for the scheduler but "php-fpm" for the web page.
+     */
     public static function key(ScheduledEvent $event): string
     {
-        return substr(sha1($event->expression . '|' . $event->command), 0, 16);
+        return substr(sha1($event->expression . '|' . self::label($event)), 0, 16);
     }
 
     /** "queue:work redis --queue=send ..." instead of "'/usr/bin/php8.5' 'artisan' queue:work ..." */
@@ -270,7 +273,7 @@ class ScheduleMonitor
             ->get()->keyBy('task');
 
         $skips = DB::table(self::TASKS)->whereIn('task', $keys)->get()->keyBy('task');
-        $monitorSince = DB::table(self::RUNS)->min('started_at');
+        $monitorSince = DB::table(self::RUNS)->whereIn('task', $keys)->min('started_at');
         $lastActivity = DB::table(self::RUNS)->max('started_at');
 
         $tasks = [];
