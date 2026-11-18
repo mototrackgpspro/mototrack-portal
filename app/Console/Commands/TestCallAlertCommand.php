@@ -106,7 +106,7 @@ class TestCallAlertCommand extends Command
                     'bill_today' => ['bill due today', 'Your bill is due today. Please pay now.'],
                     'bill_after' => ['bill overdue', 'Your bill is overdue. Please pay immediately.']][$kind];
                 return ["{$name} {$words[0]}", $words[1], $base + [
-                    'type' => $kind, 'message' => $words[1], 'call_alert' => '1', 'data_only' => '1',
+                    'type' => $kind, 'message' => $words[1], 'bill_call' => '1', 'data_only' => '1', // as the real one
                 ]];
             default: // plain
                 $title = "{$name} Ignition on";

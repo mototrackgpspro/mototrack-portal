@@ -160,7 +160,11 @@ class BillCallRemindersCommand extends Command
         return null;
     }
 
-    /** Data-only push with call_alert: the app wakes up and rings (see FcmService and the app's callAlert.js). */
+    /**
+     * Data-only push: the app wakes up and rings for the bill_* type (see FcmService and the app's callAlert.js).
+     * Not marked call_alert: app versions before the due bill call (3.0.7) rang every call_alert they did not know
+     * as a power cut and played the power cut recording. Those versions now only show it as a notification.
+     */
     private function ringCustomer(FcmService $fcm, $user, Device $device, array $stage, string $key): void
     {
         $name = trim((string) $device->name);
@@ -168,7 +172,7 @@ class BillCallRemindersCommand extends Command
 
         $fcm->send($user, $title, $stage['message'], [
             'type' => $stage['type'],
-            'call_alert' => '1',
+            'bill_call' => '1',
             'data_only' => '1',
             'device_id' => (string) $device->id,
             'vehicle_name' => $name,
