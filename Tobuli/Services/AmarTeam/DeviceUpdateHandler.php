@@ -26,13 +26,11 @@ use Tobuli\Services\UserService;
  * 3. When the device belongs to other customers, it is moved: detached from them, attached to the new user.
  *    Admin users stay attached. History, position and expiry stay with the device.
  * 4. plan, icon, vehicle number, SIM number and active / inactive are applied. monthly_fee is not stored (the plan holds the price).
- * 5. expiry_date (Amar Team: the customer's bill day) is applied by services.amar_team.device_expiry_mode:
- *      extend (default): only a FUTURE date that is later than the portal's expiry. A date in the past, or earlier than
- *                        the portal's expiry, is skipped: setting it would switch off a running device (and, through
- *                        Device::boot, the customer's account date) that may be paid for. Payments set the expiry through
- *                        device.renewed.
- *      set:              the date is set exactly as sent, also in the past or earlier (the device then expires).
- *      off:              the date is ignored.
+ * 5. expiry_date: applied ONLY when Amar Team says staff changed it in its Edit device form (device.expiry_changed = true).
+ *    Then the portal sets exactly that date (later, earlier or in the past). Every other expiry_date is skipped: Amar Team
+ *    also moves it to the customer's bill day (devices:align), and a bill day must never move the portal expiry - only a
+ *    payment (device.renewed) or a deliberate change does. An older Amar Team without the flag never changes the expiry.
+ *    services.amar_team.device_expiry_mode = off ignores the date completely.
  * 6. region / sub region: a customer who has NO region yet gets the one of his Amar Team zone / sub zone (the portal ids
  *    when the zone is linked, else found or made by name, same as a sale). A customer who already has a region is never moved
  *    (Regional Heads see customers by region); admin users are skipped.
@@ -207,6 +205,8 @@ class DeviceUpdateHandler
             'status'   => in_array($device['status'] ?? null, ['active', 'inactive'], true) ? $device['status'] : null,
             'sim'      => $this->cleanSim($device['sim_number'] ?? null),
             'expiry'   => $this->cleanDate($device['expiry_date'] ?? null),
+            // true only when staff changed the expiry date in Amar Team's Edit device form (see the class comment, 5)
+            'expiry_changed' => filter_var($device['expiry_changed'] ?? false, FILTER_VALIDATE_BOOLEAN),
             'brand'    => trim((string) ($activation['brand'] ?? '')),
             'model'    => trim((string) ($activation['model'] ?? ($device['model'] ?? ''))),
             'operator' => trim((string) ($activation['sim_operator'] ?? '')),
@@ -339,8 +339,10 @@ class DeviceUpdateHandler
         }
 
         if ($oldIds) {
-            // the device now expires with its new owner's account (same rule as the add / edit user form)
-            $user->fresh()->applyExpirationToDevices();
+            // MotoTrack: the device KEEPS its own expiry date (it is paid per device). Only the new owner's account date
+            // follows his devices. (applyExpirationToDevices() was used here: it copied the account date onto EVERY
+            // device of the new owner, changing expiry dates that nobody changed in My Team.)
+            User::syncExpirationFromDevice($device->id);
         }
 
         return (bool) $oldIds;
@@ -397,10 +399,13 @@ class DeviceUpdateHandler
             return 'not_requested';
         }
 
-        $mode = config('services.amar_team.device_expiry_mode', 'extend');
-
-        if ($mode === 'off') {
+        if (config('services.amar_team.device_expiry_mode') === 'off') {
             return 'skipped: expiry sync is switched off';
+        }
+
+        // a date that was not changed by staff (e.g. the bill day of next month) never moves the portal expiry
+        if (! $data['expiry_changed']) {
+            return "skipped: {$data['expiry']} was not changed in My Team (bill day dates are not applied)";
         }
 
         $expiration = $data['expiry'] . ' 23:59:59';
@@ -410,17 +415,8 @@ class DeviceUpdateHandler
             return 'same: ' . $expiration;
         }
 
-        if ($mode !== 'set') {
-            if (strtotime($expiration) <= time()) {
-                return "skipped: {$data['expiry']} is in the past, the portal keeps its expiry";
-            }
-
-            if ($current && strcmp($current, $expiration) > 0) {
-                return "skipped: the portal expiry {$current} is later";
-            }
-        }
-
-        // set directly: this is not a renewal (no "subscription renewed" event) and the device is not re-enabled here
+        // exactly the date staff set in My Team. Not a renewal (no "subscription renewed" event) and the device is not
+        // re-enabled here; Device::boot moves the customer's account date with it, like an admin edit in the portal.
         $device->setExpirationDate($expiration);
 
         return 'set: ' . $expiration;

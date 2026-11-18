@@ -75,6 +75,8 @@ class FcmService
 
     private function sendDirect(array $tokens, array $message): void
     {
+        $firstError = null;
+
         foreach ($tokens as $token) {
             $message['message']['token'] = $token;
 
@@ -86,17 +88,22 @@ class FcmService
             } catch (ClientException $exception) {
                 $data = json_decode($exception->getResponse()->getBody()->getContents(), true) ?? [];
 
-                $success = $this->handleSendError($token, $exception->getCode(), $data);
-
-                if (!$success) {
-                    throw $exception;
+                // MotoTrack: one bad phone never stops the user's other phones: remember the error, go on
+                if (!$this->handleSendError($token, $exception->getCode(), $data)) {
+                    $firstError = $firstError ?? $exception;
                 }
             }
+        }
+
+        if ($firstError) {
+            throw $firstError;
         }
     }
 
     private function sendViaBridge(array $tokens, array $message): void
     {
+        $firstError = null;
+
         foreach ($tokens as $token) {
             $message['message']['token'] = $token;
 
@@ -107,12 +114,15 @@ class FcmService
             } catch (ClientException $exception) {
                 $data = json_decode($exception->getResponse()->getBody()->getContents(), true) ?? [];
 
-                $success = $this->handleSendError($token, $exception->getCode(), $data);
-
-                if (!$success) {
-                    throw $exception;
+                // MotoTrack: one bad phone never stops the user's other phones: remember the error, go on
+                if (!$this->handleSendError($token, $exception->getCode(), $data)) {
+                    $firstError = $firstError ?? $exception;
                 }
             }
+        }
+
+        if ($firstError) {
+            throw $firstError;
         }
     }
 
@@ -132,22 +142,28 @@ class FcmService
             return $invalidToken && count($data) === 1;
         }
 
-        if (!isset($data['error']['details'])) {
+        // MotoTrack: the message is error.message. It was read from error.details (where it never is), so a token
+        // that is "not a valid FCM registration token" was never removed and stopped the whole send.
+        $msg = (string) ($data['error']['message'] ?? '');
+
+        // no details: an unusable token is still recognised by the message / status
+        if (!isset($data['error']['details']) || !is_array($data['error']['details'])) {
+            if (stripos($msg, 'registration token') !== false || ($data['error']['status'] ?? '') === 'NOT_FOUND') {
+                FcmToken::where('token', $token)->delete();
+                return true;
+            }
+
             return false;
         }
 
         $data = $data['error']['details'];
 
-        if (!is_array($data)) {
-            return false;
-        }
-
-        $success = true;
-        $msg = $data['message'] ?? '';
+        $badToken = false;
+        $otherError = false;
 
         foreach ($data as $details) {
-            if (!isset($details['errorCode'])) {
-                $success = false;
+            // entries without errorCode (e.g. google.rpc.BadRequest "message.token" field violation) only describe it
+            if (!is_array($details) || !isset($details['errorCode'])) {
                 continue;
             }
 
@@ -155,17 +171,23 @@ class FcmService
 
             // https://firebase.google.com/docs/reference/fcm/rest/v1/ErrorCode
             switch (true) {
-                case $code === 'INVALID_ARGUMENT' && $msg === 'The registration token is not a valid FCM registration token':
+                case $code === 'INVALID_ARGUMENT' && stripos($msg, 'registration token') !== false:
                 case $code === 'UNREGISTERED':
                 case $code === 'SENDER_ID_MISMATCH':
-                    FcmToken::where('token', $token)->delete();
+                    $badToken = true;
                     break;
                 default:
-                    $success = false;
+                    $otherError = true;
             }
         }
 
-        return $success;
+        // a phone token Firebase does not accept any more (app removed, logged out, other Firebase project): removed,
+        // so it is not tried again; the user's other phones still get the push
+        if ($badToken) {
+            FcmToken::where('token', $token)->delete();
+        }
+
+        return $badToken && !$otherError;
     }
 
     private function buildMessage(string $title, string $body, ?array $payloadData = null): array
