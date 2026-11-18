@@ -238,6 +238,56 @@ try {
             $errors . ' error lines in ' . basename($todayLog));
     }
 
+    // ------------------------------------------------------------ 3b. cron jobs outside Laravel (crontab)
+    // Every crontab line of root and www-data. When the line writes to a log file (">> file.log"), its last line
+    // and when it was written are shown; a recent line with ALERT / ERROR / FAIL is a warning.
+    foreach (['root', 'www-data'] as $cronUser) {
+        $tab = sh('crontab -l -u ' . escapeshellarg($cronUser));
+
+        foreach (preg_split('/\R/', $tab) as $line) {
+            $line = trim($line);
+
+            if ($line === '' || $line[0] === '#' || preg_match('/^[A-Z_]+=/', $line)) {
+                continue;
+            }
+
+            if (preg_match('/^(@\w+)\s+(.*)$/', $line, $m)) {
+                $when = $m[1];
+                $command = $m[2];
+            } else {
+                $parts = preg_split('/\s+/', $line, 6);
+                if (count($parts) < 6) {
+                    continue;
+                }
+                $when = implode(' ', array_slice($parts, 0, 5));
+                $command = $parts[5];
+            }
+
+            $status = 'ok';
+            $hint = null;
+            $detail = $command;
+
+            if (preg_match('/>>?\s*(\/\S+)/', $command, $m) && $m[1] !== '/dev/null') {
+                $log = $m[1];
+
+                if (is_file($log)) {
+                    $age = time() - filemtime($log);
+                    $lastLine = sh('tail -n 1 ' . escapeshellarg($log));
+                    $detail .= ' | log written ' . human_age($age) . ' ago' . ($lastLine !== '' ? ': ' . mb_substr($lastLine, 0, 200) : '');
+
+                    if ($age < 86400 && preg_match('/\b(ALERT|ERROR|FAIL|FATAL|cannot)\b/i', $lastLine)) {
+                        $status = 'warn';
+                        $hint = 'Its last log line reports a problem (see above). Full log: ' . $log;
+                    }
+                } else {
+                    $detail .= ' | log not written yet';
+                }
+            }
+
+            add($groups, 'Cron jobs (crontab)', $cronUser . ' - ' . $when, $status, $detail, $hint);
+        }
+    }
+
     // ------------------------------------------------------------ 4. payments and deploy
     if (is_file($todayLog)) {
         $line = sh('tail -n 4000 ' . escapeshellarg($todayLog) . ' | grep -a ' . escapeshellarg('DgepayGateway: authenticate response') . ' | tail -n 1', 10);

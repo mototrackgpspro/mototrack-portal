@@ -24,7 +24,26 @@
     #srvst .ss-hint{display:block;color:#b91c1c;font-size:12px;margin-top:2px}
     #srvst .ss-empty{background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:18px;font-size:13px}
     #srvst .ss-empty code{background:#f3f4f6;border-radius:4px;padding:2px 6px;word-break:break-all}
-    @media (max-width:767px){#srvst .ss-row{flex-wrap:wrap}#srvst .ss-name{flex:1 1 100%}}
+    #srvst .ss-dot.ss-run{background:#2563eb}
+    #srvst .ss-dot.ss-idle{background:#9ca3af}
+    #srvst .ss-jobs{width:100%;border-collapse:collapse;font-size:13px}
+    #srvst .ss-jobs th{text-align:left;font-weight:600;color:#6b7280;font-size:12px;padding:8px 10px;border-top:1px solid #eef0f3;white-space:nowrap}
+    #srvst .ss-jobs td{padding:8px 10px;border-top:1px solid #eef0f3;vertical-align:top}
+    #srvst .ss-jobs tr.ss-job{cursor:pointer}
+    #srvst .ss-jobs tr.ss-job:hover td{background:#fafafa}
+    #srvst .ss-cmd{font-family:Menlo,Consolas,monospace;font-size:12px;word-break:break-all}
+    #srvst .ss-note{display:block;font-size:12px;margin-top:2px;color:#6b7280}
+    #srvst .ss-note.ss-bad{color:#b91c1c}
+    #srvst .ss-tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:8px;background:#f3f4f6;color:#4b5563;margin-left:4px}
+    #srvst .ss-res-success{color:#15803d;font-weight:600}
+    #srvst .ss-res-failed{color:#b91c1c;font-weight:600}
+    #srvst .ss-res-running{color:#2563eb;font-weight:600}
+    #srvst .ss-res-unknown{color:#b45309;font-weight:600}
+    #srvst .ss-more td{background:#f9fafb}
+    #srvst .ss-more pre{background:#111827;color:#e5e7eb;border-radius:6px;padding:10px;font-size:12px;max-height:260px;overflow:auto;white-space:pre-wrap;margin:6px 0 0}
+    #srvst .ss-runs{border-collapse:collapse;font-size:12px;margin-top:4px}
+    #srvst .ss-runs td{padding:3px 12px 3px 0;border:0;background:transparent}
+    @media (max-width:767px){#srvst .ss-row{flex-wrap:wrap}#srvst .ss-name{flex:1 1 100%}#srvst .ss-jobs .ss-hide-sm{display:none}}
 </style>
 @stop
 
@@ -62,6 +81,141 @@
         return Math.round(seconds / 60) + ' min ago';
     }
 
+    var openJobs = {};
+
+    function shortTime(t) {
+        if (!t) return '-';
+        var today = new Date();
+        var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+        var todayText = today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate());
+        var m = String(t).match(/^(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2}):(\d{2})$/);
+        if (!m) return t;
+        var h = parseInt(m[2], 10), ap = h >= 12 ? 'PM' : 'AM';
+        h = h % 12 || 12;
+        var clock = pad(h) + ':' + m[3] + ':' + m[4] + ' ' + ap;
+        return m[1] === todayText ? clock : m[1].slice(5) + ' ' + clock;
+    }
+
+    function took(sec) {
+        if (sec === null || sec === undefined) return '-';
+        if (sec < 60) return sec + ' s';
+        if (sec < 3600) return Math.floor(sec / 60) + ' min ' + (sec % 60) + ' s';
+        return Math.floor(sec / 3600) + ' h ' + Math.floor((sec % 3600) / 60) + ' min';
+    }
+
+    function result(run) {
+        if (!run) return el('span', 'ss-muted', 'never');
+        var words = {success: 'OK', failed: 'Failed', running: 'Running', unknown: 'No end reported'};
+        var text = words[run.status] || run.status;
+        if (run.status === 'failed' && run.exit_code !== null) text += ' (exit ' + run.exit_code + ')';
+        return el('span', 'ss-res-' + run.status, text);
+    }
+
+    function renderJobs(sch, body) {
+        var box = el('div', 'ss-box');
+        box.appendChild(el('h4', null, 'Scheduled jobs (app/Console/Kernel.php)'));
+
+        if (!sch || !sch.available) {
+            var row = el('div', 'ss-row');
+            row.appendChild(el('span', 'ss-dot ss-warn'));
+            var d = el('span', 'ss-detail', 'No job history yet. It starts after the deploy that adds it (php artisan migrate runs in the deploy).');
+            if (sch && sch.error) d.appendChild(el('span', 'ss-hint', sch.error));
+            row.appendChild(d);
+            box.appendChild(row);
+            body.appendChild(box);
+            return;
+        }
+
+        if (sch.activity_age !== null && sch.activity_age > 180) {
+            var warn = el('div', 'ss-row');
+            warn.appendChild(el('span', 'ss-dot ss-fail'));
+            warn.appendChild(el('span', 'ss-detail', 'No job has started for ' + ago(sch.activity_age).replace(' ago', '') +
+                '. The scheduler (supervisor program "mototrack-scheduler") may be stopped.'));
+            box.appendChild(warn);
+        }
+
+        var table = el('table', 'ss-jobs');
+        var head = el('tr');
+        [['', ''], ['Job', ''], ['When', ''], ['Last run', ''], ['Took', 'ss-hide-sm'], ['Result', ''], ['Next run', 'ss-hide-sm'], ['Last 24 h', 'ss-hide-sm']]
+            .forEach(function (h) { head.appendChild(el('th', h[1], h[0])); });
+        table.appendChild(head);
+
+        sch.tasks.forEach(function (t) {
+            var tr = el('tr', 'ss-job');
+            var dotCell = el('td');
+            dotCell.appendChild(el('span', 'ss-dot ss-' + t.state));
+            tr.appendChild(dotCell);
+
+            var job = el('td');
+            job.appendChild(el('span', 'ss-cmd', t.command));
+            if (t.background) job.appendChild(el('span', 'ss-tag', 'background'));
+            if (t.no_overlap) job.appendChild(el('span', 'ss-tag', 'one at a time'));
+            if (t.note) job.appendChild(el('span', 'ss-note' + (t.state === 'fail' || t.state === 'warn' ? ' ss-bad' : ''), t.note));
+            tr.appendChild(job);
+
+            var when = el('td', null, t.when);
+            if (t.when !== t.expression) when.appendChild(el('span', 'ss-note', t.expression));
+            tr.appendChild(when);
+
+            tr.appendChild(el('td', null, t.last ? shortTime(t.last.started_at) : '-'));
+            tr.appendChild(el('td', 'ss-hide-sm', t.last ? took(t.last.duration_sec) : '-'));
+            var res = el('td');
+            res.appendChild(result(t.last));
+            tr.appendChild(res);
+            tr.appendChild(el('td', 'ss-hide-sm', shortTime(t.next_run)));
+            var day = el('td', 'ss-hide-sm', t.runs_24h + ' runs');
+            if (t.fails_24h) day.appendChild(el('span', 'ss-note ss-bad', t.fails_24h + ' failed'));
+            tr.appendChild(day);
+            table.appendChild(tr);
+
+            var more = el('tr', 'ss-more');
+            more.style.display = openJobs[t.key] ? '' : 'none';
+            var cell = el('td');
+            cell.colSpan = 8;
+
+            if (t.last_failure) {
+                cell.appendChild(el('div', null, 'Last failure: ' + shortTime(t.last_failure.started_at) +
+                    ' (exit ' + t.last_failure.exit_code + ', took ' + took(t.last_failure.duration_sec) + ')'));
+                cell.appendChild(el('pre', null, t.last_failure.output || (t.background
+                    ? 'Background job: its output is not kept. Run the command by hand on the server to see the error.'
+                    : 'No output.')));
+            }
+            if (t.last_skipped) {
+                cell.appendChild(el('div', 'ss-muted', 'Last skipped: ' + shortTime(t.last_skipped) + ' (' +
+                    (t.skip_reason === 'busy' ? 'the previous run was still working' : 'its condition was off') + ')'));
+            }
+
+            var runs = el('table', 'ss-runs');
+            if (t.recent.length) {
+                var rh = el('tr');
+                ['Started', 'Ended', 'Took', 'Result'].forEach(function (h) { rh.appendChild(el('td', 'ss-muted', h)); });
+                runs.appendChild(rh);
+            }
+            t.recent.forEach(function (r) {
+                var rr = el('tr');
+                rr.appendChild(el('td', null, shortTime(r.started_at)));
+                rr.appendChild(el('td', null, shortTime(r.finished_at)));
+                rr.appendChild(el('td', null, took(r.duration_sec)));
+                var rc = el('td');
+                rc.appendChild(result(r));
+                rr.appendChild(rc);
+                runs.appendChild(rr);
+            });
+            cell.appendChild(t.recent.length ? runs : el('div', 'ss-muted', 'No runs recorded yet.'));
+            more.appendChild(cell);
+            table.appendChild(more);
+
+            tr.addEventListener('click', function () {
+                openJobs[t.key] = !openJobs[t.key];
+                more.style.display = openJobs[t.key] ? '' : 'none';
+            });
+        });
+
+        box.appendChild(table);
+        box.appendChild(el('div', 'ss-row ss-muted', 'Click a job to see its last runs and the error of its last failure. Times are Bangladesh time.'));
+        body.appendChild(box);
+    }
+
     function render(s) {
         var body = document.getElementById('ss-body');
         var banner = document.getElementById('ss-banner');
@@ -71,6 +225,7 @@
         sum.textContent = '';
 
         if (!s.available) {
+            renderJobs(s.schedule, body);
             var empty = el('div', 'ss-empty');
             empty.appendChild(el('p', null, 'No monitor data yet. The collector has not run on the server.'));
             empty.appendChild(el('p', null, 'On the VPS, add this line to root\'s crontab (crontab -e):'));
@@ -93,6 +248,14 @@
         });
 
         document.getElementById('ss-when').textContent = 'Checked ' + (s.generated_at || '') + ' (' + ago(s.age) + ')' + (s.host ? ' on ' + s.host : '');
+
+        var badJobs = (s.schedule && s.schedule.tasks ? s.schedule.tasks : []).filter(function (t) { return t.state === 'fail'; }).length;
+        if (badJobs) {
+            sum.appendChild(el('span', 'ss-pill ss-fail', badJobs + ' job' + (badJobs === 1 ? '' : 's') + ' failing'));
+            sum.appendChild(document.createTextNode(' '));
+        }
+
+        renderJobs(s.schedule, body);
 
         s.groups.forEach(function (g) {
             var box = el('div', 'ss-box');

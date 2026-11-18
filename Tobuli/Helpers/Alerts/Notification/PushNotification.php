@@ -15,6 +15,7 @@ use Tobuli\Helpers\Alerts\Notification\Input\InputMeta;
 use Tobuli\Helpers\Alerts\Notification\Send\SendException;
 use Tobuli\Helpers\Alerts\Notification\Send\SendingInterface;
 use Tobuli\Helpers\Formatter\Facades\Formatter;
+use Tobuli\Services\ConditionService;
 use Tobuli\Services\FcmService;
 
 class PushNotification extends AbstractNotification implements InputAwareInterface, SendingInterface
@@ -24,6 +25,9 @@ class PushNotification extends AbstractNotification implements InputAwareInterfa
     private bool $defaultInputActive = true;
     private ?string $defaultInputValue = null;
     private FcmService $fcmService;
+
+    /** A call alert older than this (seconds) is sent as a normal notification, without ringing. */
+    const CALL_ALERT_MAX_AGE = 600;
 
     public function __construct()
     {
@@ -134,7 +138,7 @@ class PushNotification extends AbstractNotification implements InputAwareInterfa
         // MotoTrack app: power cut and geofence in / out ring the phone like a call (each kind has its own switch and
         // recorded message in the app). These go data-only (FcmService), so
         // the app is woken up even when closed; `body` is sent because a data-only push has no notification text.
-        if ($this->isCallAlert($sendQueue->type, $title)) {
+        if ($this->isCallAlert($sendQueue->type, $title) && $this->shouldRing($sendQueue, $device)) {
             $data['call_alert'] = '1';
             $data['data_only'] = '1';
             $data['body'] = $body;
@@ -286,6 +290,83 @@ class PushNotification extends AbstractNotification implements InputAwareInterfa
         $address = preg_replace('/,\s*Bangladesh$/i', '', $address);
 
         return ($address === '' || $address === '-') ? null : $address;
+    }
+
+    /**
+     * MotoTrack: a call alert rings only when it is still true. Otherwise it goes as a normal notification (still shown,
+     * no call). Not ringing:
+     *  - an old alert (the queue was behind, or it is sent again): older than CALL_ALERT_MAX_AGE
+     *  - a power cut that is already over: the tracker sent a newer position that no longer meets the alert's
+     *    conditions (for example a short voltage drop while starting the engine)
+     * When nothing can be checked it rings, as before.
+     */
+    private function shouldRing(SendQueue $sendQueue, $device): bool
+    {
+        try {
+            $event = $sendQueue->data;
+            $eventTime = $this->eventTime($event);
+
+            if ($eventTime && (time() - strtotime($eventTime)) > self::CALL_ALERT_MAX_AGE) {
+                return false;
+            }
+
+            if ($sendQueue->type === 'zone_in' || $sendQueue->type === 'zone_out') {
+                return true;
+            }
+
+            return !$this->isPowerBack($event, $device, $eventTime);
+        } catch (\Throwable $e) {
+            return true;
+        }
+    }
+
+    /** true when the vehicle's latest position (newer than the alert) no longer meets the power cut alert's conditions. */
+    private function isPowerBack($event, $device, ?string $eventTime): bool
+    {
+        if (!$event instanceof Event || !$device || !$eventTime || !$event->alert_id) {
+            return false;
+        }
+
+        $latest = $device->positionTraccar();
+        if (!$latest || empty($latest->time) || strtotime($latest->time) <= strtotime($eventTime)) {
+            return false; // no newer position yet: cannot tell
+        }
+
+        $alert = $event->alert;
+        if (!$alert) {
+            return false;
+        }
+
+        $message = mb_strtolower(trim((string) $event->getRawOriginal('message') ?: (string) ($event->getAttributes()['message'] ?? '')));
+
+        foreach ($alert->events_custom as $eventCustom) {
+            $customMessage = mb_strtolower(trim((string) $eventCustom->message));
+            $isThisOne = $message !== '' ? $customMessage === $message
+                : (mb_strpos($customMessage, 'power cut') !== false || mb_strpos($customMessage, 'power disconnect') !== false);
+            if (!$isThisOne || empty($eventCustom->conditions) || !is_array($eventCustom->conditions)) {
+                continue;
+            }
+            if ($eventCustom->protocol != '*' && $eventCustom->protocol != $latest->protocol) {
+                continue;
+            }
+
+            $parameters = $latest->parameters;
+            $parameters['speed'] = $device->getSpeed($latest);
+
+            foreach ($eventCustom->conditions as $condition) {
+                $value = array_key_exists($condition['tag'], $parameters) ? $parameters[$condition['tag']] : null;
+                if ($value === null) {
+                    return false; // the latest position does not report it: cannot tell
+                }
+                if (!ConditionService::check($condition['type'], $value, $condition['tag_value'])) {
+                    return true; // the condition is no longer met: power is back
+                }
+            }
+
+            return false; // still met: the power is still cut
+        }
+
+        return false;
     }
 
     /** Power cut (custom alert worded "power cut" / "power disconnected") or a vehicle entering / leaving a geofence. */

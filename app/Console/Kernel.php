@@ -171,6 +171,10 @@ class Kernel extends ConsoleKernel {
             ->command('managers:sync-region-devices')
             ->everyFiveMinutes()
             ->withoutOverlapping();
+
+        // MotoTrack: keep this LAST - records every run of the jobs above for the admin "Server Status" page
+        // (start, end, duration, exit code, output when it fails). It only listens and never changes a job.
+        ScheduleMonitor::attach($schedule);
     }
 
     /**
