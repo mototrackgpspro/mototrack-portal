@@ -154,23 +154,19 @@ class Kernel extends ConsoleKernel {
             ->withoutOverlapping();
 
         // MotoTrack: trackers online with the ignition on but no new GPS location for 30 min get APN (by SIM
-        // operator) + server + restart by SMS, through the "send" queue. Runs once an hour; once per tracker
-        // per 6 hours, max 30 per run.
-        // OFF unless the server .env has AUTO_REPAIR_ENABLED=true (turn it on / off there, no deploy needed).
+        // operator) + server + restart by SMS, through the "send" queue. Only active, not expired devices of an
+        // active customer. Once an hour; once per tracker per 6 hours, max 30 per run.
+        // Check by hand first: php artisan devices:auto_repair --dry-run
         $schedule
             ->command('devices:auto_repair')
-            ->hourly()
-            ->when(function () {
-                return filter_var(env('AUTO_REPAIR_ENABLED', false), FILTER_VALIDATE_BOOLEAN);
-            })
+            ->hourlyAt(20)
             ->withoutOverlapping()
             ->runInBackground();
 
         // MotoTrack: a manager sees every vehicle of his region, also the ones added after he was saved
         $schedule
             ->command('managers:sync-region-devices')
-            ->everyFiveMinutes()
-            ->withoutOverlapping();
+            ->everyFiveMinutes();
 
         // MotoTrack: keep this LAST - records every run of the jobs above for the admin "Server Status" page
         // (start, end, duration, exit code, output when it fails). It only listens and never changes a job.

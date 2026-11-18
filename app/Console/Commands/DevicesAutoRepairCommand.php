@@ -18,8 +18,9 @@ use Tobuli\Services\PermissionService;
  *   SERVER,1,gps.mototrack24.com,6023,0#   (the same command as "Point to MotoTrack server")
  *   RESET#
  *
- * No SMS when the device is inactive / expired or its customer is inactive / deleted (checked again just before
- * each send). Only GT06 trackers with the ignition ON are repaired: "Update settings" turns the GPS off 30 minutes after the
+ * SMS only to a device that is active (not expired) AND has an active customer (a non-admin user who is active and
+ * not deleted). Stock trackers that belong only to an admin, and devices of inactive / deleted customers, get nothing.
+ * Both are checked again just before each send. Only GT06 trackers with the ignition ON are repaired: "Update settings" turns the GPS off 30 minutes after the
  * vehicle stops (SENDS,30#), so a parked vehicle with no new location is normal and must not be restarted.
  * A tracker is repaired at most once per --cooldown hours, and at most --limit trackers per run (SMS cost).
  * Every send is shown in the Device Activation report (source "Auto repair").
@@ -72,7 +73,7 @@ class DevicesAutoRepairCommand extends Command
             ->with('traccar')
             ->get();
 
-        $blockedByUser = $this->devicesWithInactiveCustomer($devices->pluck('id')->all());
+        $withActiveCustomer = $this->devicesWithActiveCustomer($devices->pluck('id')->all());
 
         $candidates = [];
         $skipped = ['ignition_off' => 0, 'cooldown' => 0, 'inactive_user' => 0];
@@ -85,8 +86,8 @@ class DevicesAutoRepairCommand extends Command
                 continue;
             }
 
-            // its customer is inactive or deleted: no SMS
-            if (isset($blockedByUser[$device->id])) {
+            // no active customer (stock tracker of an admin, or the customer is inactive / deleted): no SMS
+            if (! isset($withActiveCustomer[$device->id])) {
                 $skipped['inactive_user']++;
                 continue;
             }
@@ -121,7 +122,7 @@ class DevicesAutoRepairCommand extends Command
         }
 
         $this->line(sprintf(
-            '%d tracker(s) connected with no GPS for %d+ min (skipped: %d inactive/deleted customer, %d ignition off/unknown, %d repaired in the last %dh)',
+            '%d tracker(s) connected with no GPS for %d+ min (skipped: %d without an active customer, %d ignition off/unknown, %d repaired in the last %dh)',
             count($candidates), $minutes, $skipped['inactive_user'], $skipped['ignition_off'], $skipped['cooldown'], $cooldown
         ));
 
@@ -165,7 +166,7 @@ class DevicesAutoRepairCommand extends Command
 
             // check again right before sending: the device or its customer may have been switched off meanwhile
             $device->refresh();
-            if (! $device->active || $device->isExpired() || $this->devicesWithInactiveCustomer([$device->id])) {
+            if (! $device->active || $device->isExpired() || ! $this->devicesWithActiveCustomer([$device->id])) {
                 $this->line('skipped (device or customer inactive) ' . $line);
                 continue;
             }
@@ -220,28 +221,27 @@ class DevicesAutoRepairCommand extends Command
     }
 
     /**
-     * [device_id => true] for devices that have a customer (any non-admin user) who is inactive or deleted.
-     * Devices owned only by admins are not blocked.
+     * [device_id => true] for devices that have at least one active customer: a non-admin user who is active and
+     * not deleted. Devices owned only by admins (stock) are not in it.
      */
-    private function devicesWithInactiveCustomer(array $deviceIds): array
+    private function devicesWithActiveCustomer(array $deviceIds): array
     {
-        $blocked = [];
+        $found = [];
 
         foreach (array_chunk($deviceIds, 1000) as $chunk) {
             DB::table('user_device_pivot')
                 ->join('users', 'users.id', '=', 'user_device_pivot.user_id')
                 ->whereIn('user_device_pivot.device_id', $chunk)
                 ->where('users.group_id', '!=', PermissionService::GROUP_ADMIN)
-                ->where(function ($q) {
-                    $q->where('users.active', 0)->orWhereNotNull('users.deleted_at');
-                })
+                ->where('users.active', 1)
+                ->whereNull('users.deleted_at')
                 ->pluck('user_device_pivot.device_id')
-                ->each(function ($id) use (&$blocked) {
-                    $blocked[(int) $id] = true;
+                ->each(function ($id) use (&$found) {
+                    $found[(int) $id] = true;
                 });
         }
 
-        return $blocked;
+        return $found;
     }
 
     /** [device_id => true] for trackers already auto-repaired within the cooldown */

@@ -62,7 +62,9 @@ if [ -n "$BAD" ]; then
     supervisorctl restart 'gpswox-insert:*' 'mototrack-events:*' >/dev/null
     sleep 5
     if [ -n "$(bad_workers)" ]; then
-        ERR=$(tail -n 5 "$APP/storage/logs/insert.log" | grep -v '^\s*$' | tail -n 2)
+        ERR=$(tail -n 5 "$APP/storage/logs/insert.log" 2>/dev/null | grep -v '^\s*$' | tail -n 2)
+        # insert.log is often empty: then name at least which worker is in which state
+        [ -z "$ERR" ] && ERR=$(bad_workers | awk '{print $1" "$2}' | tr '\n' ' ')
         alert_once "Insert worker keeps crashing: $ERR"
     else
         alert_once "Insert worker was stopped - repaired and restarted"
