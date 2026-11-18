@@ -97,9 +97,10 @@ class Kernel extends ConsoleKernel {
             ->runInBackground()   // activation / server SMS: drain the "send" queue without blocking the tick
             ->withoutOverlapping();
 
-        $schedule
-            ->exec('systemctl restart supervisord')
-            ->hourlyAt(3);
+        // MotoTrack: "systemctl restart supervisord" (hourly at :03) removed. The scheduler runs as www-data, which
+        // may not restart services, so it always failed (exit 1, "interactive authentication required"); and if it
+        // had worked it would have stopped every worker (positions, alerts, scheduler) once an hour.
+        // queue:restart above refreshes the queue workers; scripts/watchdog.sh (root cron) restarts crashed workers.
 
         $schedule
             ->command('schedules:check')
