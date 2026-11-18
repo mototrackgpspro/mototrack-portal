@@ -359,7 +359,7 @@ class ScheduleMonitor
         if ($lastSkip > $lastStart) {
             return $skip->skip_reason === 'busy'
                 ? ['run', 'The previous run is still working (skipped at ' . self::short($skip->last_skipped_at) . ').']
-                : ['idle', 'Skipped: its condition is off (e.g. turned off in .env).'];
+                : ['idle', 'Skipped at ' . self::short($skip->last_skipped_at) . ': nothing to do (its run condition was not met).'];
         }
 
         if ($last && $last->status === 'unknown') {
