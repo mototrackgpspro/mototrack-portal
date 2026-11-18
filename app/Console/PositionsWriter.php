@@ -1082,6 +1082,10 @@ class PositionsWriter
         if ($this->device->traccar) {
             $positionChanged = $this->device->traccar->isDirty(['lastValidLatitude', 'lastValidLongitude']);
             $engineChanged = $this->device->traccar->isDirty(['engine_changed_at']);
+            // MotoTrack: every new report of a connected vehicle goes to the app live, whatever it is doing (moving,
+            // stopped, parked, idling): its real location, speed and status. A new report changes the tracker's time;
+            // an offline vehicle sends no reports, so nothing is sent for it.
+            $newReport = $this->device->traccar->isDirty(['time', 'server_time', 'speed']);
 
             $this->device->traccar->save();
 
@@ -1092,7 +1096,7 @@ class PositionsWriter
                 event(new DeviceEngineChanged($this->device));
 
             // live position push for the mobile app (socket `position` event)
-            if ($positionChanged || $engineChanged) {
+            if ($positionChanged || $engineChanged || $newReport) {
                 try {
                     event(new \App\Events\DevicePositionBroadcast($this->device));
                 } catch (\Throwable $e) {
