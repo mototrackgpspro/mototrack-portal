@@ -609,6 +609,17 @@ class ClientsController extends BaseController
 
             $this->writeLoginMethods($item, $input);
 
+            // MotoTrack: "Disable push notifications" switch. Saved directly (not through onlyEditables / fillable).
+            // Turning it on also removes the user's phone tokens, so nothing more can be pushed to his phones.
+            if (Request::has('push_disabled')) {
+                $pushDisabled = (bool) Request::input('push_disabled');
+                DB::table('users')->where('id', $item->id)->update(['push_disabled' => $pushDisabled]);
+
+                if ($pushDisabled) {
+                    $item->fcmTokens()->delete();
+                }
+            }
+
             if (!is_null($devicePlanIds)) {
                 $item->devicePlans()->sync($devicePlanIds);
             }

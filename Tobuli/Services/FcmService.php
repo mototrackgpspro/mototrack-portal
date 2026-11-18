@@ -28,6 +28,13 @@ class FcmService
         // so the phone stops getting other accounts' alerts
         $ownIds = $tokenable->fcmTokens()->where('token', $fcmToken)->pluck('id');
 
+        // MotoTrack: a user with push notifications disabled keeps no phone token (the phone is still freed from
+        // other accounts above/below, so it does not get their alerts either)
+        if (self::pushDisabled($tokenable)) {
+            FcmToken::where('token', $fcmToken)->delete();
+            return;
+        }
+
         FcmToken::where('token', $fcmToken)
             ->whereNotIn('id', $ownIds)
             ->delete();
@@ -45,6 +52,11 @@ class FcmService
             return;
         }
 
+        // MotoTrack: the user turned push notifications off ("Disable push notifications" in the edit user form)
+        if (self::pushDisabled($tokenable)) {
+            return;
+        }
+
         $tokens = $tokenable->fcmTokens->pluck('token')->toArray();
 
         if (!$tokens) {
@@ -54,6 +66,12 @@ class FcmService
         $payload = array_merge($data, ['title' => $title, 'content' => $body]);
 
         $this->sendToTokens($tokens, $title, $body, $payload);
+    }
+
+    /** MotoTrack: true when this owner (a user) has push notifications switched off */
+    public static function pushDisabled($tokenable): bool
+    {
+        return $tokenable instanceof \Tobuli\Entities\User && (bool) ($tokenable->push_disabled ?? false);
     }
 
     public function sendToTokens(array $tokens, string $title, string $body, ?array $payloadData = null): void

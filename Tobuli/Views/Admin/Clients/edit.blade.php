@@ -133,6 +133,16 @@
                     {!! Form::select('user_type', ['' => '-- Select --', 'individual' => 'Individual', 'corporate' => 'Corporate'], $item->user_type, ['class' => 'form-control']) !!}
                 </div>
 
+                {{-- MotoTrack: the user does not want push notifications on his phone (email / SMS alerts are not affected) --}}
+                <div class="form-group">
+                    <div class="checkbox">
+                        {!! Form::hidden('push_disabled', 0) !!}
+                        {!! Form::checkbox('push_disabled', 1, (bool) ($item->push_disabled ?? false), ['id' => 'push_disabled']) !!}
+                        {!! Form::label('push_disabled', 'Disable push notifications') !!}
+                    </div>
+                    <small class="text-muted">When ticked, this user gets no push notifications in the mobile app. Email and SMS alerts still work.</small>
+                </div>
+
                 <div class="form-group">
                     {!! Form::label('device_plan_ids', 'Device plans*:') !!}
                     {!! Form::hidden('device_plan_ids[]', '') !!}
