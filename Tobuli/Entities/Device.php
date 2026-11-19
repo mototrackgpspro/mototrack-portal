@@ -159,6 +159,10 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
         parent::boot();
 
         static::creating(function ($device) {
+            // MotoTrack: a leftover traccar_devices row with this IMEI (its device is gone) would make the insert
+            // fail with "Duplicate entry ... for key traccar_devices.uniqueId"
+            self::freeTraccarUniqueId($device->imei);
+
             $traccarDevice = TraccarDevice::create([
                 'name' => $device->name,
                 'uniqueId' => $device->imei,
@@ -172,6 +176,10 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
 
         static::updated(function ($device) {
             if ($device->isDirty('name') || $device->isDirty('imei')) {
+                if ($device->isDirty('imei')) {
+                    self::freeTraccarUniqueId($device->imei, $device->traccar_device_id);
+                }
+
                 $device->traccar()->update([
                     'name' => $device->name,
                     'uniqueId' => $device->imei
@@ -266,6 +274,39 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
             'protocol' => $this->traccar->protocol,
             'valid' => true
         ]);
+    }
+
+    /**
+     * MotoTrack: make the IMEI free in traccar_devices.uniqueId (unique key) before a device takes it.
+     *  - used by another device (also a soft-deleted one) -> clear error instead of an SQL duplicate crash;
+     *  - left over by a device that no longer exists -> its uniqueId is renamed to "del<id>_<imei>". Nothing is
+     *    deleted: the old row and its positions stay, and the tracker's new data goes to the new device.
+     */
+    public static function freeTraccarUniqueId($imei, $exceptTraccarId = null): void
+    {
+        $imei = (string) $imei;
+        if ($imei === '') {
+            return;
+        }
+
+        $rows = TraccarDevice::where('uniqueId', $imei)
+            ->when($exceptTraccarId, function ($query) use ($exceptTraccarId) {
+                $query->where('id', '!=', $exceptTraccarId);
+            })
+            ->get(['id', 'uniqueId']);
+
+        foreach ($rows as $row) {
+            $owner = DB::table('devices')->where('traccar_device_id', $row->id)->first(['id', 'name']);
+
+            if ($owner) {
+                $message = "IMEI {$imei} is already used by device \"{$owner->name}\" (ID {$owner->id}).";
+                throw new ValidationException(['imei' => $message], $message);
+            }
+
+            $freed = substr('del' . $row->id . '_' . $imei, 0, 64);
+            TraccarDevice::where('id', $row->id)->update(['uniqueId' => $freed]);
+            \Log::info("traccar_devices #{$row->id}: uniqueId {$imei} -> {$freed} (no device used it)");
+        }
     }
 
     public function createPositionsTable()
