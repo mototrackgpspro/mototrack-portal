@@ -34,10 +34,15 @@ use Tobuli\Services\UserService;
  * 6. region / sub region: a customer who has NO region yet gets the one of his Amar Team zone / sub zone (the portal ids
  *    when the zone is linked, else found or made by name, same as a sale). A customer who already has a region is never moved
  *    (Regional Heads see customers by region); admin users are skipped.
- * 7. After the commit: when the device has a SIM but has NEVER connected to the server (the "Not connected" text of the
- *    device list) a setup SMS is sent (APN + server address, same as the sale's activation SMS) so the tracker points at
- *    this server. A connected device is skipped. At most one setup SMS per device every 24 hours; switch off with
+ * 7. After the commit: a setup SMS (APN + server address, same as the sale's activation SMS) is sent ONLY when this
+ *    update changed the SIM number or the IMEI (or made the device). Any other update (plan, icon, vehicle, customer,
+ *    expiry ...) sends no SMS. For a changed SIM / IMEI it is sent even when the old tracker / SIM had connected before;
+ *    a device made by this update gets it only when it never connected, at most once per 24 hours. Switch off with
  *    services.amar_team.device_server_sms = false. The result is returned as `command_status`.
+ *
+ * 0. IMEI changed in Amar Team: when no portal device has the new IMEI, the existing device is found by
+ *    device.portal_device_id (the device_id this webhook returned earlier) or device.previous_imei, and its IMEI is changed
+ *    to the new one. The same record keeps its history, customer and expiry; no new device is made.
  *
  * Safe to repeat: the same data again changes nothing.
  */
@@ -55,6 +60,9 @@ class DeviceUpdateHandler
     public function handle(array $payload): array
     {
         $data = $this->validate($payload);
+
+        // IMEI changed in Amar Team: change it on the existing device (step 0) BEFORE anything looks the device up by IMEI
+        $imeiChanged = $this->applyImeiChange($data);
 
         // Device not in the portal yet: make it (and its customer, when missing) like a sale. A device that is already
         // here is never made again. Off by default (see the class comment).
@@ -76,6 +84,10 @@ class DeviceUpdateHandler
                 throw new WebhookException("Device {$data['imei']} is not in the portal.", 404);
             }
 
+            // SIM before the update: the setup SMS is sent only when the SIM (or the IMEI) changes
+            $simBefore = trim((string) $device->sim_number);
+            $simChanged = $data['sim'] !== '' && $data['sim'] !== $simBefore;
+
             [$user, $userCreated] = $this->findOrCreateUser($data);
             $moved = $this->moveDevice($device, $user, $admin);
             $planStatus = $this->applyFields($device, $user, $data);
@@ -90,19 +102,84 @@ class DeviceUpdateHandler
         }
 
         // after the commit: everything above is saved, so a problem with the SMS never undoes it
-        $serverSms = $this->sendServerSetupSms($device, $data, $admin);
+        // only when the tracker side changed: a new SIM, a new IMEI (another tracker), or a device just made from this update
+        $changed = array_values(array_filter([
+            $deviceCreated ? 'new device' : null,
+            $simChanged ? "SIM {$simBefore} -> {$data['sim']}" : null,
+            $imeiChanged ? "IMEI {$imeiChanged}" : null,
+        ]));
+
+        $serverSms = $changed
+            ? $this->sendServerSetupSms($device, $data, $admin, implode(', ', $changed))
+            : 'skipped: SIM and IMEI not changed';
 
         return [
             'user_id'        => (string) $user->id,
             'device_id'      => (string) $device->id,
             'user_created'   => $userCreated,
             'device_created' => $deviceCreated,
+            'imei_changed'   => $imeiChanged,
             'moved'          => $moved,
             'plan_status'    => $planStatus,
             'expiry_status'  => $expiryStatus,
             'region_status'  => $regionStatus,
             'command_status' => mb_substr($serverSms, 0, 250),   // the webhook log column holds 255 characters
         ];
+    }
+
+    /**
+     * Step 0: the IMEI was changed in Amar Team. When no portal device has the new IMEI yet, find the device by
+     * portal_device_id (only when previous_imei is empty or matches it) or by previous_imei, and change its IMEI.
+     * The Device model then moves the tracker record (traccar_devices.uniqueId) to the new IMEI as well.
+     * Returns "OLD -> NEW", or null when nothing was changed.
+     */
+    private function applyImeiChange(array $data): ?string
+    {
+        $new = $data['imei'];
+        $previous = $data['previous_imei'];
+
+        if (! $data['portal_device_id'] && ($previous === '' || $previous === $new)) {
+            return null;   // no IMEI change in this request
+        }
+
+        if (Device::where('imei', $new)->exists()) {
+            return null;   // already done, or the new IMEI is already a portal device: handled by IMEI as usual
+        }
+
+        beginTransaction();
+
+        try {
+            $device = null;
+
+            if ($data['portal_device_id']) {
+                $byId = Device::where('id', $data['portal_device_id'])->lockForUpdate()->first();
+                if ($byId && ($previous === '' || $byId->imei === $previous)) {
+                    $device = $byId;
+                }
+            }
+
+            if (! $device && $previous !== '' && $previous !== $new) {
+                $device = Device::where('imei', $previous)->lockForUpdate()->first();
+            }
+
+            if (! $device) {
+                rollbackTransaction();
+                return null;   // old device not found: continue as a normal update (404 / create missing)
+            }
+
+            $old = $device->imei;
+            $device->update(['imei' => $new]);
+
+            commitTransaction();
+        } catch (\Throwable $e) {
+            rollbackTransaction();
+
+            throw new WebhookException('IMEI change failed: ' . $e->getMessage(), 409);
+        }
+
+        Log::info("AmarTeamWebhook: device #{$device->id} IMEI changed {$old} -> {$new}");
+
+        return "{$old} -> {$new}";
     }
 
     /**
@@ -194,6 +271,9 @@ class DeviceUpdateHandler
 
         return [
             'imei'     => $imei,
+            // IMEI change (step 0): the portal device id returned by this webhook before, and / or the IMEI before the change
+            'portal_device_id' => is_numeric($device['portal_device_id'] ?? null) && (int) $device['portal_device_id'] > 0 ? (int) $device['portal_device_id'] : null,
+            'previous_imei'    => trim((string) ($device['previous_imei'] ?? ($device['old_imei'] ?? ''))),
             'code'     => $code,
             'phone'    => $phone,
             'username' => trim((string) ($account['username'] ?? '')),
@@ -431,8 +511,15 @@ class DeviceUpdateHandler
      * A device that has never connected gets the setup SMS (APN + server address) so it points at this server.
      * Never throws: returns a short status for the webhook log (queued... / skipped: ... / failed: ...).
      */
-    private function sendServerSetupSms(Device $device, array $data, User $admin): string
+    /**
+     * $reason: what changed (new SIM / new IMEI / new device). A changed SIM or IMEI means a tracker or SIM that has not
+     * been set up yet, so the "connected" and 24-hour checks below are not used for it (they belong to the old SIM / tracker).
+     * Repeating the same request sends nothing again: the SIM / IMEI is then already the same.
+     */
+    private function sendServerSetupSms(Device $device, array $data, User $admin, string $reason = ''): string
     {
+        $isChange = $reason !== '' && $reason !== 'new device';
+
         if (! config('services.amar_team.device_server_sms', true)) {
             return 'not_requested';
         }
@@ -455,12 +542,13 @@ class DeviceUpdateHandler
             // the same test as the "Not connected" text of the device list: no position and no ack ever received
             $time = max($device->getTime(), $device->getAckTime());
 
-            if (! empty($time) && substr((string) $time, 0, 4) !== '0000') {
+            if (! $isChange && ! empty($time) && substr((string) $time, 0, 4) !== '0000') {
                 return 'skipped: the device is connected';
             }
 
             // one setup SMS per device per day (every push of the same device would otherwise send it again)
-            if (DeviceActivationLog::ensureTable()
+            if (! $isChange
+                && DeviceActivationLog::ensureTable()
                 && DB::table(DeviceActivationLog::TABLE)
                     ->where('imei', $device->imei)
                     ->where('source', 'Amar Team')
@@ -471,10 +559,12 @@ class DeviceUpdateHandler
 
             // queued (the "send" queue worker of the scheduler sends them one after the other): a web worker is never held
             // for the SMS delays, even when many devices are pushed in a row
-            return app(SaleApprovedHandler::class)->sendActivation($device, [
+            $result = app(SaleApprovedHandler::class)->sendActivation($device, [
                 'sim'    => ['number' => $device->sim_number, 'operator' => $data['operator']],
                 'device' => ['brand' => $data['brand'], 'model' => $data['model'], 'sos_numbers' => []],
             ], $admin, false);
+
+            return $reason !== '' ? "{$result} ({$reason})" : $result;
         } catch (\Throwable $e) {
             Log::error('AmarTeamWebhook device setup SMS: ' . $e->getMessage(), ['imei' => $data['imei']]);
 
