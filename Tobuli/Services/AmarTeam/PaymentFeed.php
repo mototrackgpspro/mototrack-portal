@@ -9,9 +9,12 @@ use Tobuli\Services\PermissionService;
 /**
  * Paid device renewals for Amar Team (GET api/webhooks/amar-team/payments).
  *
- * Today's paid device orders (orders.entity_type = device, paid_at set today), oldest first, after a cursor:
+ * Paid device orders (orders.entity_type = device, paid_at set), oldest first, after a cursor:
  *   paid_at > since, or paid_at = since and order id > after_id
  * Amar Team keeps the last (paid_at, id) it saved and asks for the next page every few minutes.
+ * The cursor may go back at most services.amar_team.payment_feed_days days (default 14): payments of days Amar Team
+ * missed (sync down, server error ...) are still sent when it asks again. Before, only today's payments were sent and a
+ * missed day was lost for good.
  *
  * gateway = "dgepay" for app / web payments (multi-device payments have "<txn>-D1", "<txn>-D2"... ids),
  * "admin" for payments recorded by an admin in the portal. Amar Team decides which gateways it posts.
@@ -27,11 +30,12 @@ class PaymentFeed
     public function page(?string $since, int $afterId, int $limit): array
     {
         $limit = max(1, min(self::MAX_LIMIT, $limit));
-        // only today's payments (portal time): an older cursor is moved up to the start of today
-        $todayStart = date('Y-m-d 00:00:00');
-        $since = $this->validDate($since) ?: $todayStart;
-        if ($since < $todayStart) {
-            $since = $todayStart;
+        // at most N days back (portal time): an older cursor is moved up to that day; no cursor = from today
+        $days = max(0, (int) config('services.amar_team.payment_feed_days', 14));
+        $oldest = date('Y-m-d 00:00:00', strtotime("-{$days} days"));
+        $since = $this->validDate($since) ?: date('Y-m-d 00:00:00');
+        if ($since < $oldest) {
+            $since = $oldest;
             $afterId = 0;
         }
 
