@@ -22,6 +22,9 @@ use Tobuli\Services\PermissionService;
  * not deleted). Stock trackers that belong only to an admin, and devices of inactive / deleted customers, get nothing.
  * Both are checked again just before each send. Only GT06 trackers with the ignition ON are repaired: "Update settings" turns the GPS off 30 minutes after the
  * vehicle stops (SENDS,30#), so a parked vehicle with no new location is normal and must not be restarted.
+ * The ignition alone is not enough (many trackers report the ignition ON while parked: ACC wire on permanent power or
+ * not connected), so a tracker that had already been standing still for --sleep-minutes at its last GPS location is
+ * treated as "GPS sleeping" and skipped. Only a GPS that stopped while the vehicle was moving (or had just stopped) is repaired.
  * A tracker is repaired at most once per --cooldown hours, and at most --limit trackers per run (SMS cost).
  * Every send is shown in the Device Activation report (source "Auto repair").
  *
@@ -36,6 +39,7 @@ class DevicesAutoRepairCommand extends Command
         {--cooldown=6 : hours before the same tracker is repaired again}
         {--limit=30 : most trackers repaired in one run}
         {--include-ignition-off : also repair trackers whose ignition is off or unknown}
+        {--sleep-minutes=20 : standing still this long at the last GPS location = GPS sleep (SENDS,30#), not a fault}
         {--dry-run : only list the trackers, send nothing}';
 
     protected $description = 'SMS APN + server + restart to connected trackers that send no new GPS location';
@@ -57,6 +61,7 @@ class DevicesAutoRepairCommand extends Command
         $limit    = max(1, (int) $this->option('limit'));
         $dryRun   = (bool) $this->option('dry-run');
         $staleBefore = time() - $minutes * 60;
+        $sleepSeconds = max(5, (int) $this->option('sleep-minutes')) * 60;
 
         $serverCommand = $this->serverCommand();
         if (! $serverCommand) {
@@ -76,7 +81,7 @@ class DevicesAutoRepairCommand extends Command
         $withActiveCustomer = $this->devicesWithActiveCustomer($devices->pluck('id')->all());
 
         $candidates = [];
-        $skipped = ['ignition_off' => 0, 'cooldown' => 0, 'inactive_user' => 0];
+        $skipped = ['ignition_off' => 0, 'cooldown' => 0, 'inactive_user' => 0, 'gps_sleep' => 0];
 
         foreach ($devices as $device) {
             $traccar = $device->traccar;
@@ -108,6 +113,13 @@ class DevicesAutoRepairCommand extends Command
                 continue;
             }
 
+            // GPS sleep, not a fault: the vehicle had already been standing still for $sleepSeconds at its last GPS
+            // location, so the tracker switched its GPS off (SENDS,30#). A tracker that never had a location is still repaired.
+            if ($gpsStamp > 0 && $this->stillAtLastFix($traccar, $gpsStamp) >= $sleepSeconds) {
+                $skipped['gps_sleep']++;
+                continue;
+            }
+
             if (! $this->option('include-ignition-off') && $device->getEngineStatus() !== true) {
                 $skipped['ignition_off']++;
                 continue;
@@ -122,8 +134,8 @@ class DevicesAutoRepairCommand extends Command
         }
 
         $this->line(sprintf(
-            '%d tracker(s) connected with no GPS for %d+ min (skipped: %d without an active customer, %d ignition off/unknown, %d repaired in the last %dh)',
-            count($candidates), $minutes, $skipped['inactive_user'], $skipped['ignition_off'], $skipped['cooldown'], $cooldown
+            '%d tracker(s) connected with no GPS for %d+ min (skipped: %d without an active customer, %d parked / GPS sleeping, %d ignition off/unknown, %d repaired in the last %dh)',
+            count($candidates), $minutes, $skipped['inactive_user'], $skipped['gps_sleep'], $skipped['ignition_off'], $skipped['cooldown'], $cooldown
         ));
 
         if (! $candidates) {
@@ -187,6 +199,22 @@ class DevicesAutoRepairCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Seconds the vehicle had been standing still at its last GPS location (traccar_devices.time):
+     * last GPS time - last time it was seen moving (moved_at). Never seen moving = standing still the whole time.
+     */
+    private function stillAtLastFix($traccar, int $gpsStamp): int
+    {
+        $movedAt = (string) $traccar->moved_at;
+        $movedStamp = ($movedAt === '' || substr($movedAt, 0, 4) === '0000') ? 0 : (int) strtotime($movedAt);
+
+        if ($movedStamp <= 0) {
+            return PHP_INT_MAX;
+        }
+
+        return max(0, $gpsStamp - $movedStamp);
     }
 
     /** APN of the SIM operator, from the number (01XXXXXXXXX, +8801..., 8801...); null when unknown (e.g. Teletalk) */
