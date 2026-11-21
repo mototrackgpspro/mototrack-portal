@@ -74,6 +74,7 @@ class Kernel extends ConsoleKernel {
         'App\Console\Commands\DevicesAutoRepairCommand',
         'App\Console\Commands\CleanOldPositionsCommand',
         'App\Console\Commands\ServerAlertSmsCommand',
+        'App\Console\Commands\RecordAppPaymentCommand',
     ];
 
     /**
