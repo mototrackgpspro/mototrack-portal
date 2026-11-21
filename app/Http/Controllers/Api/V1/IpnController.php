@@ -49,7 +49,8 @@ class IpnController extends Controller
                 'user_id'  => $this->user->id ?? null,
                 'errors'   => $validator->errors()->toArray(),
                 'input'    => $request->except(['user_api_hash', 'password']),
-                'content'  => mb_substr((string) $request->getContent(), 0, 2000),
+                // raw body without the login token (the app sends user_api_hash in the body)
+                'content'  => mb_substr(preg_replace('/("?(?:user_api_hash|password)"?\s*[:=]\s*)("[^"]*"|[^&,}\s]*)/i', '$1"***"', (string) $request->getContent()), 0, 2000),
             ]);
 
             return Response::json(['status' => 0, 'errors' => $validator->errors()], 422);
@@ -83,12 +84,19 @@ class IpnController extends Controller
             ], 404);
         }
 
-        // the plan must be available for every device (device type restriction)
-        $notAllowed = [];
-        foreach ($devices as $device) {
-            if (!DevicePlan::active()->forDevice($device)->where('id', $plan->id)->exists()) {
-                $notAllowed[] = $device->id;
-            }
+        // MotoTrack: the plan must be one this customer may buy - the SAME rule as the app's plan list
+        // (GET /device-plans), the server checkout (AppPaymentsController) and the web "Pay for Devices" page.
+        // Before, a plan the app offered was refused here when it was not linked to the vehicle's device type -
+        // after the customer had already paid ("Plan is not available for these devices", payment not recorded).
+        // Security: the plan must be ACTIVE and offered to this customer - a switched-off plan or another
+        // customer's special plan can never be claimed.
+        $offeredToUser = DevicePlan::active()->forUser($this->user)->where('device_plans.id', $plan->id)->exists();
+        $notAllowed = $offeredToUser ? [] : $devices->keys()->map(function ($id) { return (int) $id; })->values()->all();
+        if ($notAllowed) {
+            \Log::warning('IpnController: plan not allowed for the devices', [
+                'user_id' => $this->user->id, 'plan_id' => $plan->id, 'device_ids' => $notAllowed,
+                'transaction_id' => $request->input('transaction_id'),
+            ]);
         }
 
         if ($notAllowed) {
@@ -218,6 +226,35 @@ class IpnController extends Controller
                 'status'  => 0,
                 'message' => 'Paid amount (' . $paidAmount . ') is lower than the requested amount (' . $amount . ')',
             ], 422);
+        }
+
+        // Security: one DGePay payment can never renew more than it paid for. What this transaction already
+        // recorded + what this request would record must fit in the amount DGePay received (stops re-using a paid
+        // transaction id to renew extra vehicles with a cheaper plan).
+        $alreadyRecorded = (float) Order::where('entity_type', 'device')
+            ->whereNotNull('paid_at')
+            ->whereHas('subscription', function ($q) use ($transactionId) {
+                $q->where('gateway_id', $transactionId);
+            })
+            ->sum('price');
+        $wouldRecord = $multiple
+            ? round($amount / count($deviceIds), 2) * count($pendingIds)
+            : (float) $amount;
+
+        if ($alreadyRecorded + $wouldRecord > $paidAmount + 0.01) {
+            \Log::warning('IpnController: payment already used up - refused', [
+                'transaction_id'   => $transactionId,
+                'user_id'          => $this->user->id,
+                'paid_amount'      => $paidAmount,
+                'already_recorded' => $alreadyRecorded,
+                'would_record'     => $wouldRecord,
+                'device_ids'       => $pendingIds,
+            ]);
+
+            return Response::json([
+                'status'  => 0,
+                'message' => 'This payment was already used for other vehicles',
+            ], 409);
         }
 
         $unusedAmount = round($amount - $periodPrice * $periods, 2);

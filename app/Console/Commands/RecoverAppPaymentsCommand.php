@@ -118,6 +118,21 @@ class RecoverAppPaymentsCommand extends Command
             }
         }
 
+        // Server Status / SMS alert: paid app payments that are still not recorded (cleared once they are)
+        if (!$dry) {
+            $open = array_values(array_filter($rows, function ($r) {
+                return strpos($r[6], 'NEEDS MANUAL') === 0 || strpos($r[6], 'FAILED') === 0;
+            }));
+            $dir = storage_path('app/monitor');
+            if (!is_dir($dir)) @mkdir($dir, 0775, true);
+            @file_put_contents($dir . '/app_payments_unrecorded.json', json_encode([
+                'generated_ts' => time(),
+                'items' => array_map(function ($r) {
+                    return ['transaction' => $r[0], 'time' => $r[1], 'amount' => $r[2], 'reason' => $r[6]];
+                }, $open),
+            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+        }
+
         $this->table(['Transaction', 'Time', 'Paid', 'Customer', 'Vehicles', 'Plan', 'Result'], $rows);
         $this->line(sprintf(
             '%s: %d already recorded, %d %s, %d need manual, %d not paid, %d failed/no answer.',

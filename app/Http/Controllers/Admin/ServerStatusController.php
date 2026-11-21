@@ -136,6 +136,18 @@ class ServerStatusController
             }
         }
 
+        // MotoTrack: app payments paid at DGePay but not recorded (written by payments:recover-app every 10 minutes)
+        $appFile = storage_path('app/monitor/app_payments_unrecorded.json');
+        $app = is_file($appFile) ? json_decode((string) @file_get_contents($appFile), true) : null;
+        if (is_array($app) && !empty($app['items']) && time() - (int) ($app['generated_ts'] ?? 0) < 86400) {
+            $list = array_map(function ($i) {
+                return $i['transaction'] . ' (' . $i['amount'] . ' TK, ' . $i['time'] . ')';
+            }, array_slice($app['items'], 0, 5));
+            $add('app_payments', 'App payment not recorded (' . count($app['items']) . ')',
+                'Paid at DGePay but not in the portal: ' . implode(', ', $list),
+                'php artisan payments:recover-app --dry-run, then php artisan payments:record-app <transaction> --user=<id> --devices=<ids> --plan=<id>');
+        }
+
         return [
             'checked_at' => $status['generated_at'] ?? null,
             'alerts'     => array_values($alerts),

@@ -134,6 +134,33 @@ class DeviceRenewedHandler
             return 0;
         }
 
+        // MotoTrack: never list one MyTeam payment twice. A payment already saved for this device by an EARLIER push
+        // (MyTeam re-sends it when the portal's answer was lost and a new payment came in before the retry) is left
+        // out. The same push sent again (same delivery id) still just updates its own row.
+        $known = [];
+        DB::table(self::PAYMENTS_TABLE)
+            ->where('device_id', (int) $device->id)
+            ->where('delivery_id', '!=', $deliveryId)
+            ->whereNotNull('payments')
+            ->orderByDesc('id')
+            ->limit(500)
+            ->pluck('payments')
+            ->each(function ($json) use (&$known) {
+                foreach ((array) json_decode((string) $json, true) as $p) {
+                    if (is_array($p) && isset($p['id']) && $p['id'] !== '') {
+                        $known[(string) $p['id']] = true;
+                    }
+                }
+            });
+        if ($known) {
+            $payments = array_values(array_filter($payments, function ($p) use ($known) {
+                return ! isset($p['id']) || ! isset($known[(string) $p['id']]);
+            }));
+            if ($payments === []) {
+                return 0;
+            }
+        }
+
         $join = function (string $key) use ($payments): ?string {
             $values = array_values(array_unique(array_filter(array_map(function ($p) use ($key) {
                 return trim((string) ($p[$key] ?? ''));
