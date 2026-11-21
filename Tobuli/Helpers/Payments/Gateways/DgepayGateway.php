@@ -250,7 +250,8 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
                 return null;
             }
 
-            return ['status' => $status, 'amount' => $this->paidAmount($info)];
+            // metadata = what was sent when the payment started (the app puts the customer / plan / vehicles there)
+            return ['status' => $status, 'amount' => $this->paidAmount($info), 'metadata' => (isset($info['metadata']) && is_array($info['metadata'])) ? $info['metadata'] : []];
         } catch (Exception $e) {
             \Log::error('DgepayGateway: status check failed', ['unique_txn_id' => $txn, 'error' => $e->getMessage()]);
 
@@ -1192,4 +1193,4 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
             return null;
         }
     }
-}
+}

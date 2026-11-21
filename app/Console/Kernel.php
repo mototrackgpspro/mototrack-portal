@@ -174,10 +174,10 @@ class Kernel extends ConsoleKernel {
             ->command('managers:sync-region-devices')
             ->everyFiveMinutes();
 
-        // MotoTrack: delete GPS positions older than 180 days, every night at 3:10 AM Bangladesh time (quiet hours).
+        // MotoTrack: delete GPS positions older than 90 days, every night at 3:10 AM Bangladesh time (quiet hours).
         // Only position history; devices, events, reports and users are kept. Check first: php artisan positions:clean --dry-run
         $schedule
-            ->command('positions:clean --days=180')
+            ->command('positions:clean --days=90')
             ->dailyAt('03:10')
             ->timezone('Asia/Dhaka')
             ->withoutOverlapping()

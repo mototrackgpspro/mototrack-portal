@@ -26,9 +26,12 @@ use Tobuli\Helpers\Payments\Gateways\DgepayGateway;
  *                customer whose price fits the amount
  *  3. recorded with payments:record-app (the same code as a successful /api/ipn call): vehicles renewed, SMS, report,
  *     MyTeam through its payment sync. Already recorded = skipped, so it never makes a duplicate.
- * When the app never said who paid (closed app, or before refused requests were logged) the customer is found in
- * the nginx access log (see matchFromAccessLog) - only when exactly one customer and one vehicles/plan combination fit.
- * Anything it cannot work out safely is listed as "needs manual" and left alone (and shown on Server Status).
+ * Only a customer the server KNOWS paid is ever recorded: the logged-in customer of the app's own (refused) confirm,
+ * or the customer the app put into the payment itself (DGePay metadata "mt1-u..-p..-q..-d..", MotoTrack Pro 3.0.9+).
+ * Old payments (before SKIP_UNKNOWN_BEFORE) whose customer is not known are skipped and not alerted.
+ * When the app never said who paid (closed app, or before refused requests were logged) the nginx access log is used
+ * only to SUGGEST the likely customer (see matchFromAccessLog); that is never recorded automatically, so a payment
+ * can never renew another customer's vehicles. Everything not recorded is shown on Server Status (and SMS alert).
  *
  *   php artisan payments:recover-app --dry-run          # show everything, record nothing
  *   php artisan payments:recover-app                    # record what is safe to record
@@ -41,6 +44,12 @@ class RecoverAppPaymentsCommand extends Command
         {--dry-run : only show what would be done}';
 
     protected $description = 'Find app (MOTO-APP) DGePay payments that were paid but not recorded, and record them';
+
+    /**
+     * App payments seen before this (portal time) whose customer is not known for certain are skipped, not alerted:
+     * they were made before the app sent the customer with the payment and before refused confirms were logged.
+     */
+    const SKIP_UNKNOWN_BEFORE = '2026-11-21 14:00:00';
 
     public function handle(): int
     {
@@ -69,7 +78,7 @@ class RecoverAppPaymentsCommand extends Command
         $this->prefetchAccessLog($windows);
 
         $rows = [];
-        $counts = ['already' => 0, 'record' => 0, 'manual' => 0, 'unpaid' => 0, 'failed' => 0];
+        $counts = ['already' => 0, 'record' => 0, 'manual' => 0, 'unpaid' => 0, 'failed' => 0, 'skipped' => 0];
 
         foreach ($txns as $txn) {
             $time = $seen[$txn] ?? ($refused[$txn]['time'] ?? '');
@@ -95,10 +104,33 @@ class RecoverAppPaymentsCommand extends Command
             $amount = (float) ($remote['amount'] ?? 0);
             [$user, $deviceIds, $plan, $why] = $this->resolve($refused[$txn] ?? null, $amount);
 
-            // the app never said who paid (app closed, or before the confirm was logged): find the customer whose
-            // app had the payment screen open at that moment (nginx access log) - only when it is certain
+            // the app put the customer / plan / vehicles into the payment itself (DGePay metadata, app 3.0.9+):
+            // certain, even when the app was closed before it could confirm
+            if (!$user) {
+                $fromMeta = $this->fromMetadata($remote['metadata'] ?? []);
+                if ($fromMeta) {
+                    [$user, $deviceIds, $plan, $why] = $fromMeta;
+                }
+            }
+
+            // old payment (before the app sent the customer with it, and before refused confirms were logged): no way
+            // to know the customer for certain - skipped, not alerted
+            if (!$user && $time !== '' && $time < self::SKIP_UNKNOWN_BEFORE) {
+                $counts['skipped']++;
+                $rows[] = [$txn, $time, $amount, '?', '?', '?', 'skipped: old payment without customer data'];
+                continue;
+            }
+
+            // the app never said who paid (app closed, or before the confirm was logged): the access log can only
+            // SUGGEST who it probably was. A guess is NEVER recorded - a payment must not renew another customer's
+            // vehicles - so it is shown on Server Status with the command to record it once checked.
             if (!$user) {
                 [$user, $deviceIds, $plan, $why] = $this->matchFromAccessLog($txn, $time, $amount);
+                if ($user && !$why) {
+                    $why = "likely customer #{$user->id} ({$user->phone_number}) from app activity - NOT recorded, confirm the payer "
+                        . "(DGePay panel: payer phone) then: php artisan payments:record-app {$txn} --user={$user->id} --devices="
+                        . implode(',', $deviceIds) . " --plan={$plan->id}";
+                }
             }
 
             $who     = $user ? "#{$user->id} " . ($user->phone_number ?: $user->username) : '?';
@@ -152,10 +184,10 @@ class RecoverAppPaymentsCommand extends Command
 
         $this->table(['Transaction', 'Time', 'Paid', 'Customer', 'Vehicles', 'Plan', 'Result'], $rows);
         $this->line(sprintf(
-            '%s: %d already recorded, %d %s, %d need manual, %d not paid, %d failed/no answer.',
+            '%s: %d already recorded, %d %s, %d need manual, %d not paid, %d failed/no answer, %d old skipped.',
             $dry ? 'Dry run' : 'Done',
             $counts['already'], $counts['record'], $dry ? 'would be recorded' : 'recorded',
-            $counts['manual'], $counts['unpaid'], $counts['failed']
+            $counts['manual'], $counts['unpaid'], $counts['failed'], $counts['skipped']
         ));
         if ($counts['manual']) {
             $this->line('Needs manual: php artisan payments:record-app <transaction> --user=<id> --devices=<ids> --plan=<id> --dry-run');
@@ -293,7 +325,7 @@ class RecoverAppPaymentsCommand extends Command
      * Finds who paid from the nginx access log. The app's payment screen reloads the plan list (/device-plans) every
      * time it opens, right before the payment starts, and loads /reports/payment-report; opened from a vehicle's page
      * it first loads /vehicle-details?vehicle_id=X. All carry the customer's user_api_hash in the URL.
-     * Recorded automatically ONLY when exactly ONE customer passes both checks:
+     * Gives a SUGGESTION only (never recorded automatically) when exactly ONE customer passes both checks:
      *  - had the payment screen open around the payment (the plan list loaded in the 5 minutes before it started
      *    counts first; only if nobody did, the wider 15 minutes), and
      *  - exactly ONE way of their vehicles x an active plan offered to them x 1-12 periods gives the paid amount:
@@ -541,6 +573,30 @@ class RecoverAppPaymentsCommand extends Command
         return $this->prefetched[$txn] ?? null;
     }
 
+    /**
+     * The order the app put in the payment's DGePay metadata (MotoTrack Pro 3.0.9+), e.g. "mt1-u123-p2-q1-d55_56":
+     * customer #123, plan #2, 1 period, vehicles 55 and 56. [user, device ids, plan, why-not] or null when absent.
+     * Safe: DGePay returns it server-to-server, and payments:record-app still checks the vehicles are this
+     * customer's, the plan is offered to them and the paid amount covers it.
+     */
+    private function fromMetadata(array $meta): ?array
+    {
+        foreach ($meta as $value) {
+            if (!is_string($value) || !preg_match('/^mt1-u(\d+)-p(\d+)-q(\d+)-d(\d+(?:_\d+)*)$/', trim($value), $m)) {
+                continue;
+            }
+            $user = User::find((int) $m[1]);
+            $plan = DevicePlan::find((int) $m[2]);
+            $deviceIds = array_values(array_unique(array_map('intval', explode('_', $m[4]))));
+            if (!$user) return [null, [], null, "customer #{$m[1]} from the payment not found"];
+            if (!$plan) return [$user, $deviceIds, null, "plan #{$m[2]} from the payment not found"];
+
+            return [$user, $deviceIds, $plan, null];
+        }
+
+        return null;
+    }
+
     private function ids($value): array
     {
         if (is_string($value)) {
@@ -570,7 +626,12 @@ class RecoverAppPaymentsCommand extends Command
             $r = $check->invoke($gateway, $txn);
             if (!is_array($r)) return null;
 
-            return ['paid' => (bool) $isOk->invoke($gateway, $r['status'] ?? null), 'status' => $r['status'] ?? null, 'amount' => $r['amount'] ?? null];
+            return [
+                'paid'     => (bool) $isOk->invoke($gateway, $r['status'] ?? null),
+                'status'   => $r['status'] ?? null,
+                'amount'   => $r['amount'] ?? null,
+                'metadata' => is_array($r['metadata'] ?? null) ? $r['metadata'] : [],
+            ];
         } catch (\Throwable $e) {
             return null;
         }

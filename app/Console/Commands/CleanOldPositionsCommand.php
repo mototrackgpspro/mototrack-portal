@@ -5,12 +5,12 @@ use Illuminate\Console\Command;
 use Tobuli\Entities\TraccarDevice;
 
 /**
- * MotoTrack: deletes GPS position (history) data older than N days (default 180) from every device's positions table.
+ * MotoTrack: deletes GPS position (history) data older than N days (default 90) from every device's positions table.
  * Only positions are deleted: devices, events, alerts, reports and users are not touched.
  *
  * Scheduled daily in App\Console\Kernel. By hand:
  *   php artisan positions:clean --dry-run     (only counts what would be deleted)
- *   php artisan positions:clean               (deletes positions older than 180 days)
+ *   php artisan positions:clean               (deletes positions older than 90 days)
  *   php artisan positions:clean --days=365
  *
  * Rows are deleted in small batches with a short pause, so the position writer (insert:run) is never blocked for long.
@@ -19,11 +19,11 @@ use Tobuli\Entities\TraccarDevice;
 class CleanOldPositionsCommand extends Command
 {
     protected $signature = 'positions:clean
-        {--days=180 : Keep this many days of positions; older ones are deleted}
+        {--days=90 : Keep this many days of positions; older ones are deleted}
         {--batch=5000 : Rows deleted per query}
         {--dry-run : Only count, delete nothing}';
 
-    protected $description = 'MotoTrack: delete GPS positions older than N days (default 180)';
+    protected $description = 'MotoTrack: delete GPS positions older than N days (default 90)';
 
     /** safety net: never delete history newer than this, even if a smaller --days is given by mistake */
     const MIN_DAYS = 30;
