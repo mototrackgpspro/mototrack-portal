@@ -43,13 +43,44 @@
         function selectedText() { var o = sel.options[sel.selectedIndex]; return o ? o.text.trim() : ''; }
         input.value = selectedText();
 
+        function reEsc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+        // position of p at the start of a word in s, or -1
+        function wordPos(s, p) { var m = new RegExp('(^|[^a-z0-9])' + reEsc(p)).exec(s); return m ? m.index + m[1].length : -1; }
+
+        // builds the highlighted label from the plain text (never runs a regex over HTML,
+        // so a second word like "r" can't land inside an earlier <mark> tag)
+        function highlight(text, term, parts) {
+            var low = text.toLowerCase(), mark = new Array(text.length);
+            function fill(pos, len) { for (var k = pos; k < pos + len && k < text.length; k++) mark[k] = true; }
+            if (term && low.indexOf(term) !== -1) {
+                var pp = wordPos(low, term); fill(pp >= 0 ? pp : low.indexOf(term), term.length);
+            } else {
+                parts.forEach(function (p) { var pos = wordPos(low, p); if (pos < 0) pos = low.indexOf(p); if (pos >= 0) fill(pos, p.length); });
+            }
+            var out = '', on = false;
+            for (var k = 0; k < text.length; k++) {
+                if (mark[k] && !on) { out += '<mark>'; on = true; }
+                if (!mark[k] && on) { out += '</mark>'; on = false; }
+                out += esc(text[k]);
+            }
+            return on ? out + '</mark>' : out;
+        }
+
         function render(term) {
-            term = (term || '').toLowerCase().trim();
-            var parts = term.split(/\s+/).filter(Boolean);
-            current = opts.filter(function (o) { return parts.every(function (p) { return o.key.indexOf(p) !== -1; }); });
+            var parts = (term || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+            term = parts.join(' ');
+            // best matches first: whole phrase at a word start (e.g. "Md R" -> "Md Rokon"),
+            // then whole phrase anywhere, then every word at a word start, then plain contains
+            current = opts.map(function (o, idx) {
+                if (!parts.every(function (p) { return o.key.indexOf(p) !== -1; })) return null;
+                var low = o.text.toLowerCase(), score = 3;
+                if (wordPos(low, term) !== -1) score = 0;
+                else if (low.indexOf(term) !== -1) score = 1;
+                else if (parts.every(function (p) { return wordPos(o.key, p) !== -1; })) score = 2;
+                return { o: o, s: score, i: idx };
+            }).filter(Boolean).sort(function (a, b) { return a.s - b.s || a.i - b.i; }).map(function (r) { return r.o; });
             var html = current.slice(0, MAX).map(function (o, i) {
-                var t = esc(o.text);
-                if (parts.length) parts.forEach(function (p) { t = t.replace(new RegExp('(' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig'), '<mark>$1</mark>'); });
+                var t = parts.length ? highlight(o.text, term, parts) : esc(o.text);
                 return '<div class="ss-opt' + (o.value === sel.value ? ' sel' : '') + '" data-i="' + i + '">' + t + '</div>';
             }).join('');
             if (!current.length) html = '<div class="ss-empty">No match</div>';
