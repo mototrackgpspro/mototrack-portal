@@ -290,13 +290,15 @@ class RecoverAppPaymentsCommand extends Command
     }
 
     /**
-     * Finds who paid from the nginx access log. The app's payment screen loads /device-plans and
-     * /reports/payment-report (and /vehicle-details?vehicle_id=X when it is opened from one vehicle), all with the
-     * customer's user_api_hash in the URL. Recorded automatically ONLY when:
-     *  - exactly ONE customer had the payment screen open in the 15 minutes before the payment, and
+     * Finds who paid from the nginx access log. The app's payment screen reloads the plan list (/device-plans) every
+     * time it opens, right before the payment starts, and loads /reports/payment-report; opened from a vehicle's page
+     * it first loads /vehicle-details?vehicle_id=X. All carry the customer's user_api_hash in the URL.
+     * Recorded automatically ONLY when exactly ONE customer passes both checks:
+     *  - had the payment screen open around the payment (the plan list loaded in the 5 minutes before it started
+     *    counts first; only if nobody did, the wider 15 minutes), and
      *  - exactly ONE way of their vehicles x an active plan offered to them x 1-12 periods gives the paid amount:
-     *    the vehicle the screen was opened from (if any), otherwise all their vehicles (the app's default).
-     * Anything else stays "needs manual". The result of the log search is kept, so each payment is searched once.
+     *    the vehicle whose page the screen was opened from, or all their vehicles (the app's default).
+     * Anything else stays "needs manual" with the reason. Each payment's log search is done once and kept.
      */
     private function matchFromAccessLog(string $txn, string $seenAt, float $amount): array
     {
@@ -306,38 +308,66 @@ class RecoverAppPaymentsCommand extends Command
         if (!$window) {
             return $none('customer unknown');
         }
+        [$from, $to, $started] = $window;
 
-        $activity = $this->accessLogActivity($txn, $window[0], $window[1]);
+        $activity = $this->accessLogActivity($txn, $from, $to);
         if ($activity === null) {
             return $none('customer unknown (nginx access log not readable for this user - see NGINX_ACCESS_LOGS)');
         }
-
-        $userIds = array_keys($activity);
-        if (count($userIds) === 0) {
+        if (!$activity) {
             return $none('customer unknown (no app opened the payment screen at that time)');
         }
-        if (count($userIds) > 1) {
-            return $none('customer unknown (' . count($userIds) . ' customers had the payment screen open: users ' . implode(', ', $userIds) . ')');
+
+        // strongest signal first: the plan list loaded just before the payment started
+        $tight = array_keys(array_filter($activity, function ($a) use ($started) {
+            foreach ($a['plans_ts'] ?? [] as $ts) {
+                if ($ts >= $started - 300 && $ts <= $started + 30) return true;
+            }
+            return false;
+        }));
+        $pool = $tight ?: array_keys($activity);
+
+        // then the amount: only a customer whose vehicles x plan add up to it can be the payer
+        $fits = [];
+        foreach ($pool as $uid) {
+            $user = User::find($uid);
+            if (!$user) continue;
+            $options = $this->optionsFor($user, $activity[$uid]['vehicles'] ?? [], $amount);
+            if (count($options) === 1) {
+                $fits[$uid] = [$user, $options[0]];
+            }
         }
 
-        $user = User::find($userIds[0]);
-        if (!$user) {
-            return $none('customer not found');
+        if (count($fits) === 1) {
+            [$user, [$plan, $deviceIds]] = reset($fits);
+            return [$user, array_map('intval', $deviceIds), $plan, null];
         }
 
+        $who = 'users ' . implode(', ', $pool);
+        return $none(count($fits) > 1
+            ? 'customer not certain: ' . count($fits) . ' customers fit ' . $amount . ' (users ' . implode(', ', array_keys($fits)) . ')'
+            : 'customer unknown: nobody of ' . count($pool) . ' with the payment screen open (' . $who . ') has vehicles + plan adding up to ' . $amount);
+    }
+
+    /**
+     * The ways this customer's payment could add up to $amount: [[plan, vehicle ids], ...].
+     * Choices: the vehicle whose page the payment screen was opened from, or all their vehicles.
+     */
+    private function optionsFor(User $user, array $openedVehicles, float $amount): array
+    {
         $owned = $user->accessibleDevices()->with('plans')->get();
         $ownedIds = $owned->pluck('id')->map('intval')->all();
-        $opened = array_values(array_intersect($activity[$user->id]['vehicles'], $ownedIds));
-        $opened = $opened ? [end($opened)] : [];                  // the last vehicle page opened before paying
+        $opened = array_values(array_intersect($openedVehicles, $ownedIds));
+        $opened = $opened ? [end($opened)] : [];
 
-        $plans = DevicePlan::active()->forUser($user)->get()->filter(function ($p) { return (float) $p->price > 0; });
-        // the two ways the app pays: from one vehicle's page (that vehicle) or from Payments (all vehicles ticked)
         $choices = [$ownedIds];
         if ($opened && $opened !== $ownedIds) {
             $choices[] = $opened;
         }
+
         $options = [];
-        foreach ($plans as $p) {
+        foreach (DevicePlan::active()->forUser($user)->get() as $p) {
+            if ((float) $p->price <= 0) continue;
             $units = $amount / (float) $p->price;                 // vehicles x periods
             if (abs($units - round($units)) > 0.001) continue;
             $units = (int) round($units);
@@ -348,6 +378,7 @@ class RecoverAppPaymentsCommand extends Command
                 }
             }
         }
+
         // several fit: keep the ones whose vehicles are already on that plan (a vehicle renews with its own plan)
         if (count($options) > 1) {
             $onOwnPlan = array_values(array_filter($options, function ($o) use ($owned) {
@@ -359,17 +390,10 @@ class RecoverAppPaymentsCommand extends Command
             }
         }
 
-        if (count($options) !== 1) {
-            return [$user, [], null, count($options)
-                ? 'vehicles/plan not certain (' . count($options) . ' ways fit ' . $amount . ')'
-                : 'no vehicles + plan of this customer add up to ' . $amount];
-        }
-
-        [$plan, $deviceIds] = $options[0];
-        return [$user, array_map('intval', $deviceIds), $plan, null];
+        return $options;
     }
 
-    /** [from, to] unix times to search for a payment, or null */
+    /** [from, to, started] unix times for a payment, or null */
     private function window(string $txn, string $seenAt): ?array
     {
         if (!preg_match('/^MOTO-APP-(\d{13})-/', $txn, $m)) {
@@ -378,26 +402,35 @@ class RecoverAppPaymentsCommand extends Command
         $started = (int) floor((int) $m[1] / 1000);              // the app's clock when the payment started
         $seen    = $seenAt ? (int) strtotime($seenAt) : 0;        // when DGePay told us (server clock)
         if (!$seen || abs($seen - $started) > 7200) {
-            $started = $seen ? $seen - 600 : $started;            // phone clock is off: trust the server time
+            $started = $seen ? $seen - 120 : $started;            // phone clock is off: trust the server time
         }
 
-        return [$started - 900, max($started, $seen) + 60];
+        return [$started - 900, max($started, $seen) + 60, $started];
     }
 
     /** txn => activity found by prefetchAccessLog() in this run */
     private $prefetched = [];
 
+    /** cache key of a payment's log search (changed when what is kept changes) */
+    const MATCH_CACHE_KEY = 'activity_v2';
+
     /**
      * ONE pass over the access logs for every payment that needs it (instead of one pass per payment). In a plain
      * log file it first jumps to the earliest time needed (the log is in time order), so a big log is cheap.
+     * Keeps per customer: the vehicle pages opened and the times the plan list was loaded.
      *
-     * @param array $windows txn => [from, to]
+     * @param array $windows txn => [from, to, started]
      */
     private function prefetchAccessLog(array $windows): void
     {
         $cacheFile = storage_path('app/monitor/app_payment_matches.json');
         $cache = is_file($cacheFile) ? (json_decode((string) @file_get_contents($cacheFile), true) ?: []) : [];
-        $windows = array_filter($windows, function ($w, $txn) use ($cache) { return !isset($cache[$txn]['activity']); }, ARRAY_FILTER_USE_BOTH);
+        foreach ($windows as $txn => $w) {
+            if (isset($cache[$txn][self::MATCH_CACHE_KEY])) {
+                $this->prefetched[$txn] = $cache[$txn][self::MATCH_CACHE_KEY];
+                unset($windows[$txn]);
+            }
+        }
         if (!$windows) {
             return;
         }
@@ -407,15 +440,17 @@ class RecoverAppPaymentsCommand extends Command
         $files = [];
         foreach (array_filter(array_map('trim', explode(',', (string) env('NGINX_ACCESS_LOGS', '/var/log/nginx/access.log*')))) as $pattern) {
             foreach (glob($pattern) ?: [] as $f) {
-                if (is_file($f) && is_readable($f) && @filemtime($f) >= $from) $files[] = $f;
+                if (is_file($f) && @filemtime($f) >= $from) $files[] = $f;   // a log last written before can't have it
             }
         }
-        if (!$files) {
-            return;   // nothing readable: accessLogActivity() reports it
+        $readable = array_values(array_filter($files, 'is_readable'));
+        if ($files && !$readable) {
+            foreach (array_keys($windows) as $txn) $this->prefetched[$txn] = null;   // not readable
+            return;
         }
 
-        $byTxn = [];  // txn => hash => ['screen' => bool, 'vehicles' => []]
-        foreach ($files as $f) {
+        $byTxn = [];  // txn => hash => ['screen' => bool, 'vehicles' => [], 'plans_ts' => []]
+        foreach ($readable as $f) {
             $gz = substr($f, -3) === '.gz';
             $fh = $gz ? @gzopen($f, 'r') : @fopen($f, 'r');
             if (!$fh) continue;
@@ -425,9 +460,10 @@ class RecoverAppPaymentsCommand extends Command
             while (($line = ($gz ? gzgets($fh) : fgets($fh))) !== false) {
                 $ts = $this->lineTime($line);
                 if ($ts === null) continue;
-                if ($ts > $to + 300) break;                        // past every window (plain logs are in time order)
+                if ($ts > $to + 300) break;                        // past every window (logs are in time order)
                 if ($ts < $from || strpos($line, 'user_api_hash=') === false) continue;
-                $screen  = strpos($line, '/device-plans') !== false || strpos($line, '/reports/payment-report') !== false;
+                $plans   = strpos($line, '/device-plans') !== false;
+                $screen  = $plans || strpos($line, '/reports/payment-report') !== false;
                 $vehicle = strpos($line, '/vehicle-details') !== false;
                 if (!$screen && !$vehicle) continue;
                 if (!preg_match('~[?&]user_api_hash=([^&\s"]+)~', $line, $h)) continue;
@@ -435,8 +471,9 @@ class RecoverAppPaymentsCommand extends Command
                 $vid = ($vehicle && preg_match('~[?&]vehicle_id=(\d+)~', $line, $v)) ? (int) $v[1] : null;
                 foreach ($windows as $txn => $w) {
                     if ($ts < $w[0] || $ts > $w[1]) continue;
-                    $byTxn[$txn][$hash] = $byTxn[$txn][$hash] ?? ['screen' => false, 'vehicles' => []];
+                    $byTxn[$txn][$hash] = $byTxn[$txn][$hash] ?? ['screen' => false, 'vehicles' => [], 'plans_ts' => []];
                     if ($screen) $byTxn[$txn][$hash]['screen'] = true;
+                    if ($plans) $byTxn[$txn][$hash]['plans_ts'][] = $ts;
                     if ($vid) $byTxn[$txn][$hash]['vehicles'][] = $vid;
                 }
             }
@@ -447,13 +484,17 @@ class RecoverAppPaymentsCommand extends Command
         foreach ($windows as $txn => $w) {
             $activity = [];
             foreach ($byTxn[$txn] ?? [] as $hash => $a) {
-                if (!$a['screen']) continue;
+                if (!$a['screen']) continue;                       // only customers who opened the payment screen
                 $uid = $users[$hash] ?? ($users[$hash] = (int) DB::table('users')->where('api_hash', $hash)->value('id'));
                 if (!$uid) continue;
-                $activity[$uid] = ['vehicles' => array_values(array_unique(array_merge($activity[$uid]['vehicles'] ?? [], $a['vehicles'])))];
+                $activity[$uid] = [
+                    'vehicles' => array_values(array_unique(array_merge($activity[$uid]['vehicles'] ?? [], $a['vehicles']))),
+                    'plans_ts' => array_values(array_unique(array_merge($activity[$uid]['plans_ts'] ?? [], $a['plans_ts']))),
+                ];
             }
             $this->prefetched[$txn] = $activity;
-            $cache[$txn] = ['activity' => $activity, 'searched_at' => date('Y-m-d H:i:s')];
+            $cache[$txn][self::MATCH_CACHE_KEY] = $activity;
+            $cache[$txn]['searched_at'] = date('Y-m-d H:i:s');
         }
         if (!$this->option('dry-run')) {   // a dry run writes nothing
             @file_put_contents($cacheFile, json_encode($cache, JSON_PRETTY_PRINT));
@@ -488,68 +529,16 @@ class RecoverAppPaymentsCommand extends Command
     }
 
     /**
-     * [user id => ['vehicles' => [ids opened]]] of customers whose app had the payment screen open between $from and
-     * $to (unix times), or null when no access log can be read. Cached per transaction.
+     * [user id => ['vehicles' => [...], 'plans_ts' => [...]]] for one payment, or null when no access log is readable.
      */
     private function accessLogActivity(string $txn, int $from, int $to): ?array
     {
-        if (array_key_exists($txn, $this->prefetched)) {
-            return $this->prefetched[$txn];
-        }
-        $cacheFile = storage_path('app/monitor/app_payment_matches.json');
-        $cache = is_file($cacheFile) ? (json_decode((string) @file_get_contents($cacheFile), true) ?: []) : [];
-        if (isset($cache[$txn]['activity'])) {
-            return $cache[$txn]['activity'];
+        if (!array_key_exists($txn, $this->prefetched)) {
+            $w = $this->window($txn, '');
+            $this->prefetchAccessLog([$txn => $w ?: [$from, $to, $to]]);
         }
 
-        $files = [];
-        foreach (array_filter(array_map('trim', explode(',', (string) env('NGINX_ACCESS_LOGS', '/var/log/nginx/access.log*')))) as $pattern) {
-            foreach (glob($pattern) ?: [] as $f) {
-                if (is_file($f) && @filemtime($f) >= $from) $files[] = $f;   // a log last written before the window can't have it
-            }
-        }
-        $readable = array_values(array_filter($files, 'is_readable'));
-        if ($files && !$readable) {
-            return null;
-        }
-
-        $byHash = [];  // hash => ['screen' => bool, 'vehicles' => [ids]]
-        foreach ($readable as $f) {
-            $fh = substr($f, -3) === '.gz' ? @gzopen($f, 'r') : @fopen($f, 'r');
-            if (!$fh) continue;
-            while (($line = (substr($f, -3) === '.gz' ? gzgets($fh) : fgets($fh))) !== false) {
-                if (strpos($line, 'user_api_hash=') === false) continue;
-                $screen  = strpos($line, '/device-plans') !== false || strpos($line, '/reports/payment-report') !== false;
-                $vehicle = strpos($line, '/vehicle-details') !== false;
-                if (!$screen && !$vehicle) continue;
-                if (!preg_match('~\[(\d{2}/\w{3}/\d{4}:\d{2}:\d{2}:\d{2} [+-]\d{4})\]~', $line, $t)) continue;
-                $when = \DateTime::createFromFormat('d/M/Y:H:i:s O', $t[1]);
-                if (!$when) continue;
-                $ts = $when->getTimestamp();
-                if ($ts < $from || $ts > $to) continue;
-                if (!preg_match('~[?&]user_api_hash=([^&\s"]+)~', $line, $h)) continue;
-                $hash = urldecode($h[1]);
-                $byHash[$hash] = $byHash[$hash] ?? ['screen' => false, 'vehicles' => []];
-                if ($screen) $byHash[$hash]['screen'] = true;
-                if ($vehicle && preg_match('~[?&]vehicle_id=(\d+)~', $line, $v)) $byHash[$hash]['vehicles'][] = (int) $v[1];
-            }
-            substr($f, -3) === '.gz' ? gzclose($fh) : fclose($fh);
-        }
-
-        $activity = [];
-        foreach ($byHash as $hash => $a) {
-            if (!$a['screen']) continue;                          // only customers who opened the payment screen
-            $uid = (int) DB::table('users')->where('api_hash', $hash)->value('id');
-            if (!$uid) continue;
-            $activity[$uid] = ['vehicles' => array_values(array_unique(array_merge($activity[$uid]['vehicles'] ?? [], $a['vehicles'])))];
-        }
-
-        if (!$this->option('dry-run')) {   // a dry run writes nothing
-            $cache[$txn] = ['activity' => $activity, 'searched_at' => date('Y-m-d H:i:s')];
-            @file_put_contents($cacheFile, json_encode($cache, JSON_PRETTY_PRINT));
-        }
-
-        return $activity;
+        return $this->prefetched[$txn] ?? null;
     }
 
     private function ids($value): array
