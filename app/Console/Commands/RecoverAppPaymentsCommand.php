@@ -59,6 +59,15 @@ class RecoverAppPaymentsCommand extends Command
 
         $recorded = DB::table('subscriptions')->whereIn('gateway_id', $txns)->pluck('gateway_id')->flip()->all();
 
+        // payments the app never confirmed: search the access log for all of them in one pass
+        $windows = [];
+        foreach ($txns as $txn) {
+            if (isset($recorded[$txn]) || !empty($refused[$txn]['user_id'])) continue;
+            $w = $this->window($txn, $seen[$txn] ?? ($refused[$txn]['time'] ?? ''));
+            if ($w) $windows[$txn] = $w;
+        }
+        $this->prefetchAccessLog($windows);
+
         $rows = [];
         $counts = ['already' => 0, 'record' => 0, 'manual' => 0, 'unpaid' => 0, 'failed' => 0];
 
@@ -293,18 +302,12 @@ class RecoverAppPaymentsCommand extends Command
     {
         $none = function ($why) { return [null, [], null, $why]; };
 
-        if (!preg_match('/^MOTO-APP-(\d{13})-/', $txn, $m)) {
+        $window = $this->window($txn, $seenAt);
+        if (!$window) {
             return $none('customer unknown');
         }
-        $started = (int) floor((int) $m[1] / 1000);              // the app's clock when the payment started
-        $seen    = $seenAt ? (int) strtotime($seenAt) : 0;        // when DGePay told us (server clock)
-        if (!$seen || abs($seen - $started) > 7200) {
-            $started = $seen ? $seen - 600 : $started;            // phone clock is off: trust the server time
-        }
-        $from = $started - 900;
-        $to   = max($started, $seen) + 60;
 
-        $activity = $this->accessLogActivity($txn, $from, $to);
+        $activity = $this->accessLogActivity($txn, $window[0], $window[1]);
         if ($activity === null) {
             return $none('customer unknown (nginx access log not readable for this user - see NGINX_ACCESS_LOGS)');
         }
@@ -366,12 +369,133 @@ class RecoverAppPaymentsCommand extends Command
         return [$user, array_map('intval', $deviceIds), $plan, null];
     }
 
+    /** [from, to] unix times to search for a payment, or null */
+    private function window(string $txn, string $seenAt): ?array
+    {
+        if (!preg_match('/^MOTO-APP-(\d{13})-/', $txn, $m)) {
+            return null;
+        }
+        $started = (int) floor((int) $m[1] / 1000);              // the app's clock when the payment started
+        $seen    = $seenAt ? (int) strtotime($seenAt) : 0;        // when DGePay told us (server clock)
+        if (!$seen || abs($seen - $started) > 7200) {
+            $started = $seen ? $seen - 600 : $started;            // phone clock is off: trust the server time
+        }
+
+        return [$started - 900, max($started, $seen) + 60];
+    }
+
+    /** txn => activity found by prefetchAccessLog() in this run */
+    private $prefetched = [];
+
+    /**
+     * ONE pass over the access logs for every payment that needs it (instead of one pass per payment). In a plain
+     * log file it first jumps to the earliest time needed (the log is in time order), so a big log is cheap.
+     *
+     * @param array $windows txn => [from, to]
+     */
+    private function prefetchAccessLog(array $windows): void
+    {
+        $cacheFile = storage_path('app/monitor/app_payment_matches.json');
+        $cache = is_file($cacheFile) ? (json_decode((string) @file_get_contents($cacheFile), true) ?: []) : [];
+        $windows = array_filter($windows, function ($w, $txn) use ($cache) { return !isset($cache[$txn]['activity']); }, ARRAY_FILTER_USE_BOTH);
+        if (!$windows) {
+            return;
+        }
+        $from = min(array_column($windows, 0));
+        $to   = max(array_column($windows, 1));
+
+        $files = [];
+        foreach (array_filter(array_map('trim', explode(',', (string) env('NGINX_ACCESS_LOGS', '/var/log/nginx/access.log*')))) as $pattern) {
+            foreach (glob($pattern) ?: [] as $f) {
+                if (is_file($f) && is_readable($f) && @filemtime($f) >= $from) $files[] = $f;
+            }
+        }
+        if (!$files) {
+            return;   // nothing readable: accessLogActivity() reports it
+        }
+
+        $byTxn = [];  // txn => hash => ['screen' => bool, 'vehicles' => []]
+        foreach ($files as $f) {
+            $gz = substr($f, -3) === '.gz';
+            $fh = $gz ? @gzopen($f, 'r') : @fopen($f, 'r');
+            if (!$fh) continue;
+            if (!$gz) {
+                $this->seekToTime($fh, (int) filesize($f), $from - 600);   // margin: nginx lines are not strictly in order
+            }
+            while (($line = ($gz ? gzgets($fh) : fgets($fh))) !== false) {
+                $ts = $this->lineTime($line);
+                if ($ts === null) continue;
+                if ($ts > $to + 300) break;                        // past every window (plain logs are in time order)
+                if ($ts < $from || strpos($line, 'user_api_hash=') === false) continue;
+                $screen  = strpos($line, '/device-plans') !== false || strpos($line, '/reports/payment-report') !== false;
+                $vehicle = strpos($line, '/vehicle-details') !== false;
+                if (!$screen && !$vehicle) continue;
+                if (!preg_match('~[?&]user_api_hash=([^&\s"]+)~', $line, $h)) continue;
+                $hash = urldecode($h[1]);
+                $vid = ($vehicle && preg_match('~[?&]vehicle_id=(\d+)~', $line, $v)) ? (int) $v[1] : null;
+                foreach ($windows as $txn => $w) {
+                    if ($ts < $w[0] || $ts > $w[1]) continue;
+                    $byTxn[$txn][$hash] = $byTxn[$txn][$hash] ?? ['screen' => false, 'vehicles' => []];
+                    if ($screen) $byTxn[$txn][$hash]['screen'] = true;
+                    if ($vid) $byTxn[$txn][$hash]['vehicles'][] = $vid;
+                }
+            }
+            $gz ? gzclose($fh) : fclose($fh);
+        }
+
+        $users = [];
+        foreach ($windows as $txn => $w) {
+            $activity = [];
+            foreach ($byTxn[$txn] ?? [] as $hash => $a) {
+                if (!$a['screen']) continue;
+                $uid = $users[$hash] ?? ($users[$hash] = (int) DB::table('users')->where('api_hash', $hash)->value('id'));
+                if (!$uid) continue;
+                $activity[$uid] = ['vehicles' => array_values(array_unique(array_merge($activity[$uid]['vehicles'] ?? [], $a['vehicles'])))];
+            }
+            $this->prefetched[$txn] = $activity;
+            $cache[$txn] = ['activity' => $activity, 'searched_at' => date('Y-m-d H:i:s')];
+        }
+        if (!$this->option('dry-run')) {   // a dry run writes nothing
+            @file_put_contents($cacheFile, json_encode($cache, JSON_PRETTY_PRINT));
+        }
+    }
+
+    /** unix time of an access log line, or null */
+    private function lineTime(string $line): ?int
+    {
+        if (!preg_match('~\[(\d{2}/\w{3}/\d{4}:\d{2}:\d{2}:\d{2} [+-]\d{4})\]~', $line, $t)) return null;
+        $when = \DateTime::createFromFormat('d/M/Y:H:i:s O', $t[1]);
+        return $when ? $when->getTimestamp() : null;
+    }
+
+    /** Moves a plain log file to a little before the first line at or after $from (binary search). */
+    private function seekToTime($fh, int $size, int $from): void
+    {
+        $lo = 0;
+        $hi = $size;
+        while ($hi - $lo > 65536) {
+            $mid = intdiv($lo + $hi, 2);
+            fseek($fh, $mid);
+            fgets($fh);                                           // finish the partial line
+            $ts = null;
+            for ($i = 0; $i < 20 && $ts === null && ($l = fgets($fh)) !== false; $i++) {
+                $ts = $this->lineTime($l);
+            }
+            if ($ts !== null && $ts < $from) $lo = $mid; else $hi = $mid;
+        }
+        fseek($fh, $lo);
+        if ($lo > 0) fgets($fh);
+    }
+
     /**
      * [user id => ['vehicles' => [ids opened]]] of customers whose app had the payment screen open between $from and
      * $to (unix times), or null when no access log can be read. Cached per transaction.
      */
     private function accessLogActivity(string $txn, int $from, int $to): ?array
     {
+        if (array_key_exists($txn, $this->prefetched)) {
+            return $this->prefetched[$txn];
+        }
         $cacheFile = storage_path('app/monitor/app_payment_matches.json');
         $cache = is_file($cacheFile) ? (json_decode((string) @file_get_contents($cacheFile), true) ?: []) : [];
         if (isset($cache[$txn]['activity'])) {

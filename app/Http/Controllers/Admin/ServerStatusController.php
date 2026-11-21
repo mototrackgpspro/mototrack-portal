@@ -141,11 +141,12 @@ class ServerStatusController
         $app = is_file($appFile) ? json_decode((string) @file_get_contents($appFile), true) : null;
         if (is_array($app) && !empty($app['items']) && time() - (int) ($app['generated_ts'] ?? 0) < 86400) {
             $list = array_map(function ($i) {
-                return $i['transaction'] . ' (' . $i['amount'] . ' TK, ' . $i['time'] . ')';
+                $why = trim(preg_replace('/^(NEEDS MANUAL|FAILED):\s*/', '', (string) ($i['reason'] ?? '')));
+                return $i['transaction'] . ' (' . $i['amount'] . ' TK, ' . $i['time'] . ($why !== '' ? ' - ' . $why : '') . ')';
             }, array_slice($app['items'], 0, 5));
             $add('app_payments', 'App payment not recorded (' . count($app['items']) . ')',
-                'Paid at DGePay but not in the portal: ' . implode(', ', $list),
-                'php artisan payments:recover-app --dry-run, then php artisan payments:record-app <transaction> --user=<id> --devices=<ids> --plan=<id>');
+                'Paid at DGePay but not in the portal: ' . implode('; ', $list),
+                'Recorded automatically every 10 minutes when the customer, vehicles and plan are certain. These could not be matched safely (reason shown) - record them with: php artisan payments:record-app <transaction> --user=<id> --devices=<ids> --plan=<id>');
         }
 
         return [
