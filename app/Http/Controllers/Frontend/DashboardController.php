@@ -13,14 +13,21 @@ class DashboardController extends Controller
     /** live (uncached) geocoder lookups still allowed while building one dashboard snapshot */
     private $dashboardGeoBudget = 25;
 
+    /** coordinates with no cached address yet: looked up after the page has been sent (see queueAddressLookups) */
+    private $dashboardGeoPending = [];
+
     public function index()
     {
         if (!$this->user->perm('reports', 'view')) {
             return redirect()->route('objects.index');
         }
 
+        // Load the devices ONCE for the whole page (was 3 separate queries). "sensors" is eager-loaded because
+        // getStatus() reads it for every device - without it that was one extra query per device (~2000 queries).
+        $devices = $this->user->accessibleDevices()->with(['traccar', 'sensors'])->get();
+
         // Recheck device access before serving a user-specific cached snapshot.
-        $deviceIds = $this->user->accessibleDevices()->pluck('devices.id')->all();
+        $deviceIds = $devices->pluck('id')->all();
         sort($deviceIds);
         $key = 'dashboard:data:v2:' . $this->user->id . ':' . sha1(json_encode([
             $deviceIds, $this->user->isAdmin(), $this->user->isManager(),
@@ -28,12 +35,15 @@ class DashboardController extends Controller
             settings('main_settings.default_object_online_timeout'),
             settings('main_settings.geocoders.primary'), Carbon::now()->format('Y-m-d'),
         ]));
-        $data = $this->dashboardRemember($key, 180, function () {
-            return $this->buildDashboardData();
+        $data = $this->dashboardRemember($key, 180, function () use ($devices) {
+            return $this->buildDashboardData($devices);
         });
 
         // MotoTrack: vehicle status is never cached - counts and the offline list are read live on every load
-        $data = array_merge($data, $this->buildStatusData());
+        $data = array_merge($data, $this->buildStatusData($devices));
+
+        // addresses not known yet are looked up after the page is sent, so the page never waits for the geocoder
+        $this->queueAddressLookups();
 
         // user dashboard shows the app sliders in place of the "Vehicle Overview" banner (not cached: edits show at once)
         $data['sliders'] = ($this->user->isAdmin() || $this->user->isManager()) ? collect() : $this->dashboardSliders();
@@ -56,10 +66,8 @@ class DashboardController extends Controller
         }
     }
 
-    private function buildDashboardData()
+    private function buildDashboardData($devices)
     {
-        $devices = $this->user->accessibleDevices()->with(['traccar', 'users'])->get();
-
         // vehicle status (online / offline / expired counts and the offline list) is not part of this cached
         // snapshot: index() reads it live on every load, see buildStatusData()
 
@@ -200,10 +208,8 @@ class DashboardController extends Controller
      * MotoTrack: live vehicle status for the dashboard cards (never cached): total / active / inactive / expired /
      * expiring soon / online / offline counts and the list shown when the Offline card is clicked.
      */
-    private function buildStatusData()
+    private function buildStatusData($devices)
     {
-        $devices = $this->user->accessibleDevices()->with(['traccar'])->get();
-
         // phones / emails of the customers are needed only for offline vehicles: one query for all of them
         $statuses = [];
         $offlineIds = [];
@@ -271,7 +277,7 @@ class DashboardController extends Controller
                     $offAddress = '';
                     if ($offLat && $offLng && ($offLat != 0 || $offLng != 0)) {
                         try {
-                            $geo = $this->dashboardAddress($offLat, $offLng, true);
+                            $geo = $this->cachedAddress($offLat, $offLng);
                             if ($geo) {
                                 $arr = method_exists($geo, 'toArray') ? $geo->toArray() : (array) $geo;
                                 $offAddress = !empty($arr['address']) ? $arr['address'] : '';
@@ -341,12 +347,72 @@ class DashboardController extends Controller
         return $value;
     }
 
-    private function dashboardAddress($lat, $lng, $budgeted = false)
+    private function dashboardAddressKey($lat, $lng)
     {
-        $key = 'dashboard:address:v1:' . sha1(json_encode([
+        return 'dashboard:address:v1:' . sha1(json_encode([
             \Language::iso(), settings('main_settings.geocoders.primary'),
             round($lat, 6), round($lng, 6),
         ]));
+    }
+
+    /**
+     * Address from the cache only - never calls the geocoder while the page is being built.
+     * Unknown coordinates are queued and looked up after the response is sent (next load shows them;
+     * until then the page shows the coordinates, as before).
+     */
+    private function cachedAddress($lat, $lng)
+    {
+        $key = $this->dashboardAddressKey($lat, $lng);
+        if ($this->dashboardRedisUnavailable) return null;
+        try {
+            $known = \Illuminate\Support\Facades\Cache::store('redis')->get($key);
+        } catch (\Exception $e) {
+            $this->dashboardRedisUnavailable = true;
+            return null;
+        }
+        if ($known !== null) {
+            // '' = looked up before, the geocoder had no address: don't ask again
+            return $known === '' ? null : (object) ['address' => $known];
+        }
+        $this->dashboardGeoPending[$key] = [$lat, $lng];
+        return null;
+    }
+
+    /** After the page is sent: geocode up to $dashboardGeoBudget queued coordinates and cache the result. */
+    private function queueAddressLookups()
+    {
+        if (!$this->dashboardGeoPending || $this->dashboardRedisUnavailable) return;
+
+        $pending = array_slice($this->dashboardGeoPending, 0, $this->dashboardGeoBudget, true);
+        $this->dashboardGeoPending = [];
+
+        app()->terminating(function () use ($pending) {
+            foreach ($pending as $key => $coords) {
+                try {
+                    $address = null;
+                    try {
+                        $geo = \CustomFacades\GeoLocation::byCoordinates($coords[0], $coords[1]);
+                        if ($geo) {
+                            $data = method_exists($geo, 'toArray') ? $geo->toArray() : (array) $geo;
+                            $address = !empty($data['address']) ? $data['address'] : null;
+                        }
+                    } catch (\Exception $e) {}
+
+                    // found: keep 30 days. Not found / geocoder error: remember for 1 day so it isn't retried on every load
+                    \Illuminate\Support\Facades\Cache::store('redis')->put(
+                        $key, $address === null ? '' : $address,
+                        Carbon::now()->addSeconds($address === null ? 24 * 60 * 60 : 30 * 24 * 60 * 60)
+                    );
+                } catch (\Exception $e) {
+                    return; // redis down: stop
+                }
+            }
+        });
+    }
+
+    private function dashboardAddress($lat, $lng, $budgeted = false)
+    {
+        $key = $this->dashboardAddressKey($lat, $lng);
         if ($budgeted) {
             // already known? use it. Otherwise only do a live lookup while the per-snapshot budget lasts,
             // the rest fill in on the next loads (keeps the page fast)
@@ -536,7 +602,7 @@ class DashboardController extends Controller
                 $address = (string) ($event->address ?: '');
                 if ($address === '') {
                     try {
-                        $geo = $this->dashboardAddress($event->latitude, $event->longitude);
+                        $geo = $this->cachedAddress($event->latitude, $event->longitude);
                         if ($geo) {
                             $arr = method_exists($geo, 'toArray') ? $geo->toArray() : (array) $geo;
                             $address = !empty($arr['address']) ? $arr['address'] : '';
