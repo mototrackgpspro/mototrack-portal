@@ -26,21 +26,14 @@ class DashboardController extends Controller
         // getStatus() reads it for every device - without it that was one extra query per device (~2000 queries).
         $devices = $this->user->accessibleDevices()->with(['traccar', 'sensors'])->get();
 
-        // Recheck device access before serving a user-specific cached snapshot.
-        $deviceIds = $devices->pluck('id')->all();
-        sort($deviceIds);
-        $key = 'dashboard:data:v2:' . $this->user->id . ':' . sha1(json_encode([
-            $deviceIds, $this->user->isAdmin(), $this->user->isManager(),
-            $this->user->perm('dashboard_region', 'view'), \Language::iso(),
-            settings('main_settings.default_object_online_timeout'),
-            settings('main_settings.geocoders.primary'), Carbon::now()->format('Y-m-d'),
-        ]));
-        $data = $this->dashboardRemember($key, 180, function () use ($devices) {
-            return $this->buildDashboardData($devices);
-        });
+        $data = $this->dashboardSnapshot($devices);
 
         // MotoTrack: vehicle status is never cached - counts and the offline list are read live on every load
         $data = array_merge($data, $this->buildStatusData($devices));
+
+        // Devices by Region: also live (it has online / offline counts). Cheap: one query + a loop over the devices.
+        $canSeeRegions = $this->user->isAdmin() || $this->user->perm('dashboard_region', 'view');
+        $data['regionStats'] = $canSeeRegions ? $this->regionStats($devices) : [];
 
         // addresses not known yet are looked up after the page is sent, so the page never waits for the geocoder
         $this->queueAddressLookups();
@@ -49,6 +42,81 @@ class DashboardController extends Controller
         $data['sliders'] = ($this->user->isAdmin() || $this->user->isManager()) ? collect() : $this->dashboardSliders();
 
         return view('admin::Reports.dashboard', $data);
+    }
+
+    /** snapshot older than this is rebuilt in the background (seconds) */
+    const SNAPSHOT_REFRESH = 120;
+
+    /** a snapshot is kept this long, so a visitor practically never waits for a rebuild (seconds) */
+    const SNAPSHOT_KEEP = 7 * 24 * 60 * 60;
+
+    /**
+     * The slow part of the dashboard (power-cut map, distance chart) - "stale while revalidate":
+     * the saved snapshot is shown at once, and when it is older than SNAPSHOT_REFRESH it is rebuilt AFTER the page
+     * has been sent, so the next load has fresh data. Only the very first load of a user (no snapshot yet) waits.
+     * A non-admin whose device list changed gets a fresh build right away (never shows devices he can't see).
+     */
+    private function dashboardSnapshot($devices)
+    {
+        $deviceIds = $devices->pluck('id')->all();
+        sort($deviceIds);
+        $devHash = sha1(json_encode($deviceIds));
+
+        $key = 'dashboard:snap:v3:' . $this->user->id . ':' . sha1(json_encode([
+            $this->user->isAdmin(), $this->user->isManager(),
+            $this->user->perm('dashboard_region', 'view'), \Language::iso(),
+            settings('main_settings.default_object_online_timeout'),
+            settings('main_settings.geocoders.primary'),
+        ]));
+
+        $cache = null;
+        $snap  = null;
+        try {
+            $cache = \Illuminate\Support\Facades\Cache::store('redis');
+            $snap  = $cache->get($key);
+        } catch (\Exception $e) {
+            $cache = null;
+        }
+
+        $usable = is_array($snap) && isset($snap['data'], $snap['at'], $snap['dev'])
+            && ($snap['dev'] === $devHash || $this->user->isAdmin());
+
+        if (!$usable) {
+            $data = $this->buildDashboardData($devices);
+            $this->saveSnapshot($cache, $key, $data, $devHash);
+            return $data;
+        }
+
+        $stale = time() - (int) $snap['at'] > self::SNAPSHOT_REFRESH
+            || $snap['dev'] !== $devHash
+            || date('Y-m-d', (int) $snap['at']) !== date('Y-m-d');   // new day: new month chart / 24 h window
+
+        if ($stale && $cache) {
+            try {
+                // one rebuild at a time per user
+                if ($cache->add($key . ':rebuilding', 1, 120)) {
+                    app()->terminating(function () use ($cache, $key, $devices, $devHash) {
+                        try {
+                            $this->saveSnapshot($cache, $key, $this->buildDashboardData($devices), $devHash);
+                        } catch (\Throwable $e) {
+                            \Log::error('Dashboard snapshot rebuild failed: ' . $e->getMessage());
+                        } finally {
+                            try { $cache->forget($key . ':rebuilding'); } catch (\Exception $e) {}
+                        }
+                    });
+                }
+            } catch (\Exception $e) {}
+        }
+
+        return $snap['data'];
+    }
+
+    private function saveSnapshot($cache, $key, $data, $devHash)
+    {
+        if (!$cache || $data === null) return;
+        try {
+            $cache->put($key, ['data' => $data, 'at' => time(), 'dev' => $devHash], Carbon::now()->addSeconds(self::SNAPSHOT_KEEP));
+        } catch (\Exception $e) {}
     }
 
     private function dashboardSliders()
@@ -193,14 +261,11 @@ class DashboardController extends Controller
         $powerCutCount = count($powerCuts);
         // MotoTrack: the card counts only vehicles whose power is STILL cut (restored ones stay on the map)
         $powerCutActive = count(array_filter($powerCuts, function ($p) { return empty($p['restored']); }));
-        // Devices by Region: admin always, every other user only with the "dashboard_region" permission
-        $canSeeRegions = $this->user->isAdmin() || $this->user->perm('dashboard_region', 'view');
-        $regionStats = $canSeeRegions ? $this->regionStats($devices) : [];
 
         return compact(
             'lastLocations', 'recentPositions',
             'chartLabels', 'chartData',
-            'isAdminDashboard', 'powerCuts', 'powerCutCount', 'powerCutActive', 'regionStats'
+            'isAdminDashboard', 'powerCuts', 'powerCutCount', 'powerCutActive'
         );
     }
 
