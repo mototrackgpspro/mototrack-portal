@@ -75,6 +75,7 @@ class Kernel extends ConsoleKernel {
         'App\Console\Commands\CleanOldPositionsCommand',
         'App\Console\Commands\ServerAlertSmsCommand',
         'App\Console\Commands\RecordAppPaymentCommand',
+        'App\Console\Commands\RecoverAppPaymentsCommand',
     ];
 
     /**
@@ -188,6 +189,13 @@ class Kernel extends ConsoleKernel {
             ->command('server:alert-sms')
             ->everyMinute()
             ->withoutOverlapping(10);
+
+        // MotoTrack: app payments (MOTO-APP) paid at DGePay but refused by /api/ipn are recorded when it is safe
+        // (DGePay confirms, customer + vehicles + plan are known). Never duplicates. Check: payments:recover-app --dry-run
+        $schedule
+            ->command('payments:recover-app --days=3')
+            ->everyTenMinutes()
+            ->withoutOverlapping(30);
 
         // MotoTrack: keep this LAST - records every run of the jobs above for the admin "Server Status" page
         // (start, end, duration, exit code, output when it fails). It only listens and never changes a job.
