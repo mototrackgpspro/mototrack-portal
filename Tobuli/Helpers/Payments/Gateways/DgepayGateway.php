@@ -473,33 +473,37 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
 
     /**
      * Sends the initiate_payment request to DGePay and returns the payment page address.
-     * MotoTrack: also sends the customer, so DGePay's payment email shows him under "Customer Information":
-     *   - meta_data.customer_full_name = customer name            ("Name" in the email)
-     *   - meta_data.customer_email     = portal username           ("Email" in the email - username on purpose)
-     *   - meta_data.custom_field_4 / 5 = name / username (kept for our own records)
-     * If DGePay refuses the request with them, it is sent again with less, and finally exactly as before,
-     * so a payment never fails because of them.
+     * MotoTrack: fills payee_information with the customer, so DGePay's payment email shows him under
+     * "Customer Information": name -> Name, username -> Email, phone -> Phone. name/username are also kept in
+     * meta_data for our own records. If DGePay refuses the request with these, it is sent again exactly as
+     * before, so a payment never fails because of them.
      */
     private function requestPaymentUrl(array $payload, $user = null): string
     {
-        $meta = $user ? $this->customerMeta($user) : ['custom' => [], 'customer' => []];
+        $c = $user ? $this->customerMeta($user) : ['name' => '', 'username' => '', 'phone' => ''];
 
-        $attempts = [];
-        if ($meta['customer'] || $meta['custom']) {
-            $attempts['with customer info'] = $meta['custom'] + $meta['customer'];
-        }
-        if ($meta['custom'] && $meta['customer']) {
-            $attempts['with name / username fields only'] = $meta['custom'];
-        }
-
-        foreach ($attempts as $label => $extra) {
+        if ($c['name'] !== '' || $c['username'] !== '' || $c['phone'] !== '') {
             try {
                 $try = $payload;
-                $try['meta_data'] = ($payload['meta_data'] ?? []) + $extra;
+
+                // DGePay builds its "Customer Information" section from payee_information
+                $payee = isset($try['payee_information']) && is_array($try['payee_information'])
+                    ? $try['payee_information']
+                    : ['dial_code' => '+880', 'phone_number' => ''];
+                if ($c['phone'] !== '')    $payee['phone_number'] = $c['phone'];
+                if ($c['name'] !== '')     $payee['name']  = $c['name'];
+                if ($c['username'] !== '') $payee['email'] = $c['username'];
+                $try['payee_information'] = $payee;
+
+                // keep name / username in meta_data too, for our own records
+                $try['meta_data'] = ($payload['meta_data'] ?? []) + array_filter([
+                    'custom_field_4' => $c['name'],
+                    'custom_field_5' => $c['username'],
+                ], 'strlen');
 
                 return $this->sendInitiatePayment($try);
             } catch (\Throwable $e) {
-                \Log::warning("DgepayGateway: initiate_payment {$label} failed, trying with less", [
+                \Log::warning('DgepayGateway: initiate_payment with customer info failed, sending without it', [
                     'txn'   => $payload['unique_txn_id'] ?? null,
                     'error' => $e->getMessage(),
                 ]);
@@ -509,28 +513,25 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
         return $this->sendInitiatePayment($payload);
     }
 
-    /** customer name and username for DGePay; empty parts if not known */
+    /** customer name, username and phone (local digits) for DGePay; empty parts if not known */
     private function customerMeta($user): array
     {
         try {
             $client = $user->client;
             $name = trim(preg_replace('/\s+/', ' ', ($client->first_name ?? '') . ' ' . ($client->last_name ?? '')));
             $username = trim((string) ($user->username ?? '')) ?: trim((string) ($user->email ?? ''));
-            $name = mb_substr($name, 0, 100);
-            $username = mb_substr($username, 0, 100);
+            $phone = preg_replace('/\D+/', '', (string) ($user->phone_number ?? ''));
+            if (strlen($phone) > 10) {
+                $phone = substr($phone, -10);   // local number; dial_code +880 is sent separately
+            }
 
             return [
-                'custom' => array_filter([
-                    'custom_field_4' => $name,
-                    'custom_field_5' => $username,
-                ], 'strlen'),
-                'customer' => array_filter([
-                    'customer_full_name' => $name,
-                    'customer_email'     => $username,
-                ], 'strlen'),
+                'name'     => mb_substr($name, 0, 100),
+                'username' => mb_substr($username, 0, 100),
+                'phone'    => $phone,
             ];
         } catch (\Throwable $e) {
-            return ['custom' => [], 'customer' => []];
+            return ['name' => '', 'username' => '', 'phone' => ''];
         }
     }
 
