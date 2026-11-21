@@ -165,7 +165,7 @@
                         <select name="customer_id">
                             <option value="0">All Customers</option>
                             @foreach ($customers as $customer)
-                                <option value="{{ $customer['id'] }}" {{ $filter['customer_id'] == $customer['id'] ? 'selected' : '' }}>{{ $customer['label'] }}</option>
+                                <option value="{{ $customer['id'] }}" data-search="{{ $customer['search'] ?? '' }}" {{ $filter['customer_id'] == $customer['id'] ? 'selected' : '' }}>{{ $customer['label'] }}</option>
                             @endforeach
                         </select>
                     </div>

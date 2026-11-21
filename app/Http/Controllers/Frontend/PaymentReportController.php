@@ -205,22 +205,27 @@ class PaymentReportController extends Controller
         // keep the filters on the pagination links
         $items->appends(request()->except('page'));
 
-        // customers that made a payment (Customer dropdown, admin only)
+        // Customer dropdown (admin only): EVERY customer, not only those who paid in the portal -
+        // payments taken in MyTeam are in amar_team_payments, so those customers were missing from the list.
+        // Picking a customer filters both sources by his devices (see $ownerId above).
         $customers = !$isAdmin ? collect() : DB::table('users')
-            ->join('orders', 'orders.user_id', '=', 'users.id')
             ->leftJoin('clients', 'clients.id', '=', 'users.client_id')
-            ->where('orders.entity_type', 'device')
-            ->whereNotNull('orders.paid_at')
+            ->where('users.group_id', \Tobuli\Services\PermissionService::GROUP_USER)
             ->select(
                 'users.id',
                 'users.email',
                 'users.phone_number',
                 DB::raw("TRIM(CONCAT(COALESCE(clients.first_name, ''), ' ', COALESCE(clients.last_name, ''))) AS name")
             )
-            ->distinct()
             ->get()
             ->map(function ($user) {
-                return ['id' => (int) $user->id, 'label' => $user->name ?: ($user->email ?: $user->phone_number)];
+                $name  = trim(preg_replace('/\s+/', ' ', (string) $user->name));
+                $phone = trim((string) $user->phone_number);
+                $label = $name ?: ($user->email ?: $phone);
+                // many customers share a name: show the phone too
+                if ($name && $phone !== '') $label .= ' (' . $phone . ')';
+
+                return ['id' => (int) $user->id, 'label' => $label, 'search' => trim($phone . ' ' . $user->email)];
             })
             ->sortBy('label', SORT_NATURAL | SORT_FLAG_CASE)
             ->values();

@@ -73,6 +73,7 @@ class Kernel extends ConsoleKernel {
         'App\Console\Commands\TestCallAlertCommand',
         'App\Console\Commands\DevicesAutoRepairCommand',
         'App\Console\Commands\CleanOldPositionsCommand',
+        'App\Console\Commands\ServerAlertSmsCommand',
     ];
 
     /**
@@ -179,6 +180,13 @@ class Kernel extends ConsoleKernel {
             ->timezone('Asia/Dhaka')
             ->withoutOverlapping()
             ->runInBackground();
+
+        // MotoTrack: SMS to the admins when the Server Status pop-up has a problem (and when it is fixed).
+        // Numbers: SERVER_ALERT_SMS_TO in .env, or the defaults in the command. Test: php artisan server:alert-sms --test
+        $schedule
+            ->command('server:alert-sms')
+            ->everyMinute()
+            ->withoutOverlapping(10);
 
         // MotoTrack: keep this LAST - records every run of the jobs above for the admin "Server Status" page
         // (start, end, duration, exit code, output when it fails). It only listens and never changes a job.

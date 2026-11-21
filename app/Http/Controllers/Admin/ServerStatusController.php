@@ -65,6 +65,21 @@ class ServerStatusController
      */
     public function alerts()
     {
+        $list = $this->alertList();
+
+        return response()->json([
+            'status'     => 1,
+            'checked_at' => $list['checked_at'],
+            'alerts'     => $list['alerts'],
+        ]);
+    }
+
+    /**
+     * The important problems shown in the pop-up: ['checked_at' => .., 'alerts' => [[id, title, detail, hint], ..]].
+     * Also used by the server:alert-sms command, so the SMS always matches the pop-up.
+     */
+    public function alertList(): array
+    {
         $status = $this->status();
         $alerts = [];
 
@@ -121,11 +136,10 @@ class ServerStatusController
             }
         }
 
-        return response()->json([
-            'status'     => 1,
+        return [
             'checked_at' => $status['generated_at'] ?? null,
             'alerts'     => array_values($alerts),
-        ]);
+        ];
     }
 
     /** group => check names that pop up when they FAIL ('*' = every check of the group) */
