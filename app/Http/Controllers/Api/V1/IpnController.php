@@ -43,6 +43,15 @@ class IpnController extends Controller
         ]);
 
         if ($validator->fails()) {
+            // MotoTrack: an app payment that is refused here is NOT recorded although the customer has paid -
+            // log what the app sent, so it can be fixed and recorded by hand
+            \Log::warning('IpnController: request refused (422)', [
+                'user_id'  => $this->user->id ?? null,
+                'errors'   => $validator->errors()->toArray(),
+                'input'    => $request->except(['user_api_hash', 'password']),
+                'content'  => mb_substr((string) $request->getContent(), 0, 2000),
+            ]);
+
             return Response::json(['status' => 0, 'errors' => $validator->errors()], 422);
         }
 

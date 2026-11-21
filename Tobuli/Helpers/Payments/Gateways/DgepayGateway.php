@@ -472,21 +472,33 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
 
     /**
      * Sends the initiate_payment request to DGePay and returns the payment page address.
-     * MotoTrack: also sends the customer's name (meta_data.custom_field_4) and username (custom_field_5).
-     * If DGePay refuses the request with them, it is sent again exactly as before, so a payment never fails because of them.
+     * MotoTrack: also sends the customer, so DGePay's payment email shows him under "Customer Information":
+     *   - meta_data.customer_full_name = customer name            ("Name" in the email)
+     *   - meta_data.customer_email     = portal username           ("Email" in the email - username on purpose)
+     *   - meta_data.custom_field_4 / 5 = name / username (kept for our own records)
+     * If DGePay refuses the request with them, it is sent again with less, and finally exactly as before,
+     * so a payment never fails because of them.
      */
     private function requestPaymentUrl(array $payload, $user = null): string
     {
-        $customer = $user ? $this->customerMeta($user) : [];
+        $meta = $user ? $this->customerMeta($user) : ['custom' => [], 'customer' => []];
 
-        if ($customer) {
+        $attempts = [];
+        if ($meta['customer'] || $meta['custom']) {
+            $attempts['with customer info'] = $meta['custom'] + $meta['customer'];
+        }
+        if ($meta['custom'] && $meta['customer']) {
+            $attempts['with name / username fields only'] = $meta['custom'];
+        }
+
+        foreach ($attempts as $label => $extra) {
             try {
-                $withCustomer = $payload;
-                $withCustomer['meta_data'] = ($payload['meta_data'] ?? []) + $customer;
+                $try = $payload;
+                $try['meta_data'] = ($payload['meta_data'] ?? []) + $extra;
 
-                return $this->sendInitiatePayment($withCustomer);
+                return $this->sendInitiatePayment($try);
             } catch (\Throwable $e) {
-                \Log::warning('DgepayGateway: initiate_payment with customer name / username failed, sending without them', [
+                \Log::warning("DgepayGateway: initiate_payment {$label} failed, trying with less", [
                     'txn'   => $payload['unique_txn_id'] ?? null,
                     'error' => $e->getMessage(),
                 ]);
@@ -496,20 +508,28 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
         return $this->sendInitiatePayment($payload);
     }
 
-    /** customer name and username for DGePay; empty if not known */
+    /** customer name and username for DGePay; empty parts if not known */
     private function customerMeta($user): array
     {
         try {
             $client = $user->client;
-            $name = trim(($client->first_name ?? '') . ' ' . ($client->last_name ?? ''));
+            $name = trim(preg_replace('/\s+/', ' ', ($client->first_name ?? '') . ' ' . ($client->last_name ?? '')));
             $username = trim((string) ($user->username ?? '')) ?: trim((string) ($user->email ?? ''));
+            $name = mb_substr($name, 0, 100);
+            $username = mb_substr($username, 0, 100);
 
-            return array_filter([
-                'custom_field_4' => mb_substr($name, 0, 100),
-                'custom_field_5' => mb_substr($username, 0, 100),
-            ], 'strlen');
+            return [
+                'custom' => array_filter([
+                    'custom_field_4' => $name,
+                    'custom_field_5' => $username,
+                ], 'strlen'),
+                'customer' => array_filter([
+                    'customer_full_name' => $name,
+                    'customer_email'     => $username,
+                ], 'strlen'),
+            ];
         } catch (\Throwable $e) {
-            return [];
+            return ['custom' => [], 'customer' => []];
         }
     }
 
