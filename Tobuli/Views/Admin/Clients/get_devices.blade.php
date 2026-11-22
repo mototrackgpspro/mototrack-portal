@@ -4,6 +4,8 @@
         {!! tableHeader('validation.attributes.title') !!}
         {!! tableHeader('validation.attributes.imei') !!}
         {!! tableHeader('global.online', 'style="text-align:center"') !!}
+        <th>Last update</th>
+        <th>Last location</th>
         @if (Auth::user()->can('view', new \Tobuli\Entities\Device(), 'expiration_date'))
             {!! tableHeader('validation.attributes.expiration_date') !!}
         @endif
@@ -33,6 +35,14 @@
                         title="{{ $device->getStatus() }}" >
                 </span>
             </td>
+            <td>{{ $device->time }}</td>
+            <td>
+                @if (!is_null($device->latitude) && !is_null($device->longitude))
+                    <a href="https://maps.google.com/?q={{ $device->latitude }},{{ $device->longitude }}" target="_blank" rel="noopener">{{ $device->latitude }}, {{ $device->longitude }}</a>
+                @else
+                    <span style="color:#9ca3af">-</span>
+                @endif
+            </td>
             @if (Auth::user()->can('view', $device, 'expiration_date'))
                 <td>
                     {{ $device->hasExpireDate() ? Formatter::time()->human($device->expiration_date) : trans('front.unlimited') }}
@@ -51,7 +61,7 @@
     @endforeach
 @else
     <tr>
-        <td class="no-data" colspan="6">
+        <td class="no-data" colspan="8">
             {{ trans('admin.no_data') }}
         </td>
     </tr>
