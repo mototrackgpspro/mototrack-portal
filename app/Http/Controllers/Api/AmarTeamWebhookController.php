@@ -22,6 +22,7 @@ use Tobuli\Services\AmarTeam\WebhookException;
  *
  * POST api/webhooks/amar-team
  *   X-Mototrack-Event:     sale.approved   (a sale was approved: make the user + device)
+ *                          device_plan.saved  (a device plan was created / changed in Amar Team: DevicePlanHandler)
  *                          device.renewed  (a device's bills were paid in Amar Team: new expiry + plan, activate)
  *                          device.updated / device.transferred  (POST api/webhooks/amar-team/device-update: plan, icon,
  *                                          vehicle, status; transferred = the device moves to another customer)
@@ -92,7 +93,7 @@ class AmarTeamWebhookController extends Controller
 
         $event = (string) ($request->header('X-Mototrack-Event') ?: ($payload['event'] ?? ''));
 
-        if (! in_array($event, ['sale.approved', 'device.renewed', 'device.updated', 'device.transferred', 'customer.devices_sent'], true)) {
+        if (! in_array($event, ['sale.approved', 'device.renewed', 'device.updated', 'device.transferred', 'customer.devices_sent', 'device_plan.saved'], true)) {
             return $this->fail("Unsupported event \"{$event}\".", 422);
         }
 
@@ -143,7 +144,9 @@ class AmarTeamWebhookController extends Controller
         }
 
         try {
-            if ($event === 'customer.devices_sent') {
+            if ($event === 'device_plan.saved') {
+                $result = app(\Tobuli\Services\AmarTeam\DevicePlanHandler::class)->handle($payload);
+            } elseif ($event === 'customer.devices_sent') {
                 $result = $devicesSentHandler->handle($payload);
             } elseif ($event === 'device.renewed') {
                 $result = $renewedHandler->handle($payload, $deliveryId);
@@ -212,7 +215,10 @@ class AmarTeamWebhookController extends Controller
                 return $this->fail('Bad signature', 401);
             }
 
-            $plans = DevicePlan::active()
+            // ?all=1 (Amar Team plan sync) also lists the plans that are turned off
+            $query = $request->boolean('all') ? DevicePlan::query() : DevicePlan::active();
+
+            $plans = $query
                 ->orderBy('price')
                 ->orderBy('id')
                 ->get()
@@ -229,6 +235,7 @@ class AmarTeamWebhookController extends Controller
                         'free_months'      => $plan->free_months,
                         'offer_text'       => $plan->offer_text,
                         'description'      => $plan->description,
+                        'active'           => (bool) $plan->active,
                     ];
                 })
                 ->values();
