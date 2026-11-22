@@ -347,13 +347,13 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
             "ipn_redirect_url" => route('payments.webhook', ['gateway' => 'dgepay']),
             "unique_txn_id"   => $unique_txn_id,
             "meta_data"       => [
-                "custom_field_1" => (string) $order->id,
+                "custom_field_1" => $unique_txn_id,
                 "custom_field_2" => $order->plan_type,
                 "custom_field_3" => (string) $order->entity_id,
             ],
         ];
 
-        return Redirect::away($this->requestPaymentUrl($payload, $order->user));
+        return Redirect::away($this->requestPaymentUrl($payload, $order->user, [$order]));
     }
 
     /**
@@ -398,13 +398,13 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
             "ipn_redirect_url" => route('payments.webhook', ['gateway' => 'dgepay']),
             "unique_txn_id"   => $unique_txn_id,
             "meta_data"       => [
-                "custom_field_1" => (string) $main->id,
+                "custom_field_1" => $unique_txn_id,
                 "custom_field_2" => $main->plan_type,
                 "custom_field_3" => (string) $main->entity_id,
             ],
         ];
 
-        return $this->initiatePayment($payload, $user);
+        return $this->initiatePayment($payload, $user, $orders);
     }
 
     /**
@@ -449,7 +449,7 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
             "ipn_redirect_url" => route('payments.webhook', ['gateway' => 'dgepay']),
             "unique_txn_id"   => $unique_txn_id,
             "meta_data"       => [
-                "custom_field_1" => (string) $main->id,
+                "custom_field_1" => $unique_txn_id,
                 "custom_field_2" => $main->plan_type,
                 "custom_field_3" => "mobile_app",
             ],
@@ -457,7 +457,7 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
 
         return [
             'transaction_id' => $unique_txn_id,
-            'payment_url'    => $this->requestPaymentUrl($payload, $user),
+            'payment_url'    => $this->requestPaymentUrl($payload, $user, $orders),
             'amount'         => $amount,
         ];
     }
@@ -466,39 +466,58 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
      * Sends the payment request to DGePay and redirects the customer to the DGePay page.
      * (Same request as checkout(), used by checkoutMultiple().)
      */
-    private function initiatePayment(array $payload, $user = null)
+    private function initiatePayment(array $payload, $user = null, array $orders = [])
     {
-        return Redirect::away($this->requestPaymentUrl($payload, $user));
+        return Redirect::away($this->requestPaymentUrl($payload, $user, $orders));
     }
 
     /**
      * Sends the initiate_payment request to DGePay and returns the payment page address.
-     * MotoTrack: fills payee_information with the customer, so DGePay's payment email shows him under
-     * "Customer Information": name -> Name, username -> Email, phone -> Phone. name/username are also kept in
-     * meta_data for our own records. If DGePay refuses the request with these, it is sent again exactly as
-     * before, so a payment never fails because of them.
+     *
+     * MotoTrack: every payment carries the CUSTOMER (the vehicle's owner - also when staff / admin take the payment
+     * for him), so DGePay's merchant portal (custom fields) and its receipt / email (customer_*) show him:
+     *   meta_data.custom_field_1       = MotoTrack transaction id
+     *   meta_data.custom_field_2       = "Name (username)"
+     *   meta_data.custom_field_3       = customer phone 01XXXXXXXXX
+     *   meta_data.customer_full_name   = customer name                                   -> "Name"
+     *   meta_data.customer_email       = portal USERNAME (on purpose, instead of email)  -> "Email"
+     *   meta_data.customer_phone       = customer phone                                  -> "Phone"
+     *   payee_information.phone_number = customer phone (dial_code +880)
+     * If DGePay refuses the request with these, it is sent again exactly as before, so a payment never fails
+     * because of them.
+     *
+     * @param Order[] $orders the orders being paid (to find the customer)
      */
-    private function requestPaymentUrl(array $payload, $user = null): string
+    private function requestPaymentUrl(array $payload, $user = null, array $orders = []): string
     {
-        $c = $user ? $this->customerMeta($user) : ['name' => '', 'username' => '', 'phone' => ''];
+        $customer = $this->customerFor($orders, $user);
+        $c = $customer ? $this->customerMeta($customer) : ['name' => '', 'username' => '', 'phone' => ''];
 
         if ($c['name'] !== '' || $c['username'] !== '' || $c['phone'] !== '') {
             try {
                 $try = $payload;
 
-                // DGePay builds its "Customer Information" section from payee_information
-                $payee = isset($try['payee_information']) && is_array($try['payee_information'])
-                    ? $try['payee_information']
-                    : ['dial_code' => '+880', 'phone_number' => ''];
-                if ($c['phone'] !== '')    $payee['phone_number'] = $c['phone'];
-                if ($c['name'] !== '')     $payee['name']  = $c['name'];
-                if ($c['username'] !== '') $payee['email'] = $c['username'];
-                $try['payee_information'] = $payee;
+                $try['payee_information'] = [
+                    'dial_code'    => '+880',
+                    'phone_number' => $c['phone'] !== '' ? substr($c['phone'], 1) : '',   // 1712345678 after +880
+                ];
 
-                // keep name / username in meta_data too, for our own records
-                $try['meta_data'] = ($payload['meta_data'] ?? []) + array_filter([
-                    'custom_field_4' => $c['name'],
-                    'custom_field_5' => $c['username'],
+                // custom_field_2 / 3 = the customer (shown in DGePay's merchant portal); custom_field_1 stays the txn id
+                $who = $c['name'] !== '' && $c['username'] !== ''
+                    ? $c['name'] . ' (' . $c['username'] . ')'
+                    : ($c['name'] !== '' ? $c['name'] : $c['username']);
+                $custom = ['custom_field_1' => (string) ($payload['unique_txn_id'] ?? ($payload['meta_data']['custom_field_1'] ?? ''))];
+                if ($who !== '') {
+                    $custom['custom_field_2'] = mb_substr($who, 0, 150);
+                }
+                if ($c['phone'] !== '') {
+                    $custom['custom_field_3'] = $c['phone'];
+                }
+
+                $try['meta_data'] = $custom + ($payload['meta_data'] ?? []) + array_filter([
+                    'customer_full_name' => $c['name'],
+                    'customer_email'     => $c['username'],
+                    'customer_phone'     => $c['phone'],
                 ], 'strlen');
 
                 return $this->sendInitiatePayment($try);
@@ -513,16 +532,58 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
         return $this->sendInitiatePayment($payload);
     }
 
-    /** customer name, username and phone (local digits) for DGePay; empty parts if not known */
+    /**
+     * The customer a payment is for: the payer when he is a customer himself; otherwise (staff / admin paying for
+     * a customer) the one customer who owns the vehicles being paid. Null when unknown or when the vehicles belong
+     * to several customers - then no customer info is sent rather than a wrong one.
+     *
+     * @param Order[] $orders
+     */
+    private function customerFor(array $orders, $payer)
+    {
+        try {
+            $customerGroup = \Tobuli\Services\PermissionService::GROUP_USER;
+
+            if ($payer && (int) $payer->group_id === (int) $customerGroup) {
+                return $payer;
+            }
+
+            $deviceIds = [];
+            foreach ($orders as $order) {
+                if ($order && $order->entity_type === 'device' && $order->entity_id) {
+                    $deviceIds[] = (int) $order->entity_id;
+                }
+            }
+            if (!$deviceIds) {
+                return null;
+            }
+
+            $owners = \DB::table('user_device_pivot')
+                ->join('users', 'users.id', '=', 'user_device_pivot.user_id')
+                ->whereIn('user_device_pivot.device_id', array_unique($deviceIds))
+                ->where('users.group_id', $customerGroup)
+                ->distinct()
+                ->pluck('users.id');
+
+            return $owners->count() === 1 ? \Tobuli\Entities\User::find($owners->first()) : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /** customer name, username and phone (01XXXXXXXXX) for DGePay; empty parts if not known */
     private function customerMeta($user): array
     {
         try {
             $client = $user->client;
             $name = trim(preg_replace('/\s+/', ' ', ($client->first_name ?? '') . ' ' . ($client->last_name ?? '')));
             $username = trim((string) ($user->username ?? '')) ?: trim((string) ($user->email ?? ''));
-            $phone = preg_replace('/\D+/', '', (string) ($user->phone_number ?? ''));
-            if (strlen($phone) > 10) {
-                $phone = substr($phone, -10);   // local number; dial_code +880 is sent separately
+
+            // Bangladesh mobile number as 01XXXXXXXXX (from 01..., 8801..., +880 1...)
+            $digits = preg_replace('/\D+/', '', (string) ($user->phone_number ?? ''));
+            $phone = '';
+            if (preg_match('/(1[3-9]\d{8})$/', $digits, $m)) {
+                $phone = '0' . $m[1];
             }
 
             return [
@@ -1194,4 +1255,4 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
             return null;
         }
     }
-}
+}

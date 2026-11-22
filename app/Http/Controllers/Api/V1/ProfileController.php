@@ -26,6 +26,8 @@ class ProfileController extends Controller
                 'date_of_birth' => $client->birth_date ?? null,
                 'address'       => $client->address ?? null,
                 'phone_number'  => $this->user->phone_number,
+                // login name (username, else the email login) - the app sends it to DGePay like the portal does
+                'username'      => $this->user->username ?: $this->user->email,
                 'photo_url'     => $this->getPhotoUrl(),
             ],
         ], 200);
