@@ -38,7 +38,7 @@
             <td>{{ $device->time }}</td>
             <td>
                 @if (!is_null($device->latitude) && !is_null($device->longitude))
-                    <a href="https://maps.google.com/?q={{ $device->latitude }},{{ $device->longitude }}" target="_blank" rel="noopener">{{ $device->latitude }}, {{ $device->longitude }}</a>
+                    <a href="https://maps.google.com/?q={{ $device->latitude }},{{ $device->longitude }}" target="_blank" rel="noopener">{{ $device->last_address ?: $device->latitude . ', ' . $device->longitude }}</a>
                 @else
                     <span style="color:#9ca3af">-</span>
                 @endif

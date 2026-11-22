@@ -74,6 +74,7 @@
 
     /* ---- stat cards ---- */
     #pb .pb-stats{ display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:10px; margin-bottom:14px; }
+    #pb .pb-stats.pb-stats--nogap{ grid-template-columns:repeat(6, minmax(0, 1fr)); }
     #pb .pb-stat{ background:#fff; border:1px solid var(--pb-line); border-radius:12px; padding:12px; display:flex; align-items:center; gap:10px; min-width:0; }
     #pb .pb-stat-ico{ width:42px; height:42px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center; color:#fff; font-size:18px; }
     #pb .pb-stat > div:last-child{ min-width:0; }
@@ -332,18 +333,23 @@
         @endforeach
     </div>
 
+    {{-- MotoTrack: a plain customer (not admin, not manager) does not see GPS-gap / unavailable-data UI --}}
+    @php($pbHideGaps = !Auth::user()->isAdmin() && !Auth::user()->isManager())
+
     {{-- ================= STATS ================= --}}
-    <div class="pb-stats">
+    <div class="pb-stats {{ $pbHideGaps ? 'pb-stats--nogap' : '' }}">
         <div class="pb-stat"><div class="pb-stat-ico" style="background:var(--pb-red)"><i class="fa fa-road"></i></div>
-            <div><small>Total KM</small><b id="stDist">--</b><em id="stDistNote">Includes GPS gaps</em></div></div>
+            <div><small>Total KM</small><b id="stDist">--</b><em id="stDistNote">{{ $pbHideGaps ? 'Total distance' : 'Includes GPS gaps' }}</em></div></div>
         <div class="pb-stat"><div class="pb-stat-ico" style="background:var(--pb-green)"><i class="fa fa-clock-o"></i></div>
             <div><small>Driving Time</small><b id="stDrive">--</b></div></div>
         <div class="pb-stat"><div class="pb-stat-ico" style="background:var(--pb-amber)"><i class="fa fa-pause"></i></div>
             <div><small>Stopped Time</small><b id="stStop">--</b><em>All stops incl. parking</em></div></div>
         <div class="pb-stat"><div class="pb-stat-ico" style="background:var(--pb-orange)"><b style="font-size:18px;color:#fff;">P</b></div>
             <div><small>Total Parking Time</small><b id="stPark">--</b><em>Stops of 5 min or more</em></div></div>
+        @if (!$pbHideGaps)
         <div class="pb-stat"><div class="pb-stat-ico" style="background:var(--pb-grey)"><i class="fa fa-question"></i></div>
             <div><small>Unknown Time</small><b id="stGap">--</b><em>No GPS data</em></div></div>
+        @endif
         <div class="pb-stat"><div class="pb-stat-ico" style="background:#2f7bd1"><i class="fa fa-tachometer"></i></div>
             <div><small>Average Speed</small><b id="stAvg">--</b><em>While driving</em></div></div>
         <div class="pb-stat"><div class="pb-stat-ico" style="background:#7c3aed"><i class="fa fa-dashboard"></i></div>
@@ -388,7 +394,7 @@
                         <input type="time" id="pbJumpTime" step="60">
                         <button type="button" id="pbJumpGo">Go</button>
                     </div>
-                    <div class="pb-ev-legend"><span class="e-drive">Driving</span><span class="e-idle">Stop</span><span class="e-park">Parked</span><span class="e-gap">No GPS</span></div>
+                    <div class="pb-ev-legend"><span class="e-drive">Driving</span><span class="e-idle">Stop</span><span class="e-park">Parked</span>@if (!$pbHideGaps)<span class="e-gap">No GPS</span>@endif</div>
                 </div>
 
                 <div class="pb-scale-label">TIME SCALE</div>
@@ -454,10 +460,10 @@
             <div class="pb-tl-tabs" id="pbTlTabs">
                 <button type="button" class="active" data-f="all">All</button>
                 <button type="button" data-f="stops">Stops</button>
-                <button type="button" data-f="gaps">GPS Gaps</button>
+                @if (!$pbHideGaps)<button type="button" data-f="gaps">GPS Gaps</button>@endif
             </div>
             <div class="pb-tl" id="pbTimeline"><div class="pb-tl-empty">No journey loaded yet.</div></div>
-            <div class="pb-tl-note">* Distances use recorded GPS data; GPS gaps are excluded.</div>
+            @if (!$pbHideGaps)<div class="pb-tl-note">* Distances use recorded GPS data; GPS gaps are excluded.</div>@endif
         </div>
 
         {{-- ================= VIDEO EXPORT ================= --}}
@@ -506,6 +512,7 @@
     var MAX_KMH     = 150;    // a step faster than this is a GPS jump: its distance is ignored (same in the Trip report)
     var GAP_MOVE_KM = 0.2;    // a GPS gap whose ends are this far apart counts its straight-line distance (same as the Trip report)
     var BASE_RATE  = 20;      // route seconds per real second at 1x
+    var PB_HIDE_GAPS = {{ $pbHideGaps ? 'true' : 'false' }};   // MotoTrack: hide GPS-gap / unavailable-data UI from customers
 
     var map, baseLayers = {}, routeLine, doneLine, gapLines = [], carMarker, markers = [];
     var P = [], SEGS = [], EVENTS = [], ADDR = {}, tzOffset = 0, deviceName = '';
@@ -710,7 +717,7 @@
         });
 
         $('#stDist').text(km(dist + gapDist));
-        $('#stDistNote').text(gapDist > 0 ? 'Incl. ' + km(gapDist) + ' in GPS gaps' : 'Includes GPS gaps');
+        $('#stDistNote').text(PB_HIDE_GAPS ? 'Total distance' : (gapDist > 0 ? 'Incl. ' + km(gapDist) + ' in GPS gaps' : 'Includes GPS gaps'));
         $('#stDrive').text(dur(drive));
         $('#stStop').text(dur(stop + park));
         $('#stPark').text(dur(park));
@@ -718,7 +725,7 @@
         $('#stAvg').text(drive > 0 ? (Math.round(dist / (drive / 3600) * 10) / 10) + ' ' + SPEED_UNIT : '--');
         $('#stMax').text(Math.round(max) + ' ' + SPEED_UNIT);
 
-        if (gap > 0) {
+        if (gap > 0 && !PB_HIDE_GAPS) {
             $('#pbBannerText').text('Incomplete GPS data: ' + dur(gap) + ' unknown. Total KM includes ' + km(gapDist) + ' measured straight across the gaps; speed uses recorded data only.');
             $('#pbBanner').css('display', 'flex');
         }
@@ -736,8 +743,10 @@
                 if (s.to < tEnd) EVENTS.push({ kind: 'resume', ts: s.to, i: s.i1, title: 'Journey resumed' });
             } else if (s.type === 'gap') {
                 since += s.dist;
-                EVENTS.push({ kind: 'gap', ts: s.from, to: s.to, i: s.i0, title: 'GPS data unavailable', extra: hm(s.from) + ' – ' + hm(s.to) + ' · Route unknown' });
-                if (s.to < tEnd) EVENTS.push({ kind: 'resume', ts: s.to, i: s.i1, title: 'Journey resumed' });
+                if (!PB_HIDE_GAPS) {
+                    EVENTS.push({ kind: 'gap', ts: s.from, to: s.to, i: s.i0, title: 'GPS data unavailable', extra: hm(s.from) + ' – ' + hm(s.to) + ' · Route unknown' });
+                    if (s.to < tEnd) EVENTS.push({ kind: 'resume', ts: s.to, i: s.i1, title: 'Journey resumed' });
+                }
             }
         });
         EVENTS.push({ kind: 'end', ts: tEnd, i: P.length - 1, title: 'Trip completed', extra: (first ? 'Total: ' : 'Since last parking: ') + km(since) });
@@ -754,7 +763,7 @@
         doneLine  = L.polyline([], { color: '#e11d2e', weight: 5, opacity: .95 }).addTo(map);
 
         SEGS.forEach(function (s) {
-            if (s.type !== 'gap') return;
+            if (PB_HIDE_GAPS || s.type !== 'gap') return;
             gapLines.push(L.polyline([[P[s.i0].lat, P[s.i0].lng], [P[s.i1].lat, P[s.i1].lng]], { color: '#6b7280', weight: 4, dashArray: '6 8', opacity: .9 })
                 .bindTooltip('Route unknown<br>' + hm(s.from) + ' – ' + hm(s.to)).addTo(map));
         });
