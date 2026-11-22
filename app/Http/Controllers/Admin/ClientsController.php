@@ -118,13 +118,35 @@ class ClientsController extends BaseController
         $input = array_merge(['limit' => 25], request()->input());
         $sort = $input['sorting'] ?? ($this->api ? ['sort_by' => 'users.id', 'sort' => 'desc'] : ['sort_by' => 'email', 'sort' => 'asc']);
 
+        // MotoTrack: deleted users filter - '' = current users (default), 'only' = deleted users, 'with' = both
+        $deleted = (string) ($input['deleted'] ?? '');
+
         $items = User::userAccessible($this->user)
+            ->when($deleted === 'only', function (Builder $query) { $query->onlyTrashed(); })
+            ->when($deleted === 'with', function (Builder $query) { $query->withTrashed(); })
             ->withCount('subusers')
             ->withCount('devices')
             ->with('client:id,first_name,last_name')
             ->with('manager:id,email,phone_number,client_id', 'manager.client:id,first_name,last_name')
             ->with('billing_plan:id,title')
-            ->search($input['search_phrase'] ?? '')
+            // MotoTrack: search by name, username, email or phone (phone also as +880 / 880 / spaced)
+            ->when(trim((string) ($input['search_phrase'] ?? '')) !== '', function (Builder $query) use ($input) {
+                $phrase = trim((string) $input['search_phrase']);
+                $digits = preg_replace('/\D+/', '', $phrase);
+
+                $query->where(function (Builder $q) use ($phrase, $digits) {
+                    $q->search($phrase)
+                      ->orWhereRaw("CONCAT_WS(' ', (SELECT clients.first_name FROM clients WHERE clients.id = users.client_id), (SELECT clients.last_name FROM clients WHERE clients.id = users.client_id)) LIKE ?", ['%' . $phrase . '%']);
+
+                    if (strlen($digits) >= 4) {
+                        $tail = strlen($digits) > 10 ? substr($digits, -10) : $digits;
+                        $clean = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(%s, ''), ' ', ''), '-', ''), '+', ''), '(', ''), ')', '')";
+                        $q->orWhereRaw(sprintf($clean, 'users.phone_number') . ' LIKE ?', ['%' . $tail . '%'])
+                          ->orWhereRaw(sprintf($clean, 'users.alt_phone_number') . ' LIKE ?', ['%' . $tail . '%'])
+                          ->orWhereRaw(sprintf($clean, 'users.username') . ' LIKE ?', ['%' . $tail . '%']);
+                    }
+                });
+            })
             ->filter($input['filter'] ?? [])
             ->when(!empty($input['search_device']), function (Builder $query) use ($input) {
                 $query->whereHas('devices', function(Builder $query) use ($input){
@@ -587,6 +609,17 @@ class ClientsController extends BaseController
 
             $this->writeLoginMethods($item, $input);
 
+            // MotoTrack: "Disable push notifications" switch. Saved directly (not through onlyEditables / fillable).
+            // Turning it on also removes the user's phone tokens, so nothing more can be pushed to his phones.
+            if (Request::has('push_disabled')) {
+                $pushDisabled = (bool) Request::input('push_disabled');
+                DB::table('users')->where('id', $item->id)->update(['push_disabled' => $pushDisabled]);
+
+                if ($pushDisabled) {
+                    $item->fcmTokens()->delete();
+                }
+            }
+
             if (!is_null($devicePlanIds)) {
                 $item->devicePlans()->sync($devicePlanIds);
             }
@@ -925,7 +958,7 @@ class ClientsController extends BaseController
 
         $this->checkException('users', 'show', $user);
 
-        $items = $user->devices()->with('traccar')->get();
+        $items = $user->devices()->with(['traccar', 'icon'])->get();
 
         return View::make('admin::Clients.get_devices')->with(compact('items'));
     }
@@ -978,6 +1011,21 @@ class ClientsController extends BaseController
             return Response::json(['status' => 0], 403);
         }
 
+        // MotoTrack: phone, username and email must stay unique - refuse when a current user already uses one of them
+        foreach (['phone_number', 'username', 'email'] as $field) {
+            $value = trim((string) $user->{$field});
+            if ($value === '') {
+                continue;
+            }
+            $taken = \Tobuli\Entities\User::where($field, $value)->where('id', '!=', $user->id)->exists();
+            if ($taken) {
+                return Response::json([
+                    'status'  => 0,
+                    'message' => 'Cannot restore: another user already has this ' . str_replace('_', ' ', $field) . ' (' . $value . ').',
+                ], 422);
+            }
+        }
+
         $user->restore();
         $user->deleted_reason = null;
         $user->active = 1;
@@ -1008,6 +1056,309 @@ class ClientsController extends BaseController
         }
 
         return Redirect::route('home');
+    }
+
+    /**
+     * MotoTrack: "Add staff" - a short form for office staff (Manager, Operator, Supervisor, Regional Head, Sales).
+     * No device plans, device limit, expiry date, maps or device list: only who they are, their role,
+     * their region (where it matters), a password and (for Manager / Operator / Supervisor) their permissions.
+     */
+    const STAFF_ROLES = [
+        PermissionService::GROUP_MANAGER         => 'Manager',
+        PermissionService::GROUP_OPERATOR        => 'Operator',
+        PermissionService::GROUP_SUPERVISOR      => 'Supervisor',
+        PermissionService::GROUP_REGIONAL_HEAD   => 'Regional Head',
+        PermissionService::GROUP_SALES           => 'Sales',
+        PermissionService::GROUP_NATIONAL        => 'National',
+    ];
+
+    /** Roles that work inside one region, so a region is required for them. */
+    const STAFF_REGION_ROLES = [
+        PermissionService::GROUP_MANAGER,
+        PermissionService::GROUP_REGIONAL_HEAD,
+        PermissionService::GROUP_SALES,
+    ];
+
+    /** Roles whose permissions are set here; Regional Head and Sales have fixed permissions in the staff panel. */
+    const STAFF_PERM_ROLES = [
+        PermissionService::GROUP_MANAGER,
+        PermissionService::GROUP_OPERATOR,
+        PermissionService::GROUP_SUPERVISOR,
+        PermissionService::GROUP_NATIONAL,
+    ];
+
+    public function createStaff()
+    {
+        $this->checkException('users', 'create');
+        $this->assertCanAddStaff();
+
+        $roles = self::STAFF_ROLES;
+
+        $regions = Region::orderBy('title')
+            ->pluck('title', 'id')
+            ->prepend('-- ' . trans('admin.select') . ' --', '')
+            ->all();
+
+        return View::make('admin::Clients.create_staff')->with(compact('roles', 'regions'));
+    }
+
+    public function storeStaff()
+    {
+        $this->checkException('users', 'store');
+        $this->assertCanAddStaff();
+
+        $in = Request::all();
+        $role = (int) ($in['role_id'] ?? 0);
+
+        if (!array_key_exists($role, self::STAFF_ROLES)) {
+            throw new ValidationException(['role_id' => 'Choose a role.']);
+        }
+
+        $regionId = !empty($in['region_id']) ? (int) $in['region_id'] : null;
+
+        if (in_array($role, self::STAFF_REGION_ROLES, true) && !$regionId) {
+            throw new ValidationException(['region_id' => 'The region field is required for this role.']);
+        }
+
+        if ($regionId && !Region::where('id', $regionId)->exists()) {
+            throw new ValidationException(['region_id' => 'The selected region does not exist.']);
+        }
+
+        $subRegionIds = $this->staffSubRegionIds($in, $role, $regionId);
+
+        $input = [
+            'active'                => empty($in['active']) ? 0 : 1,
+            'group_id'              => $role,
+            'role_id'               => $role,
+            'username'              => $in['username'] ?? null,
+            'phone_number'          => $in['phone_number'] ?? null,
+            'email'                 => $in['email'] ?? null,
+            'password'              => $in['password'] ?? null,
+            'password_confirmation' => $in['password_confirmation'] ?? null,
+            'region_id'             => $regionId,
+            'sub_region_id'         => $subRegionIds[0] ?? null,
+            'client'                => [
+                'first_name' => $in['client']['first_name'] ?? null,
+                'last_name'  => $in['client']['last_name'] ?? null,
+            ],
+            'user_type'             => 'individual',
+            'available_maps'        => settings('main_settings.available_maps'),
+            'account_created'       => !empty($in['account_created']) ? 1 : 0,
+        ];
+
+        $input = $this->normalizeContactInput($input);
+
+        $this->clientFormValidator->validate('create', $input);
+        $this->assertUniqueContacts($input);
+        $this->assertClientName($input, new \Tobuli\Entities\User());
+
+        beginTransaction();
+
+        try {
+            $user = $this->userService->create($input);
+            $user->markEmailAsVerified();
+            \Tobuli\Services\StaffSubRegions::sync($user, $subRegionIds);
+
+            if (isset($input['client'])) {
+                $this->userClientService->setUser($user)->update($input['client']);
+            }
+
+            if (in_array($role, self::STAFF_PERM_ROLES, true) && !empty($in['perms']) && is_array($in['perms'])) {
+                $permissions = $this->permissionService->getByUser($user, $in['perms']);
+            } else {
+                $permissions = $this->permissionService->getUserDefaults();
+            }
+
+            $this->userService->setPermissions($user, $permissions);
+
+            // a Manager gets every vehicle of his region (same as the normal Add user form)
+            if ($role === PermissionService::GROUP_MANAGER) {
+                $this->assignRegionDevicesToManager($user->fresh());
+            }
+
+            commitTransaction();
+        } catch (\Exception $e) {
+            rollbackTransaction();
+            throw $e;
+        }
+
+        if (!empty($input['account_created'])) {
+            $this->notifyUser($input, 'account_created');
+        }
+
+        return Response::json(['status' => 1]);
+    }
+
+    /**
+     * MotoTrack: "Staff" page - every account that is not a customer (the "User" role), with search and role filter.
+     * Staff roles open in the same modal as "Add staff" to be edited.
+     */
+    public function staffIndex()
+    {
+        $this->assertCanAddStaff();
+
+        $q    = trim((string) Request::input('q', ''));
+        $role = (int) Request::input('role', 0);
+
+        $items = User::query()
+            ->whereNotIn('users.group_id', [PermissionService::GROUP_ADMIN, PermissionService::GROUP_USER])   // no admins, no customers
+            ->with('client:id,first_name,last_name', 'region:id,title')
+            ->when($role > 0, function ($query) use ($role) {
+                $query->where('users.group_id', $role);
+            })
+            ->when($q !== '', function ($query) use ($q) {
+                $digits = preg_replace('/\D+/', '', $q);
+                $query->where(function ($w) use ($q, $digits) {
+                    $w->where('users.username', 'like', "%{$q}%")
+                        ->orWhere('users.email', 'like', "%{$q}%")
+                        ->orWhereRaw("CONCAT_WS(' ', (SELECT clients.first_name FROM clients WHERE clients.id = users.client_id), (SELECT clients.last_name FROM clients WHERE clients.id = users.client_id)) LIKE ?", ["%{$q}%"]);
+                    if (strlen($digits) >= 4) {
+                        $w->orWhere('users.phone_number', 'like', '%' . $digits . '%');
+                    }
+                });
+            })
+            ->orderBy('users.group_id')
+            ->orderBy('users.username')
+            ->paginate(25)
+            ->appends(['q' => $q, 'role' => $role ?: '']);
+
+        $roleFilter = ['' => 'All roles'];
+        foreach (self::STAFF_ROLES as $id => $title) {
+            $roleFilter[$id] = $title;
+        }
+
+        return View::make('admin::Clients.staff_list')->with([
+            'items'      => $items,
+            'q'          => $q,
+            'role'       => $role,
+            'roleFilter' => $roleFilter,
+            'staffRoles' => self::STAFF_ROLES,
+        ]);
+    }
+
+    private function findStaff($id): User
+    {
+        $user = User::find($id);
+
+        if (!$user || !array_key_exists((int) $user->group_id, self::STAFF_ROLES)) {
+            throw new PermissionException();
+        }
+
+        return $user;
+    }
+
+    public function editStaff($id)
+    {
+        $this->assertCanAddStaff();
+
+        $item  = $this->findStaff($id);
+        $roles = self::STAFF_ROLES;
+
+        $regions = Region::orderBy('title')
+            ->pluck('title', 'id')
+            ->prepend('-- ' . trans('admin.select') . ' --', '')
+            ->all();
+
+        $subRegions = $item->region_id
+            ? ['' => '-- ' . trans('admin.select') . ' --'] + \Tobuli\Entities\SubRegion::where('region_id', $item->region_id)->orderBy('title')->pluck('title', 'id')->all()
+            : ['' => '-- ' . trans('admin.select') . ' --'];
+
+        unset($subRegions['']);   // multiple select: no "-- Select --" row
+        $selectedSubRegions = \Tobuli\Services\StaffSubRegions::ids($item);
+
+        return View::make('admin::Clients.edit_staff')->with(compact('item', 'roles', 'regions', 'subRegions', 'selectedSubRegions'));
+    }
+
+    public function updateStaff()
+    {
+        $this->assertCanAddStaff();
+
+        $in   = Request::all();
+        $user = $this->findStaff($in['id'] ?? 0);
+        $role = (int) ($in['role_id'] ?? 0);
+
+        if (!array_key_exists($role, self::STAFF_ROLES)) {
+            throw new ValidationException(['role_id' => 'Choose a role.']);
+        }
+
+        $oldRole  = (int) $user->group_id;
+        $regionId = !empty($in['region_id']) ? (int) $in['region_id'] : null;
+
+        if (in_array($role, self::STAFF_REGION_ROLES, true) && !$regionId) {
+            throw new ValidationException(['region_id' => 'The region field is required for this role.']);
+        }
+
+        if ($regionId && !Region::where('id', $regionId)->exists()) {
+            throw new ValidationException(['region_id' => 'The selected region does not exist.']);
+        }
+
+        $subRegionIds = $this->staffSubRegionIds($in, $role, $regionId);
+
+        $input = [
+            'active'                => empty($in['active']) ? 0 : 1,
+            'group_id'              => $role,
+            'role_id'               => $role,
+            'username'              => $in['username'] ?? null,
+            'phone_number'          => $in['phone_number'] ?? null,
+            'email'                 => $in['email'] ?? null,
+            'password'              => $in['password'] ?? null,
+            'password_confirmation' => $in['password_confirmation'] ?? null,
+            'region_id'             => in_array($role, self::STAFF_REGION_ROLES, true) ? $regionId : null,
+            'sub_region_id'         => $subRegionIds[0] ?? null,
+            'client'                => [
+                'first_name' => $in['client']['first_name'] ?? null,
+                'last_name'  => $in['client']['last_name'] ?? null,
+            ],
+            'available_maps'        => settings('main_settings.available_maps'), // only for the validator, not saved
+        ];
+
+        if (empty($input['password'])) {
+            unset($input['password'], $input['password_confirmation']);
+        }
+
+        $input = $this->normalizeContactInput($input);
+
+        $this->clientFormValidator->validate('update', $input, $user->id);
+        $this->assertUniqueContacts($input, $user->id);
+        $this->assertClientName($input, $user);
+
+        $save = $input;
+        unset($save['available_maps'], $save['role_id'], $save['password_confirmation']);
+
+        beginTransaction();
+
+        try {
+            $this->userService->update($user, $save);
+            \Tobuli\Services\StaffSubRegions::sync($user, $subRegionIds);
+
+            $this->userClientService->setUser($user)->update($input['client']);
+
+            $fresh = $user->fresh();
+
+            if (in_array($role, self::STAFF_PERM_ROLES, true) && !empty($in['perms']) && is_array($in['perms'])) {
+                $this->userService->setPermissions($fresh, $this->permissionService->getByUser($fresh, $in['perms']));
+            } elseif ($role !== $oldRole && !in_array($role, self::STAFF_PERM_ROLES, true)) {
+                $this->userService->setPermissions($fresh, $this->permissionService->getUserDefaults());
+            }
+
+            if ($role === PermissionService::GROUP_MANAGER) {
+                $this->assignRegionDevicesToManager($fresh);
+            }
+
+            commitTransaction();
+        } catch (\Exception $e) {
+            rollbackTransaction();
+            throw $e;
+        }
+
+        return Response::json(['status' => 1]);
+    }
+
+    private function assertCanAddStaff(): void
+    {
+        if (!$this->user->isAdmin()) {
+            throw new PermissionException();
+        }
     }
 
     public function getPermissionsTable(BillingPlan $billingPlanRepo)
@@ -1041,6 +1392,25 @@ class ClientsController extends BaseController
             'plan'    => $is_plan_set,
             'grouped_permissions' => $this->permissionService->group($permissions),
         ]);
+    }
+
+    /** MotoTrack: the staff member's sub regions (several allowed), only ones of the chosen region; none for roles without a region */
+    private function staffSubRegionIds(array $in, int $role, ?int $regionId): array
+    {
+        \Tobuli\Services\StaffSubRegions::ensureTable();   // before the transaction: creating a table ends it
+
+        $ids = array_filter(array_map('intval', (array) ($in['sub_region_ids'] ?? $in['sub_region_id'] ?? [])));
+
+        if (!$ids || !$regionId || !in_array($role, self::STAFF_REGION_ROLES, true)) {
+            return [];
+        }
+
+        return \Tobuli\Entities\SubRegion::where('region_id', $regionId)
+            ->whereIn('id', $ids)
+            ->orderBy('title')
+            ->pluck('id')
+            ->map('intval')
+            ->all();
     }
 
     public function getSubRegions()
@@ -1222,53 +1592,12 @@ class ClientsController extends BaseController
     }
 
     /**
-     * MotoTrack: a Manager (group 3) sees every vehicle of his region. The vehicles of the region's customers
-     * (normal users with the same region, the same rule as the Regional Head panel: Staff\Scope) are linked to him,
-     * on top of the vehicles picked in the form. Vehicles are only added here, never removed.
+     * MotoTrack: a Manager (group 3) gets every vehicle of his region (Tobuli\Services\ManagerRegionDevicesService).
+     * The managers:sync-region-devices command keeps doing it every few minutes for vehicles added later.
      */
     private function assignRegionDevicesToManager($user): void
     {
-        if (!$user || (int) $user->group_id !== 3 || !$user->region_id) {
-            return;
-        }
-
-        $customerIds = DB::table('users')
-            ->where('group_id', 2)
-            ->where('region_id', $user->region_id)
-            ->pluck('id')
-            ->all();
-
-        if (!$customerIds) {
-            return;
-        }
-
-        $regionDeviceIds = DB::table('user_device_pivot')
-            ->whereIn('user_id', $customerIds)
-            ->distinct()
-            ->pluck('device_id')
-            ->map('intval')
-            ->all();
-
-        $linkedDeviceIds = DB::table('user_device_pivot')
-            ->where('user_id', $user->id)
-            ->pluck('device_id')
-            ->map('intval')
-            ->all();
-
-        $newDeviceIds = array_values(array_diff($regionDeviceIds, $linkedDeviceIds));
-
-        if (!$newDeviceIds) {
-            return;
-        }
-
-        $user->devices()->syncWithoutDetaching($newDeviceIds);
-
-        // the same as a vehicle picked in the form: the manager also gets the vehicle's alerts
-        $service = app(DeviceUsersService::class);
-
-        \Tobuli\Entities\Device::whereIn('id', $newDeviceIds)->get()->each(function ($device) use ($service, $user) {
-            $service->syncAlerts($device, $user->id);
-        });
+        app(\Tobuli\Services\ManagerRegionDevicesService::class)->syncManager($user);
     }
 
     private function syncDevices($user, $input)
