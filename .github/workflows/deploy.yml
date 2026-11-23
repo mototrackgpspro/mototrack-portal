@@ -1,6 +1,15 @@
 name: Deploy to VPS
 
 # Push to main = CI checks first; only when every check and test is green does the deploy run.
+#
+# MotoTrack: deploys to EVERY web server, ONE AFTER THE OTHER (never at the same time):
+#   1. server "VPS"  (secrets VPS_HOST, VPS_USER, VPS_PORT, VPS_PATH, VPS_SSH_KEY, VPS_KNOWN_HOSTS)
+#   2. server "VPS2" (secrets VPS2_HOST, VPS2_KNOWN_HOSTS; VPS2_USER / _PORT / _PATH / _SSH_KEY are optional and
+#      fall back to the VPS_ ones) - skipped while VPS2_HOST is not set.
+# Each server runs the same safe scripts/server-deploy.sh. With a shared database the FIRST server backs it up and
+# runs the new migrations; the next server sees nothing pending, so it only switches code. If a server fails, it
+# rolls itself back and the servers after it are NOT touched (the load balancer keeps a working server).
+# To add a third server: add one line to the matrix below and its <PREFIX>_HOST / _KNOWN_HOSTS secrets.
 on:
   push:
     branches: [main]
@@ -19,18 +28,39 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   deploy:
-    name: Deploy
+    name: Deploy ${{ matrix.prefix }}
     needs: ci
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 30
+    strategy:
+      max-parallel: 1      # one server at a time, in this order
+      fail-fast: true      # a failed server stops the servers after it
+      matrix:
+        prefix: [VPS, VPS2]
+    env:
+      HOST: ${{ secrets[format('{0}_HOST', matrix.prefix)] }}
+      VPS_USER: ${{ secrets[format('{0}_USER', matrix.prefix)] || secrets.VPS_USER }}
+      PORT: ${{ secrets[format('{0}_PORT', matrix.prefix)] || secrets.VPS_PORT }}
+      APP_PATH: ${{ secrets[format('{0}_PATH', matrix.prefix)] || secrets.VPS_PATH }}
+      SHA: ${{ github.sha }}
     steps:
+      - name: Is this server set up?
+        id: target
+        run: |
+          if [ -z "$HOST" ]; then
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+            echo "::notice::${{ matrix.prefix }}_HOST is not set - server ${{ matrix.prefix }} skipped."
+          else
+            echo "skip=0" >> "$GITHUB_OUTPUT"
+            echo "Deploying ${SHA:0:8} to server ${{ matrix.prefix }}."
+          fi
+
       - name: Setup SSH
+        if: steps.target.outputs.skip != '1'
         env:
-          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
-          HOST: ${{ secrets.VPS_HOST }}
-          PORT: ${{ secrets.VPS_PORT }}
+          SSH_KEY: ${{ secrets[format('{0}_SSH_KEY', matrix.prefix)] || secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets[format('{0}_KNOWN_HOSTS', matrix.prefix)] }}
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
@@ -38,17 +68,12 @@ jobs:
           if [ -n "$KNOWN_HOSTS" ]; then
             printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           else
-            echo "::warning::VPS_KNOWN_HOSTS is not set - trusting the host key on first contact. Set the secret."
+            echo "::warning::${{ matrix.prefix }}_KNOWN_HOSTS is not set - trusting the host key on first contact. Set the secret."
             ssh-keyscan -p "${PORT:-22}" "$HOST" > ~/.ssh/known_hosts 2>/dev/null
           fi
 
-      - name: Deploy on the VPS (safe deploy script, rolls back on any failure)
-        env:
-          HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
-          PORT: ${{ secrets.VPS_PORT }}
-          APP_PATH: ${{ secrets.VPS_PATH }}
-          SHA: ${{ github.sha }}
+      - name: Deploy on the server (safe deploy script, rolls back on any failure)
+        if: steps.target.outputs.skip != '1'
         run: |
           APP_PATH="${APP_PATH:-/var/www/mototrack}"
           ssh -i ~/.ssh/deploy_key -p "${PORT:-22}" -o StrictHostKeyChecking=yes -o BatchMode=yes "$VPS_USER@$HOST" \
@@ -57,40 +82,30 @@ jobs:
              git -c safe.directory='$APP_PATH' show '$SHA:scripts/server-deploy.sh' | tr -d '\r' > /tmp/mototrack-server-deploy.sh; \
              APP_DIR='$APP_PATH' bash /tmp/mototrack-server-deploy.sh '$SHA'"
 
-      - name: Confirm the VPS is running this commit
-        env:
-          HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
-          PORT: ${{ secrets.VPS_PORT }}
-          APP_PATH: ${{ secrets.VPS_PATH }}
-          SHA: ${{ github.sha }}
+      - name: Confirm the server is running this commit
+        if: steps.target.outputs.skip != '1'
         run: |
           APP_PATH="${APP_PATH:-/var/www/mototrack}"
           info="$(ssh -i ~/.ssh/deploy_key -p "${PORT:-22}" -o StrictHostKeyChecking=yes -o BatchMode=yes "$VPS_USER@$HOST" "cat '$APP_PATH/storage/app/deployed_version.json'")"
           live="$(printf '%s' "$info" | sed -n 's/.*"sha":"\([0-9a-f]*\)".*/\1/p')"
           {
-            echo "### VPS deploy"
+            echo "### Server ${{ matrix.prefix }} deploy"
             echo "- Commit pushed: \`${SHA:0:8}\`"
-            echo "- Live on the VPS: \`${live:0:8}\`"
+            echo "- Live on the server: \`${live:0:8}\`"
             echo "- Server says: \`$info\`"
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$live" != "$SHA" ]; then
-            echo "::error::The VPS runs ${live:0:8}, not ${SHA:0:8}. The deploy did not finish."
+            echo "::error::Server ${{ matrix.prefix }} runs ${live:0:8}, not ${SHA:0:8}. The deploy did not finish."
             exit 1
           fi
-          echo "VPS is running ${SHA:0:8}."
+          echo "Server ${{ matrix.prefix }} is running ${SHA:0:8}."
 
-      - name: Deploy log from the VPS (always shown)
-        if: always()
-        env:
-          HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
-          PORT: ${{ secrets.VPS_PORT }}
-          APP_PATH: ${{ secrets.VPS_PATH }}
+      - name: Deploy log from the server (always shown)
+        if: always() && steps.target.outputs.skip != '1'
         run: |
           APP_PATH="${APP_PATH:-/var/www/mototrack}"
           {
-            echo "### Last lines of storage/logs/deploy.log"
+            echo "### Server ${{ matrix.prefix }}: last lines of storage/logs/deploy.log"
             echo '```'
             ssh -i ~/.ssh/deploy_key -p "${PORT:-22}" -o StrictHostKeyChecking=yes -o BatchMode=yes "$VPS_USER@$HOST" \
               "tail -n 40 '$APP_PATH/storage/logs/deploy.log'; echo; echo '--- history ---'; tail -n 10 '$APP_PATH/storage/logs/deploy-history.log'" 2>&1 || echo "(could not read the log)"
