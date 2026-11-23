@@ -1,6 +1,9 @@
 <?php
 
 Route::group([], function () {
+
+    Route::get('/health', \App\Http\Controllers\HealthController::class);
+    
     Route::get('/', [
         'as' => 'home',
         'uses' => function () {
