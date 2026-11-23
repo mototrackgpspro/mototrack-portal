@@ -2,7 +2,7 @@
 
 Route::group([], function () {
 
-    Route::get('/health', 'HealthController'); // relative: this file already has the App\Http\Controllers namespace
+    Route::get('/health', 'HealthController'); // this file already has the App\Http\Controllers namespace
     
     Route::get('/', [
         'as' => 'home',
