@@ -1,5 +1,19 @@
 <?php
 
+// Optional SSL for the MySQL connections (used when the database is on another server).
+// Only active when DB_SSL_CA is set in .env; without it nothing changes.
+$mysqlSslOptions = [];
+if (env('DB_SSL_CA')) {
+    $sslCa = defined('Pdo\Mysql::ATTR_SSL_CA') ? constant('Pdo\Mysql::ATTR_SSL_CA') : constant('PDO::MYSQL_ATTR_SSL_CA');
+    $sslVerify = defined('Pdo\Mysql::ATTR_SSL_VERIFY_SERVER_CERT')
+        ? constant('Pdo\Mysql::ATTR_SSL_VERIFY_SERVER_CERT')
+        : constant('PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT');
+    $mysqlSslOptions = [
+        $sslCa     => env('DB_SSL_CA'),
+        $sslVerify => (bool) env('DB_SSL_VERIFY', false),
+    ];
+}
+
 return [
 
 	/*
@@ -64,6 +78,7 @@ return [
 			'collation' => 'utf8_unicode_ci',
 			'prefix'    => '',
 			'strict'    => false,
+			'options'   => $mysqlSslOptions,
 		],
 
 		'traccar_mysql' => [
@@ -77,6 +92,7 @@ return [
 			'collation' => 'utf8_unicode_ci',
 			'prefix'    => '',
 			'strict'    => false,
+			'options'   => $mysqlSslOptions,
 		],
 
 		'pgsql' => [
