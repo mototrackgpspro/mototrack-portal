@@ -51,7 +51,10 @@ The admin top menu is built in `getNavigation()` (`Tobuli/Helpers/NavigationHelp
 2. Positions go onto a Redis stack (`App\Console\PositionsStack`). `insert:run` (`InsertCommand`, run under supervisor) drains it via `PositionsWriter` into per-device position tables. The CMSV6 sync feeds the same stack.
 3. Events and alerts are processed through the Redis `tracker` queue (`queue:work redis --queue=tracker`, scheduled every minute).
 4. `socket/socket.js` (Socket.IO, default port 9002, config from `../.env`) subscribes to Redis and pushes live updates to browser rooms.
-5. `app/Console/Kernel.php` is the scheduler. Note that new commands must also be listed in its `$commands` array. It also restarts supervisord hourly.
+5. `app/Console/Kernel.php` is the scheduler. Note that new commands must also be listed in its `$commands` array.
+
+### Several servers (load balancer)
+No job may run twice. Every scheduled job is `onOneServer()` with lock names that don't depend on the PHP path (`app/Console/Scheduling/`), `ProcessManager` only checks `/proc` for workers of its own host, and two `.env` switches decide what a server runs: `SCHEDULE_SENDING_JOBS=false` skips the customer SMS / email / payment jobs (`Kernel::SENDING_JOBS`), and `WORKERS_ENABLED=false` makes `scripts/watchdog.sh` leave Traccar and the insert / events workers stopped. Both default to true. New scheduled jobs that message customers or call a payment gateway must be added to `Kernel::SENDING_JOBS`. See `DEPLOYMENT.md`.
 
 Per-device position tables are created and altered dynamically (see `AlterPositionTablesCommand`, `SplitDevicesCommand`), so don't assume a single positions table.
 

@@ -162,3 +162,22 @@ Migrations are not undone. Database backups are in `/var/backups/mototrack`.
 **Settings for the deploy script** can be changed as environment variables. The defaults are at the top of `scripts/server-deploy.sh`: `RESTART_WORKERS=1`, `WORKERS`, `RELOAD_PHP_FPM=0`, `MAINTENANCE=1`, `HEALTH_URL`, `HEALTH_HOST`, `BACKUP_DIR`, `KEEP_BACKUPS`, `DB_BACKUP=0` to skip the backup.
 
 If the VPS is not on PHP 8.5 (check with `php -v`), change `PHP_VERSION` in `.github/workflows/ci.yml`.
+
+---
+
+## Several servers: nothing may run twice
+
+The same code runs on every web server. What each server runs is set in its own `.env` and supervisor, never in git.
+
+| `.env` line | Meaning | Not set |
+|---|---|---|
+| `SCHEDULE_SENDING_JOBS=false` | The scheduler skips the jobs that SMS / email / call customers or talk to DGePay (list: `SENDING_JOBS` in `app/Console/Kernel.php`). Use it on a test server while another server is live for the same customers. | they run |
+| `WORKERS_ENABLED=false` | `scripts/watchdog.sh` leaves Traccar, `gpswox-insert` and `mototrack-events` stopped on this server. Use it on a server where another server does that work. | watchdog restarts them |
+
+Built in, no setting needed:
+- Every scheduled job runs on one server only (`onOneServer`) when the servers share the Redis cache. The lock names are the same on every server even if their PHP paths differ.
+- Insert / events workers on different servers no longer remove each other's locks (`ProcessManager` keeps the host name).
+
+**Test phase** (Server 3 live with its own DB, Server 2 + Server 1 being tested): on Server 2 set `SCHEDULE_SENDING_JOBS=false`. Before the first start of `mototrack-events` on a copied database, empty its `send_queue` table, or it sends the alerts that were still waiting on the old server again.
+
+**After cutover** (all servers on Server 1's DB and Redis): one server runs the scheduler, `gpswox-insert` and `mototrack-events`; the other servers have `WORKERS_ENABLED=false` and those supervisor programs stopped (`autostart=false`). Set `SCHEDULE_SENDING_JOBS=true` (or remove the line) on the server that runs the scheduler. All servers need the same `CACHE_DRIVER=redis` and Redis cache settings.

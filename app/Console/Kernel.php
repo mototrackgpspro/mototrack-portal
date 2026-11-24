@@ -1,9 +1,44 @@
 <?php namespace App\Console;
 
+use App\Console\Scheduling\StableEventMutex;
+use App\Console\Scheduling\StableSchedulingMutex;
+use Illuminate\Console\Scheduling\EventMutex;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Console\Scheduling\SchedulingMutex;
+use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
 
 class Kernel extends ConsoleKernel {
+
+    /**
+     * MotoTrack: jobs that send SMS / email / push / calls to customers or talk to a payment gateway.
+     * With SCHEDULE_SENDING_JOBS=false in .env they are skipped on that server (test server while
+     * another server is still live for the same customers). Not set = they run, as before.
+     */
+    const SENDING_JOBS = [
+        'schedules:check',             // scheduled report emails
+        'subscriptions:check',         // payment gateway renewals
+        'devices_expiration:check',    // expiry SMS / events
+        'users_expiration:check',      // expiry SMS / email
+        'devices:expiry_supervisor',   // expiry SMS + deactivation
+        'dgepay:reconcile',            // DGePay
+        'payments:recover-app',        // DGePay
+        'devices:bill_call_reminders', // calls in the app
+        'devices:auto_repair',         // SMS to trackers (APN / server / restart)
+        'server:alert-sms',            // SMS to the admins
+    ];
+
+    public function __construct(Application $app, Dispatcher $events)
+    {
+        // MotoTrack: lock names that are the same on every server (see App\Console\Scheduling\StableMutexName),
+        // so "on one server" and "without overlapping" also work between servers that share the Redis cache.
+        // Must be bound before the Schedule is built.
+        $app->singleton(EventMutex::class, StableEventMutex::class);
+        $app->singleton(SchedulingMutex::class, StableSchedulingMutex::class);
+
+        parent::__construct($app, $events);
+    }
 
     /**
      * The Artisan commands provided by your application.
@@ -196,6 +231,27 @@ class Kernel extends ConsoleKernel {
             ->command('payments:recover-app --days=3')
             ->everyTenMinutes()
             ->withoutOverlapping(30);
+
+        // MotoTrack: several servers (load balancer) - no job may ever run twice.
+        //  - onOneServer: when more than one server runs the scheduler on the same Redis cache, only the first
+        //    takes the job for that minute; the others skip it. With one server it changes nothing.
+        //  - SCHEDULE_SENDING_JOBS=false (.env): skip the customer SMS / email / payment jobs on this server.
+        //    Not set = true, so a server without the line works exactly as before.
+        $sendingJobs = (bool) env('SCHEDULE_SENDING_JOBS', true);
+
+        foreach ($schedule->events() as $event) {
+            $event->onOneServer();
+
+            if (!$sendingJobs) {
+                $name = strtok(ScheduleMonitor::label($event), ' ');
+
+                if (in_array($name, self::SENDING_JOBS, true)) {
+                    $event->skip(function () {
+                        return true;
+                    });
+                }
+            }
+        }
 
         // MotoTrack: keep this LAST - records every run of the jobs above for the admin "Server Status" page
         // (start, end, duration, exit code, output when it fails). It only listens and never changes a job.

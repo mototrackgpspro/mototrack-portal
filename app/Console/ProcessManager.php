@@ -130,6 +130,12 @@ class ProcessManager {
                 continue;
             }
 
+            // MotoTrack: a worker of ANOTHER server (shared Redis) can't be checked in this server's /proc.
+            // Without this, each server saw the other's workers as "killed" and removed their locks, so the same
+            // positions / alerts could be processed twice. Those are only cleaned by the 6h rule above.
+            if (!empty($process->host) && $process->host !== gethostname())
+                continue;
+
             // process is running?
             if (file_exists('/proc/'.$process->pid))
                 continue;
@@ -146,6 +152,7 @@ class ProcessManager {
 
         $this->redis->set($key, json_encode([
             'pid'      => getmypid(),
+            'host'     => gethostname(),
             'key'      => $this->key,
             'timeover' => $this->timeover
         ]));

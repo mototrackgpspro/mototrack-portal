@@ -40,8 +40,17 @@ repair_app() {
     chown -R www-data:www-data storage bootstrap/cache
 }
 
-# 1. Traccar
-if ! systemctl is-active --quiet traccar; then
+# MotoTrack: several servers - WORKERS_ENABLED=false in .env means this server must NOT run Traccar or the
+# gpswox-insert / mototrack-events workers (another server does). Then the watchdog leaves them stopped,
+# otherwise it would start them again and positions / alerts would be processed twice.
+# Not set = true, so a server without the line works exactly as before.
+WORKERS_ENABLED=$(grep -E '^WORKERS_ENABLED=' "$APP/.env" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '"'"'"'\r ' | tr 'A-Z' 'a-z')
+case "$WORKERS_ENABLED" in
+    false|0|no|off) exit 0 ;;
+esac
+
+# 1. Traccar (only on a server where it is installed)
+if systemctl cat traccar >/dev/null 2>&1 && ! systemctl is-active --quiet traccar; then
     systemctl restart traccar
     alert_once "Traccar was down - restarted"
 fi
