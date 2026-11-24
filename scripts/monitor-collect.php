@@ -8,7 +8,9 @@
  * READ ONLY. It looks at the services, the data flow, the scheduler and the deploy, and writes the result to
  *   storage/app/monitor/status.json
  * which the admin page "Server Status" shows. It never restarts, changes, clears or deletes anything, does not
- * boot Laravel (so it leaves no root-owned files behind) and holds no secrets: only the DB name is read from .env.
+ * boot Laravel (so it leaves no root-owned files behind) and keeps no secrets. From .env it reads the DB name and, only
+ * when MySQL / Redis are on another server (DB_HOST / REDIS_HOST not local), their login, which it hands to mysql /
+ * redis-cli for this run and never writes into the status file.
  */
 
 date_default_timezone_set('Asia/Dhaka');
@@ -69,14 +71,62 @@ function env_value($file, $key)
     return null;
 }
 
+/** MotoTrack: true when the .env host is this server (several servers: DB and Redis can be on another one). */
+function is_local_host($host)
+{
+    return $host === null || $host === '' || in_array(strtolower($host), ['127.0.0.1', 'localhost', '::1'], true);
+}
+
+/** Extra mysql options for a database on another server; empty for a local one (root socket, as before). */
+$MYSQL_OPTS = '';
+
 function mysql_row($db, $sql)
 {
-    $out = sh('mysql -N -B ' . escapeshellarg($db) . ' -e ' . escapeshellarg($sql), 10);
+    global $MYSQL_OPTS;
+
+    $out = sh('mysql ' . $MYSQL_OPTS . '-N -B ' . escapeshellarg($db) . ' -e ' . escapeshellarg($sql), 10);
 
     return $out === '' ? null : preg_split('/\t/', $out);
 }
 
+/** True when a systemd unit is installed on this server. */
+function unit_installed($unit)
+{
+    return sh('systemctl list-unit-files --no-legend ' . escapeshellarg($unit . '.service')) !== '';
+}
+
 try {
+    // ------------------------------------------------------------ 0. where DB and Redis are
+    // MotoTrack: with several servers MySQL / Redis can be on another server (.env DB_HOST / REDIS_HOST).
+    // Local host (or not set) = exactly as before: local services, root socket, no password.
+    $envFile = $APP . '/.env';
+    $dbHost = env_value($envFile, 'DB_HOST');
+    $dbRemote = !is_local_host($dbHost);
+    $redisHost = env_value($envFile, 'REDIS_HOST');
+    $redisRemote = !is_local_host($redisHost);
+    $workersOff = in_array(strtolower((string) env_value($envFile, 'WORKERS_ENABLED')), ['false', '0', 'no', 'off'], true);
+
+    $REDIS = 'redis-cli';
+    if ($redisRemote) {
+        $REDIS .= ' -h ' . escapeshellarg($redisHost) . ' -p ' . escapeshellarg(env_value($envFile, 'REDIS_PORT') ?: '6379');
+        $redisPass = env_value($envFile, 'REDIS_PASSWORD');
+        if ($redisPass !== null && $redisPass !== '' && strtolower($redisPass) !== 'null') {
+            putenv('REDISCLI_AUTH=' . $redisPass); // passed to redis-cli only, never shown or saved
+        }
+    }
+    $queueDb = env_value($envFile, 'REDIS_DB');
+    $REDIS_QUEUE = $REDIS . ' -n ' . escapeshellarg($queueDb !== null && $queueDb !== '' ? $queueDb : '1');
+
+    if ($dbRemote) {
+        $cnf = tempnam(sys_get_temp_dir(), 'mtmon');
+        @chmod($cnf, 0600);
+        file_put_contents($cnf, "[client]\nhost=" . $dbHost . "\nport=" . (env_value($envFile, 'DB_PORT') ?: '3306')
+            . "\nuser=" . (env_value($envFile, 'web_username') ?: env_value($envFile, 'DB_USERNAME'))
+            . "\npassword=\"" . addcslashes((string) (env_value($envFile, 'web_password') ?: env_value($envFile, 'DB_PASSWORD')), "\"\\") . "\"\n");
+        register_shutdown_function(function () use ($cnf) { @unlink($cnf); });
+        $MYSQL_OPTS = '--defaults-extra-file=' . escapeshellarg($cnf) . ' ';
+    }
+
     // ------------------------------------------------------------ 1. services
     $services = [
         ['Traccar (GPS receiver)', 'traccar'],
@@ -88,6 +138,16 @@ try {
     ];
 
     foreach ($services as $svc) {
+        // MotoTrack: several servers - a service that runs on another server is not a problem here
+        if (($svc[1] === 'redis-server' && $redisRemote) || ($svc[1] === 'mysql' && $dbRemote)) {
+            add($groups, 'Services', $svc[0], 'ok', 'on another server (' . ($svc[1] === 'mysql' ? $dbHost : $redisHost) . ')');
+            continue;
+        }
+        if ($svc[1] === 'traccar' && ($workersOff || !unit_installed('traccar'))) {
+            add($groups, 'Services', $svc[0], 'ok', 'not on this server');
+            continue;
+        }
+
         $state = sh('systemctl is-active ' . escapeshellarg($svc[1]));
         add($groups, 'Services', $svc[0], $state === 'active' ? 'ok' : 'fail',
             $state === '' ? 'not found' : $state,
@@ -127,6 +187,14 @@ try {
             $state = $parts[1];
             $info = $parts[2] ?? '';
 
+            // MotoTrack: WORKERS_ENABLED=false - another server runs the insert / events workers
+            if ($workersOff && $tolerant) {
+                $status = in_array($state, ['STOPPED', 'EXITED'], true) ? 'ok' : 'warn';
+                add($groups, 'Workers', $label, $status, trim($state . ' ' . $info) . ' (WORKERS_ENABLED=false: another server runs it)',
+                    $status === 'ok' ? null : 'It should be stopped on this server, or it can process data twice: supervisorctl stop ' . $program . ':*');
+                continue;
+            }
+
             if ($state === 'RUNNING') {
                 $status = 'ok';
             } elseif ($tolerant && in_array($state, ['STARTING', 'EXITED'], true)) {
@@ -140,7 +208,9 @@ try {
         }
 
         foreach ($programs as $program => $meta) {
-            if (empty($seen[$program])) {
+            if (empty($seen[$program]) && $workersOff && $meta[1]) {
+                add($groups, 'Workers', $meta[0], 'ok', 'not on this server (WORKERS_ENABLED=false)');
+            } elseif (empty($seen[$program])) {
                 add($groups, 'Workers', $meta[0], 'fail', 'not found in supervisor');
             }
         }
@@ -150,7 +220,10 @@ try {
     $pos = strpos($pm2, '[');
     $list = $pos === false ? null : json_decode(substr($pm2, $pos), true);
 
-    if (!is_array($list)) {
+    if (!is_array($list) && sh('sh -c ' . escapeshellarg('command -v pm2')) === '' && !is_file('/usr/local/bin/pm2') && !is_file('/usr/bin/pm2')) {
+        // MotoTrack: several servers - the live map socket runs on another server
+        add($groups, 'Workers', 'Live map socket (pm2)', 'ok', 'not on this server');
+    } elseif (!is_array($list)) {
         add($groups, 'Workers', 'Live map socket (pm2)', 'warn', 'could not read pm2');
     } else {
         $found = false;
@@ -173,22 +246,22 @@ try {
     }
 
     // ------------------------------------------------------------ 2. live data
-    $ping = sh('redis-cli ping');
+    $ping = sh($REDIS . ' ping');
     add($groups, 'Live data', 'Redis answers', $ping === 'PONG' ? 'ok' : 'fail', $ping === 'PONG' ? 'PONG' : 'no answer');
 
     if ($ping === 'PONG') {
-        $aof = sh("redis-cli info persistence | grep aof_last_write_status | cut -d: -f2 | tr -d '\\r'");
+        $aof = sh($REDIS . " info persistence | grep aof_last_write_status | cut -d: -f2 | tr -d '\\r'");
         if ($aof !== '') {
             add($groups, 'Live data', 'Redis saves its data', $aof === 'ok' ? 'ok' : 'fail', 'last write: ' . $aof);
         }
 
-        $backlog = (int) sh('redis-cli llen list.imeis');
+        $backlog = (int) sh($REDIS . ' llen list.imeis');
         add($groups, 'Live data', 'Positions waiting to be inserted', $backlog < 1000 ? 'ok' : ($backlog < 5000 ? 'warn' : 'fail'),
             $backlog . ' devices in the queue',
             $backlog < 1000 ? null : 'The insert worker is behind. Check the Workers group above.');
     }
 
-    $dbName = env_value($APP . '/.env', 'DB_DATABASE') ?: 'gpswox_web';
+    $dbName = env_value($APP . '/.env', 'web_database') ?: env_value($APP . '/.env', 'DB_DATABASE') ?: 'gpswox_web';
     $row = mysql_row($dbName, 'SELECT IFNULL(TIMESTAMPDIFF(SECOND, MAX(server_time), NOW()), -1), COUNT(*), '
         . 'IFNULL(SUM(server_time > NOW() - INTERVAL 10 MINUTE), 0) FROM traccar_devices');
 
@@ -225,8 +298,8 @@ try {
             break;
         }
 
-        $waiting = (int) sh('redis-cli llen ' . escapeshellarg('queues:' . $queue));
-        $delayed = (int) sh('redis-cli zcard ' . escapeshellarg('queues:' . $queue . ':delayed'));
+        $waiting = (int) sh($REDIS_QUEUE . ' llen ' . escapeshellarg('queues:' . $queue));
+        $delayed = (int) sh($REDIS_QUEUE . ' zcard ' . escapeshellarg('queues:' . $queue . ':delayed'));
         add($groups, 'Scheduler & queues', 'Queue "' . $queue . '"', $waiting < 500 ? 'ok' : ($waiting < 5000 ? 'warn' : 'fail'),
             $waiting . ' waiting, ' . $delayed . ' delayed');
     }

@@ -53,6 +53,7 @@ class Cmsv6ServiceProvider extends ServiceProvider
                     ->command('cmsv6:sync')
                     ->everyMinute()
                     ->withoutOverlapping(5)
+                    ->onOneServer()   // MotoTrack: several servers - only one may poll, or positions are pushed twice
                     ->runInBackground();
             });
         }

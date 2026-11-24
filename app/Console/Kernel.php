@@ -198,9 +198,13 @@ class Kernel extends ConsoleKernel {
         // operator) + server + restart by SMS, through the "send" queue. Only active, not expired devices of an
         // active customer. Once an hour; once per tracker per 6 hours, max 30 per run.
         // Check by hand first: php artisan devices:auto_repair --dry-run
+        // AUTO_REPAIR_ENABLED=false in .env = never on this server (the command refuses too). Not set = runs.
         $schedule
             ->command('devices:auto_repair')
             ->hourlyAt(20)
+            ->when(function () {
+                return (bool) env('AUTO_REPAIR_ENABLED', true);
+            })
             ->withoutOverlapping()
             ->runInBackground();
 

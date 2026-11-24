@@ -60,6 +60,13 @@ class DevicesAutoRepairCommand extends Command
         $cooldown = max(1, (int) $this->option('cooldown'));
         $limit    = max(1, (int) $this->option('limit'));
         $dryRun   = (bool) $this->option('dry-run');
+
+        // MotoTrack: AUTO_REPAIR_ENABLED=false in .env = this server never sends repair SMS (e.g. Server 2).
+        // Not set = enabled, as before. --dry-run still works to see what would be sent.
+        if (! $dryRun && ! (bool) env('AUTO_REPAIR_ENABLED', true)) {
+            $this->line('Auto repair is switched off on this server (AUTO_REPAIR_ENABLED=false). Nothing sent.');
+            return self::SUCCESS;
+        }
         $staleBefore = time() - $minutes * 60;
         $sleepSeconds = max(5, (int) $this->option('sleep-minutes')) * 60;
 
