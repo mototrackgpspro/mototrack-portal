@@ -12,8 +12,10 @@ var io = new ioServer();
 
 // MotoTrack: Redis can be on another server with a password (REDIS_PASSWORD). Without it the socket got
 // "NOAUTH" and the live map stopped updating. No password set (or "null") = connect without one, as before.
+// Only for a Redis on another server: a local Redis is used exactly as before (no password sent).
+var redis_local = ['127.0.0.1', 'localhost', '::1'].indexOf(String(redis_host).toLowerCase()) !== -1;
 var redis_password = process.env.REDIS_PASSWORD;
-if (!redis_password || redis_password === 'null') {
+if (redis_local || !redis_password || redis_password === 'null') {
     redis_password = undefined;
 }
 

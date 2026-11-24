@@ -263,7 +263,7 @@ try {
             $backlog < 1000 ? null : 'The insert worker is behind. Check the Workers group above.');
     }
 
-    $dbName = env_value($APP . '/.env', 'web_database') ?: env_value($APP . '/.env', 'DB_DATABASE') ?: 'gpswox_web';
+    $dbName = env_value($APP . '/.env', 'DB_DATABASE') ?: 'gpswox_web';
     $row = mysql_row($dbName, 'SELECT IFNULL(TIMESTAMPDIFF(SECOND, MAX(server_time), NOW()), -1), COUNT(*), '
         . 'IFNULL(SUM(server_time > NOW() - INTERVAL 10 MINUTE), 0) FROM traccar_devices');
 
