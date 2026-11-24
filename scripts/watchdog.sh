@@ -49,8 +49,10 @@ case "$WORKERS_ENABLED" in
     false|0|no|off) exit 0 ;;
 esac
 
-# 1. Traccar (only on a server where it is installed)
-if systemctl cat traccar >/dev/null 2>&1 && ! systemctl is-active --quiet traccar; then
+# 1. Traccar (only on a server where it is installed and not switched off with TRACCAR_ENABLED=false in .env)
+TRACCAR_ENABLED=$(grep -E '^TRACCAR_ENABLED=' "$APP/.env" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '"'"'"'\r ' | tr 'A-Z' 'a-z')
+case "$TRACCAR_ENABLED" in false|0|no|off) TRACCAR_HERE=0 ;; *) TRACCAR_HERE=1 ;; esac
+if [ "$TRACCAR_HERE" = 1 ] && systemctl cat traccar >/dev/null 2>&1 && ! systemctl is-active --quiet traccar; then
     systemctl restart traccar
     alert_once "Traccar was down - restarted"
 fi

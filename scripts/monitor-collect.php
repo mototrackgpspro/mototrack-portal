@@ -105,6 +105,8 @@ try {
     $redisHost = env_value($envFile, 'REDIS_HOST');
     $redisRemote = !is_local_host($redisHost);
     $workersOff = in_array(strtolower((string) env_value($envFile, 'WORKERS_ENABLED')), ['false', '0', 'no', 'off'], true);
+    // TRACCAR_ENABLED=false: Traccar runs on another server (it may still be installed here, stopped)
+    $traccarOff = $workersOff || in_array(strtolower((string) env_value($envFile, 'TRACCAR_ENABLED')), ['false', '0', 'no', 'off'], true);
 
     $REDIS = 'redis-cli';
     if ($redisRemote) {
@@ -143,7 +145,7 @@ try {
             add($groups, 'Services', $svc[0], 'ok', 'on another server (' . ($svc[1] === 'mysql' ? $dbHost : $redisHost) . ')');
             continue;
         }
-        if ($svc[1] === 'traccar' && ($workersOff || !unit_installed('traccar'))) {
+        if ($svc[1] === 'traccar' && ($traccarOff || !unit_installed('traccar'))) {
             add($groups, 'Services', $svc[0], 'ok', 'not on this server');
             continue;
         }

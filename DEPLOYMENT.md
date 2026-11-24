@@ -172,6 +172,8 @@ The same code runs on every web server. What each server runs is set in its own 
 | `.env` line | Meaning | Not set |
 |---|---|---|
 | `SCHEDULE_SENDING_JOBS=false` | The scheduler skips the jobs that SMS / email / call customers or talk to DGePay (list: `SENDING_JOBS` in `app/Console/Kernel.php`). Use it on a test server while another server is live for the same customers. | they run |
+| `AUTO_REPAIR_ENABLED=false` | This server never sends the auto-repair SMS to trackers (`devices:auto_repair`), not by the scheduler and not by hand (`--dry-run` still works). Keep it on Server 2. | it runs |
+| `TRACCAR_ENABLED=false` | Traccar runs on another server: the watchdog never starts it here and Server Status does not report it as down. Keep it on Server 2. | checked / restarted here |
 | `WORKERS_ENABLED=false` | `scripts/watchdog.sh` leaves Traccar, `gpswox-insert` and `mototrack-events` stopped on this server. Use it on a server where another server does that work. | watchdog restarts them |
 
 Built in, no setting needed:
