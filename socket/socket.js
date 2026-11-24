@@ -10,7 +10,18 @@ var http = require('http');
 var ioServer = require('socket.io');
 var io = new ioServer();
 
-var redis = require('ioredis')(redis_port, redis_host);
+// MotoTrack: Redis can be on another server with a password (REDIS_PASSWORD). Without it the socket got
+// "NOAUTH" and the live map stopped updating. No password set (or "null") = connect without one, as before.
+var redis_password = process.env.REDIS_PASSWORD;
+if (!redis_password || redis_password === 'null') {
+    redis_password = undefined;
+}
+
+var redis = require('ioredis')({ port: redis_port, host: redis_host, password: redis_password });
+
+redis.on('error', function(err) {
+    console.log('Redis error:', err.message);
+});
 
 var httpServer;
 
