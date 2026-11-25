@@ -21,6 +21,10 @@
     <h3>DB Backups</h3>
     <div class="bk-muted">Made every night on Server 1, copied to every web server. This page is served by: {{ $server }}</div>
 
+    @if (session('dbbk_msg'))
+        <div class="bk-banner bk-warn">{{ session('dbbk_msg') }}</div>
+    @endif
+
     @php
         $fmt = function ($b) { return $b >= 1073741824 ? round($b / 1073741824, 2) . ' GB' : round($b / 1048576, 1) . ' MB'; };
         $age = $status ? time() - (int) ($status['generated_ts'] ?? 0) : null;
@@ -45,7 +49,14 @@
                 <td>{{ $f['type'] }}</td>
                 <td>{{ $fmt($f['size']) }}</td>
                 <td>{{ date('d M Y, h:i A', $f['time']) }}</td>
-                <td><a class="btn btn-xs btn-primary" href="{{ route('admin.db_backups.download', $f['name']) }}"><i class="fa fa-download"></i> Download</a></td>
+                <td style="white-space:nowrap">
+                    <a class="btn btn-xs btn-primary" href="{{ route('admin.db_backups.download', $f['name']) }}"><i class="fa fa-download"></i> Download</a>
+                    <form method="POST" action="{{ route('admin.db_backups.delete', $f['name']) }}" style="display:inline"
+                          onsubmit="return confirm('Delete {{ $f['name'] }} on ALL servers? Download it first - this cannot be undone.');">
+                        @csrf
+                        <button type="submit" class="btn btn-xs btn-danger"><i class="fa fa-trash"></i> Delete</button>
+                    </form>
+                </td>
             </tr>
         @empty
             <tr><td colspan="5" class="bk-muted">No backup files on this server yet.</td></tr>
@@ -54,7 +65,8 @@
     </table>
 
     <div class="bk-note">
-        <b>These files contain all customer data.</b> Keep downloaded copies in a safe place. Every download is logged.<br>
+        <b>These files contain all customer data.</b> Keep downloaded copies in a safe place. Every download and delete is logged.<br>
+        Delete removes the backup from all servers (this one at once, the others within a minute).<br>
         Restore the portal database: <code>zcat mototrack-portal-DATE.sql.gz | mysql mototrack_portal</code> (replaces its tables).<br>
         Add one day of GPS positions: <code>zcat mototrack-positions-DAY.sql.gz | mysql mototrack_traccar</code> (only adds, never deletes).
     </div>
