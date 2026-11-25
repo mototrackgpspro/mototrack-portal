@@ -1,36 +1,36 @@
 #!/bin/bash
-# MotoTrack daily database backup - runs on SERVER 1 (the main database), root cron once a day:
-#   30 3 * * * /usr/local/bin/mototrack-backup >> /var/log/mototrack-backup.log 2>&1
+# MotoTrack database backup ON DEMAND - runs on SERVER 1 (the main database). No automatic nightly backup:
+# an admin clicks "Generate backup" in the portal (Admin > DB Backups), the portal puts a request into the
+# shared Redis (key mototrack:backups:request, db 1) and this script, started every minute by root cron,
+# makes the backup:
 #   * * * * *  /usr/local/bin/mototrack-backup --deletes >> /var/log/mototrack-backup.log 2>&1
 #
-# Makes two files every day in /var/backups/mototrack-db and copies them to the web servers (Server 2 and
-# Server 3 / BD), where admins download them from the portal (Admin > DB Backups):
-#   mototrack-portal-<date>.sql.gz     the whole portal database (users, devices, payments, settings, ...)
-#   mototrack-positions-<day>.sql.gz   the GPS positions of the day before (additive: CREATE TABLE IF NOT EXISTS
-#                                      + INSERT IGNORE, so loading it never deletes or duplicates anything)
-# Only reads the database (consistent snapshot, no locks). Keeps KEEP_DAYS days; older backup files are removed
-# from the backup folders only. Writes status.json next to the files for the Server Status page.
+# Makes one file in /var/backups/mototrack-db and copies it to the web servers (Server 2 and Server 3 / BD),
+# where admins download it from the portal:
+#   mototrack-portal-<date>-<HHMM>.sql.gz   the whole portal database (users, devices, payments, settings, ...)
+# Only reads the database (consistent snapshot, no locks). Backups are never removed automatically, only when an
+# admin deletes them in the portal. Writes status.json next to the files for the portal and the Server 1 monitor.
 #
-# --deletes: only removes the backups an admin deleted in the portal (Redis set mototrack:backups:delete, db 1)
-#            here and on the web servers, then refreshes status.json. Does nothing when the set is empty.
+# --deletes: removes the backups an admin deleted in the portal (Redis set mototrack:backups:delete, db 1) here
+#            and on the web servers, then makes a backup if one was requested. Does nothing when neither is set.
+# (no option): make a portal database backup now (by hand on Server 1).
 set -uo pipefail
 
 DIR="${BACKUP_DIR:-/var/backups/mototrack-db}"
-KEEP_DAYS="${KEEP_DAYS:-14}"
 WEB_DB=mototrack_portal
-TRK_DB=mototrack_traccar
 TARGETS=(root@104.207.86.211 root@163.128.144.192)          # Server 2, Server 3 (BD)
 REMOTE_DIR=/var/www/mototrack/storage/app/db-backups
 KEY=/root/.ssh/mototrack_backup
 SSH="ssh -i $KEY -o BatchMode=yes -o ConnectTimeout=15"
 
-NAME_RE='^mototrack-(portal|positions)-[0-9]{4}-[0-9]{2}-[0-9]{2}\.sql\.gz$'
+NAME_RE='^mototrack-(portal|positions)-[0-9]{4}-[0-9]{2}-[0-9]{2}(-[0-9]{4})?\.sql\.gz$'
 DELETE_QUEUE=mototrack:backups:delete
+REQUEST_KEY=mototrack:backups:request      # set by the portal "Generate backup" button
+RUNNING_KEY=mototrack:backups:running      # set while a backup runs (the portal shows it)
 
 log() { echo "$(date '+%F %T') $*"; }
 START=$(date +%s)
-TODAY=$(date +%F)
-DAY=$(date -d yesterday +%F)
+STAMP=$(date +%F-%H%M)
 ERRORS=()
 
 # status.json: list of the backup files (read by the portal page and the Server 1 monitor)
@@ -101,45 +101,29 @@ mkdir -p "$DIR"
 chmod 750 "$DIR"
 
 if [ "${1:-}" = --deletes ]; then
-    START=0
-    if apply_deletes; then
-        write_status 1 ""
-        push status
+    REQ=$(redis-cli -n 1 GET "$REQUEST_KEY")
+    if [ -z "$REQ" ]; then
+        START=0
+        if apply_deletes; then
+            write_status 1 ""
+            push status
+        fi
+        exit 0
     fi
-    exit 0
+    log "backup requested in the portal: $REQ"
 fi
 
 apply_deletes || true
+redis-cli -n 1 SET "$RUNNING_KEY" "$(date +%s)" EX 7200 >/dev/null
+redis-cli -n 1 DEL "$REQUEST_KEY" >/dev/null
 
-# ---------------------------------------------------------------- 1. portal database (full)
-F="$DIR/mototrack-portal-$TODAY.sql.gz"
+# ---------------------------------------------------------------- portal database (full)
+F="$DIR/mototrack-portal-$STAMP.sql.gz"
 log "portal database -> $F"
 mysqldump --single-transaction --quick --routines --triggers --events --hex-blob "$WEB_DB" | gzip -6 > "$F.tmp"
 if [ "${PIPESTATUS[0]}" -eq 0 ] && gzip -t "$F.tmp"; then mv -f "$F.tmp" "$F"; else rm -f "$F.tmp"; ERRORS+=("portal dump failed"); fi
 
-# ---------------------------------------------------------------- 2. positions of yesterday
-F="$DIR/mototrack-positions-$DAY.sql.gz"
-log "positions of $DAY -> $F"
-POS=$(mysql -N -e "SELECT table_name FROM information_schema.tables WHERE table_schema='$TRK_DB' AND table_name LIKE 'positions\\_%' ORDER BY table_name")
-if [ -z "$POS" ]; then
-    ERRORS+=("no position tables found")
-else
-    {
-        echo "-- MotoTrack positions of $DAY. Additive: tables are created only if missing, rows are added with INSERT IGNORE."
-        echo "-- Load with: zcat $(basename "$F") | mysql $TRK_DB"
-        # shellcheck disable=SC2086
-        mysqldump --no-data --skip-add-drop-table "$TRK_DB" $POS | sed 's/^CREATE TABLE /CREATE TABLE IF NOT EXISTS /'
-        # shellcheck disable=SC2086
-        mysqldump --single-transaction --quick --no-create-info --insert-ignore --skip-add-locks \
-            --where="server_time >= '$DAY 00:00:00' AND server_time < '$DAY 00:00:00' + INTERVAL 1 DAY" "$TRK_DB" $POS
-    } | gzip -6 > "$F.tmp"
-    if [ "${PIPESTATUS[0]}" -eq 0 ] && gzip -t "$F.tmp"; then mv -f "$F.tmp" "$F"; else rm -f "$F.tmp"; ERRORS+=("positions dump failed"); fi
-fi
-
-# ---------------------------------------------------------------- 3. keep KEEP_DAYS days (backup folder only)
-find "$DIR" -maxdepth 1 -type f -name 'mototrack-*.sql.gz' -mtime +"$KEEP_DAYS" -print -delete
-
-# ---------------------------------------------------------------- 4. status.json + copy to the web servers
+# ---------------------------------------------------------------- status.json + copy to the web servers
 DUMP_ERRORS=${#ERRORS[@]}
 write_status "$([ "$DUMP_ERRORS" -eq 0 ] && echo 1 || echo 0)" "${ERRORS[*]:-}"
 log "copy to the web servers"
@@ -148,7 +132,9 @@ push all
 if [ ${#ERRORS[@]} -gt 0 ]; then
     write_status 0 "${ERRORS[*]}"        # record the copy errors too (Server Status shows them)
     push status
+    redis-cli -n 1 DEL "$RUNNING_KEY" >/dev/null
     log "FINISHED WITH ERRORS: ${ERRORS[*]}"
     exit 1
 fi
+redis-cli -n 1 DEL "$RUNNING_KEY" >/dev/null
 log "OK in $(( $(date +%s) - START )) s"

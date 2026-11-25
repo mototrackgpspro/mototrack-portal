@@ -93,17 +93,18 @@ try:
         files = b.get('files', [])
         size = sum(f.get('size', 0) for f in files)
         detail = f'last backup {age(a)} ago, {len(files)} files, {round(size / 1073741824, 2)} GB kept'
-        if not b.get('ok', False):
-            add('Backups', 'Daily database backup', 'fail', detail + ' - ' + (b.get('error') or 'failed'),
+        # backups are made on demand (Generate backup in the portal), so an old backup is not a problem
+        if not b.get('generated_ts'):
+            add('Backups', 'Database backup (on demand)', 'ok', f'no backup made yet, {len(files)} files kept')
+        elif not b.get('ok', False):
+            add('Backups', 'Database backup (on demand)', 'fail', detail + ' - ' + (b.get('error') or 'failed'),
                 'See /var/log/mototrack-backup.log on Server 1.')
-        elif a > 26 * 3600:
-            add('Backups', 'Daily database backup', 'fail', detail, 'No backup for more than a day. Check root cron on Server 1.')
         else:
-            add('Backups', 'Daily database backup', 'ok', detail)
+            add('Backups', 'Database backup (on demand)', 'ok', detail)
     except FileNotFoundError:
-        add('Backups', 'Daily database backup', 'warn', 'no backup made yet')
+        add('Backups', 'Database backup (on demand)', 'ok', 'no backup made yet')
     except Exception as e:
-        add('Backups', 'Daily database backup', 'warn', 'cannot read backup status: ' + str(e)[:120])
+        add('Backups', 'Database backup (on demand)', 'warn', 'cannot read backup status: ' + str(e)[:120])
 
     # ---------------------------------------------------------- the server itself
     st = os.statvfs('/')

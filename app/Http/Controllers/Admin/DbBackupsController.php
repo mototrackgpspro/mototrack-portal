@@ -7,21 +7,26 @@ use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\View;
 
 /**
- * MotoTrack: Admin > DB Backups - lists and downloads the daily database backups.
+ * MotoTrack: Admin > DB Backups - generates (on demand), lists and downloads the database backups.
  *
- * The backups are made on Server 1 (scripts/server1/mototrack-backup.sh, root cron) and copied to every web server
- * into storage/app/db-backups (not public). This page lists, streams and deletes those files; it never makes or
- * changes a backup. Admins only; every download and delete is written to the Laravel log.
+ * There is no automatic backup. "Generate backup" puts a request into the shared Redis (REQUEST_KEY); Server 1
+ * (scripts/server1/mototrack-backup.sh, root cron every minute) sees it, dumps the portal database and copies the
+ * file to every web server into storage/app/db-backups (not public). This page never runs mysqldump itself.
+ * Admins only; every request, download and delete is written to the Laravel log.
  *
  * Delete removes the copy on this server at once and asks Server 1 (shared Redis set DELETE_QUEUE) to remove the
  * original and the other web servers' copies - Server 1 does that within a minute (mototrack-backup --deletes).
  */
 class DbBackupsController
 {
-    const NAME = '/^mototrack-(portal|positions)-\d{4}-\d{2}-\d{2}\.sql\.gz$/';
+    const NAME = '/^mototrack-(portal|positions)-\d{4}-\d{2}-\d{2}(-\d{4})?\.sql\.gz$/';
 
     /** shared Redis set (REDIS_HOST, db REDIS_DB): backups to delete everywhere, read by Server 1 */
     const DELETE_QUEUE = 'mototrack:backups:delete';
+
+    /** shared Redis keys read / written by Server 1: a requested backup, a backup running now */
+    const REQUEST_KEY = 'mototrack:backups:request';
+    const RUNNING_KEY = 'mototrack:backups:running';
 
     private function dir(): string
     {
@@ -55,11 +60,52 @@ class DbBackupsController
             ];
         }
 
+        $requested = $running = null;
+        try {
+            $redis = Redis::connection('default');
+            $requested = $redis->get(self::REQUEST_KEY);
+            $running = $redis->get(self::RUNNING_KEY);
+        } catch (\Throwable $e) {
+        }
+
         return View::make('Admin.DbBackups.index')->with([
-            'files'  => $files,
-            'status' => is_array($status) ? $status : null,
-            'server' => env('SERVER_LABEL') ?: php_uname('n'),
+            'files'     => $files,
+            'status'    => is_array($status) ? $status : null,
+            'server'    => env('SERVER_LABEL') ?: php_uname('n'),
+            'requested' => $requested ? (int) explode('|', $requested)[0] : null,
+            'running'   => $running ? (int) $running : null,
         ]);
+    }
+
+    /** "Generate backup": ask Server 1 to make a portal database backup now (picked up within a minute) */
+    public function generate()
+    {
+        $this->allowed();
+
+        try {
+            $redis = Redis::connection('default');
+
+            if ($redis->get(self::RUNNING_KEY)) {
+                $msg = 'A backup is already being made. It shows in the list when it is ready.';
+            } else {
+                $by = optional(auth()->user())->email ?: optional(auth()->user())->id;
+                // NX: clicking twice asks for one backup only; EX: a request nobody picked up expires after 1 hour
+                $new = $redis->set(self::REQUEST_KEY, time() . '|' . $by, 'EX', 3600, 'NX');
+                $msg = $new ? 'Backup requested. Server 1 starts it within a minute; it shows in the list when it is ready.'
+                            : 'A backup is already requested. It starts within a minute.';
+            }
+        } catch (\Throwable $e) {
+            $msg = 'Could not reach Server 1 (Redis), so no backup was requested: ' . $e->getMessage();
+        }
+
+        Log::info('DB backup requested', [
+            'user'   => optional(auth()->user())->email,
+            'ip'     => request()->ip(),
+            'server' => env('SERVER_LABEL') ?: php_uname('n'),
+            'result' => $msg,
+        ]);
+
+        return redirect()->route('admin.db_backups.index')->with('dbbk_msg', $msg);
     }
 
     public function download(string $file)

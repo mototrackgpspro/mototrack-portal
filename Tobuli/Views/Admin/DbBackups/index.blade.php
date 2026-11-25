@@ -18,8 +18,19 @@
 
 @section('content')
 <div id="dbbk">
-    <h3>DB Backups</h3>
-    <div class="bk-muted">Made every night on Server 1, copied to every web server. This page is served by: {{ $server }}</div>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+        <div>
+            <h3>DB Backups</h3>
+            <div class="bk-muted">Made on Server 1 when you click Generate backup, copied to every web server. This page is served by: {{ $server }}</div>
+        </div>
+        <form method="POST" action="{{ route('admin.db_backups.generate') }}"
+              onsubmit="this.querySelector('button').disabled=true;">
+            @csrf
+            <button type="submit" class="btn btn-primary" @if ($requested || $running) disabled @endif>
+                <i class="fa fa-database"></i> Generate backup
+            </button>
+        </form>
+    </div>
 
     @if (session('dbbk_msg'))
         <div class="bk-banner bk-warn">{{ session('dbbk_msg') }}</div>
@@ -27,15 +38,21 @@
 
     @php
         $fmt = function ($b) { return $b >= 1073741824 ? round($b / 1073741824, 2) . ' GB' : round($b / 1048576, 1) . ' MB'; };
-        $age = $status ? time() - (int) ($status['generated_ts'] ?? 0) : null;
+        
     @endphp
 
+    @if ($running)
+        <div class="bk-banner bk-warn"><i class="fa fa-spinner fa-spin"></i> Backup is being made on Server 1 (started {{ date('h:i A', $running) }}). This page refreshes by itself.</div>
+    @elseif ($requested)
+        <div class="bk-banner bk-warn"><i class="fa fa-clock-o"></i> Backup requested at {{ date('h:i A', $requested) }}. Server 1 starts it within a minute. This page refreshes by itself.</div>
+    @endif
+
     @if (!$status)
-        <div class="bk-banner bk-warn">No backup has been copied to this server yet. The first backup runs tonight (03:30).</div>
+        <div class="bk-banner bk-warn">No backup yet. Click <b>Generate backup</b> to make one.</div>
     @elseif (empty($status['ok']))
         <div class="bk-banner bk-fail">The last backup run had a problem: {{ $status['error'] ?? 'unknown error' }}</div>
-    @elseif ($age > 26 * 3600)
-        <div class="bk-banner bk-fail">The last backup is {{ round($age / 3600) }} hours old. The nightly backup did not run.</div>
+    @elseif (empty($status['generated_ts']))
+        <div class="bk-banner bk-warn">No backup made yet. Click <b>Generate backup</b> to make one.</div>
     @else
         <div class="bk-banner bk-ok">Last backup: {{ date('d M Y, h:i A', (int) $status['generated_ts']) }} (took {{ (int) ($status['took_s'] ?? 0) }} s)</div>
     @endif
@@ -67,8 +84,15 @@
     <div class="bk-note">
         <b>These files contain all customer data.</b> Keep downloaded copies in a safe place. Every download and delete is logged.<br>
         Delete removes the backup from all servers (this one at once, the others within a minute).<br>
+        Backups are never removed automatically - delete old ones here to free disk space.<br>
         Restore the portal database: <code>zcat mototrack-portal-DATE.sql.gz | mysql mototrack_portal</code> (replaces its tables).<br>
-        Add one day of GPS positions: <code>zcat mototrack-positions-DAY.sql.gz | mysql mototrack_traccar</code> (only adds, never deletes).
+        Add one day of GPS positions (older files): <code>zcat mototrack-positions-DAY.sql.gz | mysql mototrack_traccar</code> (only adds, never deletes).
     </div>
 </div>
 @stop
+
+@if ($requested || $running)
+@section('javascript')
+<script>setTimeout(function () { window.location.reload(); }, 15000);</script>
+@stop
+@endif
