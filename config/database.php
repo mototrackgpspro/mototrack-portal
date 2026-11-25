@@ -14,6 +14,31 @@ if (env('DB_SSL_CA')) {
     ];
 }
 
+// Optional "read from a local copy, write to the main database" (used by a web server that has
+// its own MySQL replica, e.g. the BD server). Only active when DB_READ_HOST is set in .env;
+// without it nothing changes. Writes (and all reads after a write in the same request, 'sticky')
+// go to DB_HOST; other reads go to the local copy, whose database names may differ.
+$mysqlReadWrite = function (string $readDatabaseKey, string $defaultDatabase) {
+    if (! env('DB_READ_HOST')) {
+        return [];
+    }
+
+    return [
+        'read' => [
+            'host'     => [env('DB_READ_HOST')],
+            'port'     => env('DB_READ_PORT', '3306'),
+            'database' => env($readDatabaseKey, $defaultDatabase),
+            'username' => env('DB_READ_USERNAME'),
+            'password' => env('DB_READ_PASSWORD'),
+            'options'  => [],
+        ],
+        'write' => [
+            'host' => [env('DB_HOST', 'localhost')],
+        ],
+        'sticky' => true,
+    ];
+};
+
 return [
 
 	/*
@@ -67,7 +92,7 @@ return [
             'foreign_key_constraints' => env('DB_FOREIGN_KEYS', true),
 		],
 
-		'mysql' => [
+		'mysql' => array_merge([
 			'driver'    => 'mysql',
 			'host'      => env('DB_HOST', 'localhost'),
 			'port'      => env('DB_PORT', '3306'),
@@ -79,9 +104,9 @@ return [
 			'prefix'    => '',
 			'strict'    => false,
 			'options'   => $mysqlSslOptions,
-		],
+		], $mysqlReadWrite('web_read_database', 'gpswox_web')),
 
-		'traccar_mysql' => [
+		'traccar_mysql' => array_merge([
 			'driver'    => 'mysql',
 			'host'      => env('DB_HOST', 'localhost'),
 			'port'      => env('DB_PORT', '3306'),
@@ -93,7 +118,7 @@ return [
 			'prefix'    => '',
 			'strict'    => false,
 			'options'   => $mysqlSslOptions,
-		],
+		], $mysqlReadWrite('traccar_read_database', 'gpswox_traccar')),
 
 		'pgsql' => [
 			'driver'   => 'pgsql',
@@ -140,6 +165,8 @@ return [
 	|
 	*/
 
+	// MotoTrack: REDIS_PROCESS_HOST / REDIS_SESSION_HOST / REDIS_CACHE_HOST (optional) point one
+	// connection to another Redis than REDIS_HOST. Without them every connection uses REDIS_HOST.
 	'redis' => [
         'client' => env('REDIS_CLIENT', 'predis'), // 6.x: The default Redis client has changed from predis to phpredis
 		'cluster' => false,
@@ -158,7 +185,7 @@ return [
 		],
 
         'process' => [
-            'host'     => env('REDIS_HOST', env('REDIS_PROCESS_HOST', '127.0.0.1')),
+            'host'     => env('REDIS_PROCESS_HOST', env('REDIS_HOST', '127.0.0.1')),
             'port'     => env('REDIS_PORT', env('REDIS_PROCESS_PORT', '6379')),
             'password' => env('REDIS_PASSWORD', env('REDIS_PROCESS_PASSWORD', null)),
             'database' => env('REDIS_PROCESS_DB', 0),
@@ -166,7 +193,7 @@ return [
         ],
 
         'session' => [
-            'host'     => env('REDIS_HOST', env('REDIS_SESSION_HOST', '127.0.0.1')),
+            'host'     => env('REDIS_SESSION_HOST', env('REDIS_HOST', '127.0.0.1')),
             'port'     => env('REDIS_PORT', env('REDIS_SESSION_PORT', '6379')),
             'password' => env('REDIS_PASSWORD', env('REDIS_SESSION_PASSWORD', null)),
             'database' => env('REDIS_SESSION_DB', 2),
@@ -174,7 +201,7 @@ return [
         ],
 
         'cache' => [
-            'host'     => env('REDIS_HOST', env('REDIS_CACHE_HOST', '127.0.0.1')),
+            'host'     => env('REDIS_CACHE_HOST', env('REDIS_HOST', '127.0.0.1')),
             'port'     => env('REDIS_PORT', env('REDIS_CACHE_PORT', '6379')),
             'password' => env('REDIS_PASSWORD', env('REDIS_CACHE_PASSWORD', null)),
             'database' => env('REDIS_CACHE_DB', 3),
