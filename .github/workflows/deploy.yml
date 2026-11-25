@@ -34,10 +34,10 @@ jobs:
     environment: production
     timeout-minutes: 30
     strategy:
-      max-parallel: 1      # one server at a time, in this order
-      fail-fast: true      # a failed server stops the servers after it
+      max-parallel: 1 # one server at a time, in this order
+      fail-fast: true # a failed server stops the servers after it
       matrix:
-        prefix: [VPS, VPS2]
+        prefix: [VPS2, VPS]
     env:
       HOST: ${{ secrets[format('{0}_HOST', matrix.prefix)] }}
       VPS_USER: ${{ secrets[format('{0}_USER', matrix.prefix)] || secrets.VPS_USER }}

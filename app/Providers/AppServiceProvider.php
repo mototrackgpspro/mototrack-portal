@@ -36,5 +36,11 @@ class AppServiceProvider extends ServiceProvider {
         Blade::withoutDoubleEncoding();
 
         Paginator::useBootstrap();
+
+        // MotoTrack: with a local read-only copy of the database (DB_READ_HOST), table / column checks must ask the
+        // main database (see App\Database\ReadCopyMySqlConnection). Without DB_READ_HOST nothing changes.
+        \Illuminate\Database\Connection::resolverFor('mysql', function ($connection, $database, $prefix, $config) {
+            return new \App\Database\ReadCopyMySqlConnection($connection, $database, $prefix, $config);
+        });
     }
 }

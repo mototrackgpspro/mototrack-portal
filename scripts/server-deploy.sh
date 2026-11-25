@@ -57,6 +57,11 @@ PROTECTED_FILES=(.env)                                      # always kept exactl
 
 export COMPOSER_ALLOW_SUPERUSER=1 COMPOSER_NO_INTERACTION=1
 
+# MotoTrack: a web server with its own read-only copy of the database (DB_READ_HOST in .env) - the deploy steps
+# (migration check, backup, migrate, boot check) must use the MAIN database directly, never the local copy.
+# An empty DB_READ_HOST in the environment wins over .env, so config/database.php adds no read connection.
+export DB_READ_HOST=
+
 SUDO=""
 if [ "$(id -u)" -ne 0 ]; then SUDO="sudo -n"; fi
 
