@@ -803,6 +803,10 @@ Route::group(['as' => 'admin.', 'prefix' => 'admin', 'middleware' => ['auth','au
     Route::get('server-status', ['as' => 'server_status.index', 'uses' => 'ServerStatusController@index']);
     Route::get('server-status/data', ['as' => 'server_status.data', 'uses' => 'ServerStatusController@data']);
     Route::get('server-status/alerts', ['as' => 'server_status.alerts', 'uses' => 'ServerStatusController@alerts']);
+    # MotoTrack: DB Backups - list / download the nightly database backups (admin only, read only)
+    Route::get('db-backups', ['as' => 'db_backups.index', 'uses' => 'DbBackupsController@index']);
+    Route::get('db-backups/download/{file}', ['as' => 'db_backups.download', 'uses' => 'DbBackupsController@download'])
+        ->where('file', 'mototrack-(portal|positions)-[0-9]{4}-[0-9]{2}-[0-9]{2}\.sql\.gz');
     # MotoTrack: ERP API clients (portal)
     Route::get('erp-clients', ['as' => 'erp_clients.index', 'uses' => '\App\ErpApi\Http\ErpClientsAdminController@index']);
     Route::post('erp-clients', ['as' => 'erp_clients.store', 'uses' => '\App\ErpApi\Http\ErpClientsAdminController@store']);
