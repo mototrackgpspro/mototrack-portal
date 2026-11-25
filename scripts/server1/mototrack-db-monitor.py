@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MotoTrack: health report of SERVER 1 (main MySQL, Redis, Traccar, backups) for the portal "Server Status" page.
+"""MotoTrack: health report of SERVER 1 (main MySQL, Redis, Traccar) for the portal "Server Status" page.
 
 Runs on Server 1 from root's cron every minute:
   * * * * * /usr/local/bin/mototrack-db-monitor >> /var/log/mototrack-db-monitor.log 2>&1
@@ -11,7 +11,6 @@ import json, os, re, subprocess, time
 
 LABEL = os.environ.get('SERVER_LABEL', 'Server 1 (database)')
 WEB_DB = 'mototrack_portal'
-BACKUP_STATUS = '/var/backups/mototrack-db/status.json'
 REDIS_DB = '1'
 groups = {}
 
@@ -85,26 +84,6 @@ try:
     if conns and maxc:
         pct = round(int(conns) / max(1, int(maxc)) * 100)
         add('Live data', 'MySQL connections', 'ok' if pct < 70 else ('warn' if pct < 90 else 'fail'), f'{conns} of {maxc} ({pct}%)')
-
-    # ---------------------------------------------------------- backups
-    try:
-        b = json.load(open(BACKUP_STATUS))
-        a = int(time.time()) - int(b.get('generated_ts', 0))
-        files = b.get('files', [])
-        size = sum(f.get('size', 0) for f in files)
-        detail = f'last backup {age(a)} ago, {len(files)} files, {round(size / 1073741824, 2)} GB kept'
-        # backups are made on demand (Generate backup in the portal), so an old backup is not a problem
-        if not b.get('generated_ts'):
-            add('Backups', 'Database backup (on demand)', 'ok', f'no backup made yet, {len(files)} files kept')
-        elif not b.get('ok', False):
-            add('Backups', 'Database backup (on demand)', 'fail', detail + ' - ' + (b.get('error') or 'failed'),
-                'See /var/log/mototrack-backup.log on Server 1.')
-        else:
-            add('Backups', 'Database backup (on demand)', 'ok', detail)
-    except FileNotFoundError:
-        add('Backups', 'Database backup (on demand)', 'ok', 'no backup made yet')
-    except Exception as e:
-        add('Backups', 'Database backup (on demand)', 'warn', 'cannot read backup status: ' + str(e)[:120])
 
     # ---------------------------------------------------------- the server itself
     st = os.statvfs('/')

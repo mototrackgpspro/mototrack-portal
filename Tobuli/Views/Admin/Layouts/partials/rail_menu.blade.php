@@ -126,6 +126,3 @@
 @if ($__railUser->isAdmin())
     <a class="rail-item {{ request()->routeIs('admin.server_status.*') ? 'active' : '' }}" href="{{ route('admin.server_status.index') }}" title="Server Status"><i class="fa fa-heartbeat"></i><span class="rail-label">Server Status</span></a>
 @endif
-@if ($__railUser->isAdmin() && Route::has('admin.db_backups.index'))
-    <a class="rail-item {{ request()->routeIs('admin.db_backups.*') ? 'active' : '' }}" href="{{ route('admin.db_backups.index') }}" title="DB Backups"><i class="fa fa-database"></i><span class="rail-label">DB Backups</span></a>
-@endif

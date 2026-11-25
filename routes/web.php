@@ -803,13 +803,6 @@ Route::group(['as' => 'admin.', 'prefix' => 'admin', 'middleware' => ['auth','au
     Route::get('server-status', ['as' => 'server_status.index', 'uses' => 'ServerStatusController@index']);
     Route::get('server-status/data', ['as' => 'server_status.data', 'uses' => 'ServerStatusController@data']);
     Route::get('server-status/alerts', ['as' => 'server_status.alerts', 'uses' => 'ServerStatusController@alerts']);
-    # MotoTrack: DB Backups - generate (on demand) / list / download the database backups (admin only)
-    Route::get('db-backups', ['as' => 'db_backups.index', 'uses' => 'DbBackupsController@index']);
-    Route::post('db-backups/generate', ['as' => 'db_backups.generate', 'uses' => 'DbBackupsController@generate']);
-    Route::get('db-backups/download/{file}', ['as' => 'db_backups.download', 'uses' => 'DbBackupsController@download'])
-        ->where('file', 'mototrack-(portal|positions)-[0-9]{4}-[0-9]{2}-[0-9]{2}(-[0-9]{4})?\.sql\.gz');
-    Route::post('db-backups/delete/{file}', ['as' => 'db_backups.delete', 'uses' => 'DbBackupsController@destroy'])
-        ->where('file', 'mototrack-(portal|positions)-[0-9]{4}-[0-9]{2}-[0-9]{2}(-[0-9]{4})?\.sql\.gz');
     # MotoTrack: ERP API clients (portal)
     Route::get('erp-clients', ['as' => 'erp_clients.index', 'uses' => '\App\ErpApi\Http\ErpClientsAdminController@index']);
     Route::post('erp-clients', ['as' => 'erp_clients.store', 'uses' => '\App\ErpApi\Http\ErpClientsAdminController@store']);

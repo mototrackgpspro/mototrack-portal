@@ -275,7 +275,6 @@ class ServerStatusController
         'Workers'           => '*',
         'Live data'         => ['Redis answers', 'Redis saves its data', 'Newest position saved', 'Positions waiting to be inserted'],
         'Payments & deploy' => ['DGePay payment gateway', 'Last deploy'],
-        'Backups'           => '*',
         'Server'            => ['Disk space used', 'Memory available'],
     ];
 
