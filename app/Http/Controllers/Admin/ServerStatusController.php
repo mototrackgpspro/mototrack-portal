@@ -5,12 +5,17 @@ namespace App\Http\Controllers\Admin;
 use App\Console\ScheduleMonitor;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
+use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\View;
 
 /**
  * Admin page "Server Status": shows what scripts/monitor-collect.php (root cron, every minute) saw on the server,
  * and the scheduled jobs of app/Console/Kernel.php with their runs (recorded by App\Console\ScheduleMonitor).
  * Read only: this page never runs a command, it only reads storage/app/monitor/status.json and the job history.
+ *
+ * MotoTrack: several servers - every collector also hands its report to the shared Redis (REDIS_HOST). This page and
+ * the admin SMS (server:alert-sms) show the reports of ALL servers, each section named after its server, plus a
+ * "Servers" section that turns red when a server stops reporting. With one server nothing changes.
  */
 class ServerStatusController
 {
@@ -27,7 +32,112 @@ class ServerStatusController
         return response()->json($this->status());
     }
 
+    /** shared Redis keys written by scripts/monitor-collect.php */
+    const SHARED_KEY = 'mototrack:monitor:status:';
+    const SHARED_SEEN = 'mototrack:monitor:seen';
+
+    /** a server that has not reported for this long is no longer shown (it was most likely removed) */
+    const FORGET_AFTER = 7 * 86400;
+
     private function status(): array
+    {
+        $local = $this->localStatus();
+        $others = $this->otherServers($local['label'] ?? null);
+
+        if (!$others) {
+            return $local; // one server: exactly as before
+        }
+
+        $servers = array_merge([$local + ['is_local' => true]], $others);
+        $summary = ['ok' => 0, 'warn' => 0, 'fail' => 0];
+        $overview = [];
+        $groups = [];
+
+        foreach ($servers as $srv) {
+            $label = $srv['label'] ?? ($srv['host'] ?? 'server');
+            $fresh = !empty($srv['available']) && $srv['age'] !== null && $srv['age'] <= self::STALE_AFTER;
+
+            $overview[] = [
+                'name'   => 'Reports from ' . $label,
+                'status' => $fresh ? 'ok' : 'fail',
+                'detail' => ($srv['age'] === null ? 'no report' : 'last report ' . self::ago($srv['age']) . ' ago')
+                    . (!empty($srv['is_local']) ? ' (this page is served by this server)' : ''),
+                'hint'   => $fresh ? null : 'The server is down, or its collector stopped (root cron: scripts/monitor-collect.php). Its values below are old.',
+            ];
+
+            foreach (($srv['groups'] ?? []) as $g) {
+                $groups[] = ['name' => $g['name'] . ' - ' . $label, 'base' => $g['name'], 'server' => $label, 'checks' => $g['checks']];
+            }
+        }
+
+        array_unshift($groups, ['name' => 'Servers', 'base' => 'Servers', 'checks' => $overview]);
+
+        foreach ($groups as $g) {
+            foreach ($g['checks'] as $c) {
+                if (isset($summary[$c['status'] ?? ''])) {
+                    $summary[$c['status']]++;
+                }
+            }
+        }
+
+        return array_merge($local, [
+            'host'    => implode(' + ', array_map(function ($srv) { return $srv['label'] ?? ($srv['host'] ?? '?'); }, $servers)),
+            'summary' => $summary,
+            'groups'  => $groups,
+        ]);
+    }
+
+    /** The reports of the OTHER servers from the shared Redis. Never breaks the page. */
+    private function otherServers(?string $localLabel): array
+    {
+        try {
+            $redis = Redis::connection('default');
+            $seen = (array) $redis->hgetall(self::SHARED_SEEN);
+        } catch (\Throwable $e) {
+            return [];
+        }
+
+        $list = [];
+
+        foreach ($seen as $label => $ts) {
+            $age = max(0, time() - (int) $ts);
+
+            if ($label === $localLabel || $age > self::FORGET_AFTER) {
+                continue;
+            }
+
+            try {
+                $data = json_decode((string) $redis->get(self::SHARED_KEY . $label), true);
+            } catch (\Throwable $e) {
+                $data = null;
+            }
+
+            $ok = is_array($data) && !empty($data['groups']);
+            $list[] = [
+                'available'    => $ok,
+                'label'        => $label,
+                'host'         => $ok ? ($data['host'] ?? $label) : $label,
+                'age'          => $ok ? max(0, time() - (int) ($data['generated_ts'] ?? 0)) : $age,
+                'generated_at' => $ok ? ($data['generated_at'] ?? null) : null,
+                'groups'       => $ok ? $data['groups'] : [],
+            ];
+        }
+
+        usort($list, function ($a, $b) { return strcmp($a['label'], $b['label']); });
+
+        return $list;
+    }
+
+    private static function ago(int $seconds): string
+    {
+        if ($seconds < 90) return $seconds . ' sec';
+        if ($seconds < 5400) return round($seconds / 60) . ' min';
+
+        return round($seconds / 3600, 1) . ' h';
+    }
+
+    /** This server's own report (storage/app/monitor/status.json). */
+    private function localStatus(): array
     {
         $file = storage_path('app/monitor/status.json');
         $data = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
@@ -52,6 +162,7 @@ class ServerStatusController
             'stale'        => $age > self::STALE_AFTER,
             'generated_at' => $data['generated_at'] ?? null,
             'host'         => $data['host'] ?? null,
+            'label'        => $data['label'] ?? ($data['host'] ?? null),
             'summary'      => $data['summary'] ?? ['ok' => 0, 'warn' => 0, 'fail' => 0],
             'groups'       => $data['groups'],
             'schedule'     => $this->schedule(),
@@ -97,7 +208,7 @@ class ServerStatusController
 
         if ($status['available']) {
             foreach ($status['groups'] as $group) {
-                $important = self::IMPORTANT_CHECKS[$group['name']] ?? null;
+                $important = self::IMPORTANT_CHECKS[$group['base'] ?? $group['name']] ?? null;
 
                 if ($important === null) {
                     continue;
@@ -111,7 +222,9 @@ class ServerStatusController
                         continue;
                     }
 
-                    $add($group['name'] . '|' . $check['name'], $check['name'], $check['detail'] ?? '', $check['hint'] ?? null);
+                    // MotoTrack: several servers - the title names the server, so the SMS says where the problem is
+                    $title = $check['name'] . (isset($group['server']) ? ' (' . $group['server'] . ')' : '');
+                    $add($group['name'] . '|' . $check['name'], $title, $check['detail'] ?? '', $check['hint'] ?? null);
                 }
             }
         }
@@ -157,6 +270,7 @@ class ServerStatusController
 
     /** group => check names that pop up when they FAIL ('*' = every check of the group) */
     const IMPORTANT_CHECKS = [
+        'Servers'           => '*',
         'Services'          => '*',
         'Workers'           => '*',
         'Live data'         => ['Redis answers', 'Redis saves its data', 'Newest position saved', 'Positions waiting to be inserted'],

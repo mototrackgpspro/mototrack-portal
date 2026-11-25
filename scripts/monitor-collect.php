@@ -108,6 +108,15 @@ try {
     // TRACCAR_ENABLED=false: Traccar runs on another server (it may still be installed here, stopped)
     $traccarOff = $workersOff || in_array(strtolower((string) env_value($envFile, 'TRACCAR_ENABLED')), ['false', '0', 'no', 'off'], true);
 
+    // MotoTrack: a web server with its own read-only copy of the main database (DB_READ_HOST = this server)
+    $readHost = env_value($envFile, 'DB_READ_HOST');
+    $localCopy = $readHost !== null && $readHost !== '' && is_local_host($readHost);
+    // MotoTrack: Redis for the cache on this server while REDIS_HOST is the shared one (REDIS_CACHE_HOST = this server)
+    $cacheRedisHost = env_value($envFile, 'REDIS_CACHE_HOST');
+    $localCacheRedis = $redisRemote && $cacheRedisHost !== null && $cacheRedisHost !== '' && is_local_host($cacheRedisHost);
+    // MotoTrack: name of this server on the Server Status page (SERVER_LABEL in .env, otherwise the host name)
+    $serverLabel = env_value($envFile, 'SERVER_LABEL') ?: php_uname('n');
+
     $REDIS = 'redis-cli';
     if ($redisRemote) {
         $REDIS .= ' -h ' . escapeshellarg($redisHost) . ' -p ' . escapeshellarg(env_value($envFile, 'REDIS_PORT') ?: '6379');
@@ -156,6 +165,36 @@ try {
             $state === 'active' ? null : 'Service is not running on the server.');
     }
 
+    // MotoTrack: this server reads from its own copy of the main database - is the copy running and up to date?
+    if ($localCopy) {
+        $rep = sh('mysql -e ' . escapeshellarg('SHOW REPLICA STATUS\G'), 10);
+        $io = preg_match('/Replica_IO_Running:\s*(\S+)/', $rep, $m) ? $m[1] : '';
+        $sqlRun = preg_match('/Replica_SQL_Running:\s*(\S+)/', $rep, $m) ? $m[1] : '';
+        $behind = preg_match('/Seconds_Behind_Source:\s*(\S+)/', $rep, $m) ? $m[1] : 'NULL';
+        $err = preg_match('/Last_(?:IO|SQL)_Error:\s*(\S.*)/', $rep, $m) ? trim($m[1]) : '';
+
+        if ($rep === '') {
+            $status = 'fail';
+            $detail = 'no copy found (MySQL not answering, or replication is not set up)';
+        } elseif ($io === 'Yes' && $sqlRun === 'Yes' && is_numeric($behind)) {
+            $status = $behind <= 60 ? 'ok' : ($behind <= 600 ? 'warn' : 'fail');
+            $detail = 'running, ' . human_age((int) $behind) . ' behind';
+        } else {
+            $status = 'fail';
+            $detail = 'IO ' . ($io ?: '?') . ', SQL ' . ($sqlRun ?: '?') . ($err !== '' ? ' - ' . mb_substr($err, 0, 160) : '');
+        }
+
+        add($groups, 'Services', 'MySQL copy (this server)', $status, $detail,
+            $status === 'ok' ? null : 'This server shows old data until the copy catches up. Check: mysql -e "SHOW REPLICA STATUS\G"');
+    }
+
+    // MotoTrack: the cache Redis on this server (REDIS_CACHE_HOST local)
+    if ($localCacheRedis) {
+        $cachePing = sh('redis-cli ping');
+        add($groups, 'Services', 'Redis (cache, this server)', $cachePing === 'PONG' ? 'ok' : 'fail',
+            $cachePing === 'PONG' ? 'PONG' : 'no answer', $cachePing === 'PONG' ? null : 'Run: systemctl status redis-server');
+    }
+
     $fpm = sh("systemctl list-units --type=service --state=running --no-legend --plain 'php*-fpm*' | awk '{print $1}' | head -n 1");
     add($groups, 'Services', 'PHP-FPM (web app)', $fpm !== '' ? 'ok' : 'fail', $fpm !== '' ? $fpm . ' running' : 'not running');
 
@@ -189,11 +228,11 @@ try {
             $state = $parts[1];
             $info = $parts[2] ?? '';
 
-            // MotoTrack: WORKERS_ENABLED=false - another server runs the insert / events workers
-            if ($workersOff && $tolerant) {
+            // MotoTrack: WORKERS_ENABLED=false - another server runs the insert / events workers and the scheduler
+            if ($workersOff) {
                 $status = in_array($state, ['STOPPED', 'EXITED'], true) ? 'ok' : 'warn';
                 add($groups, 'Workers', $label, $status, trim($state . ' ' . $info) . ' (WORKERS_ENABLED=false: another server runs it)',
-                    $status === 'ok' ? null : 'It should be stopped on this server, or it can process data twice: supervisorctl stop ' . $program . ':*');
+                    $status === 'ok' ? null : 'It should be stopped on this server, or it can run twice: supervisorctl stop ' . $program . ($tolerant ? ':*' : ''));
                 continue;
             }
 
@@ -210,7 +249,7 @@ try {
         }
 
         foreach ($programs as $program => $meta) {
-            if (empty($seen[$program]) && $workersOff && $meta[1]) {
+            if (empty($seen[$program]) && $workersOff) {
                 add($groups, 'Workers', $meta[0], 'ok', 'not on this server (WORKERS_ENABLED=false)');
             } elseif (empty($seen[$program])) {
                 add($groups, 'Workers', $meta[0], 'fail', 'not found in supervisor');
@@ -287,7 +326,10 @@ try {
 
     // ------------------------------------------------------------ 3. scheduler / cron
     $schedLog = $APP . '/storage/logs/scheduler.log';
-    if (is_file($schedLog)) {
+    if ($workersOff) {
+        // MotoTrack: WORKERS_ENABLED=false - the scheduler runs on another server (shown in its own section)
+        add($groups, 'Scheduler & queues', 'Scheduler last ran a job', 'ok', 'runs on another server (WORKERS_ENABLED=false)');
+    } elseif (is_file($schedLog)) {
         $age = time() - filemtime($schedLog);
         add($groups, 'Scheduler & queues', 'Scheduler last ran a job', $age <= 180 ? 'ok' : ($age <= 600 ? 'warn' : 'fail'),
             human_age($age) . ' ago', $age <= 180 ? null : 'Scheduled jobs are not running. Check the scheduler program.');
@@ -440,6 +482,7 @@ $result = [
     'generated_ts' => time(),
     'took_ms'      => (int) round((microtime(true) - $started) * 1000),
     'host'         => php_uname('n'),
+    'label'        => isset($serverLabel) ? $serverLabel : php_uname('n'),
     'summary'      => $summary,
     'groups'       => $out,
 ];
@@ -460,3 +503,13 @@ if (@file_put_contents($tmp, json_encode($result, JSON_UNESCAPED_UNICODE | JSON_
 @chown($tmp, 'www-data');
 @chgrp($tmp, 'www-data');
 rename($tmp, $OUT_DIR . '/status.json');
+
+// MotoTrack: several servers - also hand the result to the shared Redis (REDIS_HOST), so the Server Status page and
+// the admin SMS on any server see every server. Key expires after 15 min; the 'seen' list remembers each server so a
+// server that stops reporting shows up as a problem. Never fails the collector.
+if (isset($REDIS_QUEUE, $serverLabel)) {
+    $key = 'mototrack:monitor:status:' . $serverLabel;
+    @shell_exec('timeout 8 ' . $REDIS_QUEUE . ' -x SET ' . escapeshellarg($key) . ' < ' . escapeshellarg($OUT_DIR . '/status.json') . ' >/dev/null 2>&1');
+    @shell_exec('timeout 8 ' . $REDIS_QUEUE . ' EXPIRE ' . escapeshellarg($key) . ' 900 >/dev/null 2>&1');
+    @shell_exec('timeout 8 ' . $REDIS_QUEUE . ' HSET mototrack:monitor:seen ' . escapeshellarg($serverLabel) . ' ' . time() . ' >/dev/null 2>&1');
+}
