@@ -82,6 +82,21 @@ if [ -n "$BAD" ]; then
     fi
 fi
 
+# 2b. Scheduler (supervisor program mototrack-scheduler): it runs every scheduled job (expiry SMS, DGePay,
+#     queues, ...). If supervisor itself restarts and the program is not autostart, or someone stops it, no job runs
+#     on any server. Here (WORKERS_ENABLED is not false) it must run, so start it again. Only "start": a running
+#     scheduler is never restarted. Jobs are onOneServer, so nothing can run twice.
+SCHED=$(supervisorctl status 2>/dev/null | grep -E '^mototrack-scheduler(:|[[:space:]])')
+if [ -n "$SCHED" ] && ! echo "$SCHED" | grep -qE 'RUNNING|STARTING'; then
+    supervisorctl start 'mototrack-scheduler:*' >/dev/null
+    sleep 3
+    if supervisorctl status 2>/dev/null | grep -E '^mototrack-scheduler(:|[[:space:]])' | grep -q RUNNING; then
+        alert_once "Scheduler was stopped - started again"
+    else
+        alert_once "Scheduler does not start: $(echo "$SCHED" | awk '{print $1" "$2}' | tr '\n' ' ')"
+    fi
+fi
+
 # 3. Data freshness: newest position time saved in the portal DB
 #    (uses the DB login from .env; checks devices' last server time)
 cd "$APP" || exit
