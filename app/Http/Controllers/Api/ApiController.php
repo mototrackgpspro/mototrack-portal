@@ -263,12 +263,16 @@ class ApiController extends Controller
             ? $this->user->billing_plan->title
             : trans('admin.group_' . $this->user->group_id);
 
+        // MotoTrack: a corporate account never expires, so the app gets no date and no days left
+        $hasExpiry = $this->user->subscription_expiration != '0000-00-00 00:00:00'
+            && ! $this->user->isCorporateCustomer();
+
         return [
             'email' => $this->user->email,
-            'expiration_date' => $this->user->subscription_expiration != '0000-00-00 00:00:00'
+            'expiration_date' => $hasExpiry
                 ? Formatter::time()->human($this->user->subscription_expiration)
                 : NULL,
-            'days_left' => $this->user->subscription_expiration != '0000-00-00 00:00:00' ? $days_left : NULL,
+            'days_left' => $hasExpiry ? $days_left : NULL,
             'plan' => $plan,
             'devices_limit' => intval($this->user->devices_limit),
             'group_id'      => $this->user->group_id,

@@ -72,6 +72,9 @@ class DeviceExpirySupervisorCommand extends Command
         foreach ($devices as $device) {
             $tag = "Device #{$device->id} \"{$device->name}\" (exp {$device->expiration_date})";
 
+            // MotoTrack: corporate vehicles are handled by hand - no expiry SMS
+            if ($device->isCorporate()) { $this->debug("$tag -> SKIP: corporate customer"); continue; }
+
             // MotoTrack: SMS only to the device's customers - never to admin / manager accounts
             $recipients = \Tobuli\Helpers\SMS\CustomerSmsRecipients::forDevice($device);
 
@@ -85,8 +88,8 @@ class DeviceExpirySupervisorCommand extends Command
 
             if (!in_array($daysLeft, self::SMS_DAYS_BEFORE, true)) { $this->debug("$tag -> SKIP: {$daysLeft} day(s) left"); continue; }
 
-            // expiry day: individual devices are switched off at 12 PM, no SMS after that
-            if ($daysLeft === 0 && $this->deactivationTimePassed($expiryDay) && !$this->isCorporate($device)) {
+            // expiry day: no SMS after 12 PM
+            if ($daysLeft === 0 && $this->deactivationTimePassed($expiryDay)) {
                 $this->debug("$tag -> SKIP: expiry day after 12 PM"); continue;
             }
 
@@ -151,6 +154,8 @@ class DeviceExpirySupervisorCommand extends Command
             if (!$expiryDay) continue;
 
             $tag = "Device #{$device->id} \"{$device->name}\" (exp {$device->expiration_date})";
+
+            if ($device->isCorporate()) { $this->debug("$tag -> expired SMS SKIP: corporate customer"); continue; }
 
             $expiredAt = Carbon::parse($device->expiration_date, config('app.timezone'))->setTimezone(self::TIMEZONE);
             $isExpired = $now->greaterThanOrEqualTo($expiredAt)
@@ -318,16 +323,6 @@ class DeviceExpirySupervisorCommand extends Command
         $deactivateAt = $expiryDay->copy()->setTime(self::DEACTIVATE_HOUR, 0, 0);
 
         return Carbon::now(self::TIMEZONE)->greaterThanOrEqualTo($deactivateAt);
-    }
-
-    /**
-     * Device belongs to a corporate customer (any of its users has user type "corporate").
-     */
-    private function isCorporate(Device $device): bool
-    {
-        return $device->users->contains(function ($user) {
-            return ($user->user_type ?? null) === 'corporate';
-        });
     }
 
     /**

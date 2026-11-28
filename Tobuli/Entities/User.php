@@ -314,6 +314,55 @@ class User extends AbstractEntity implements
         }
     }
 
+    /**
+     * MotoTrack: corporate customers are billed by hand. Their account and vehicles never expire, whatever the
+     * expiry date says. Only customer accounts (group 2) count: a staff account attached to many vehicles must
+     * not stop all of them from expiring.
+     */
+    public function isCorporateCustomer(): bool
+    {
+        return (int) $this->group_id === 2 && $this->user_type === 'corporate';
+    }
+
+    /** MotoTrack: subquery (device_id) of the vehicles of corporate customers. */
+    public static function corporateDeviceIdsQuery($query): void
+    {
+        $query->select('user_device_pivot.device_id')
+            ->from('user_device_pivot')
+            ->join('users', 'users.id', '=', 'user_device_pivot.user_id')
+            ->where('users.group_id', 2)
+            ->where('users.user_type', 'corporate')
+            ->whereNull('users.deleted_at');
+    }
+
+    /**
+     * MotoTrack: [device_id => index] of the vehicles of corporate customers. One query, kept for 60 seconds:
+     * isExpired() runs for thousands of vehicles, and long-running workers must still see a changed user type.
+     */
+    public static function corporateDeviceIds(): array
+    {
+        static $ids = null, $loadedAt = 0;
+
+        if ($ids === null || time() - $loadedAt >= 60) {
+            $query = DB::query();
+            self::corporateDeviceIdsQuery($query);
+            $ids = array_flip($query->pluck('device_id')->all());
+            $loadedAt = time();
+        }
+
+        return $ids;
+    }
+
+    /** MotoTrack: leaves corporate customers out of the "expiring" / "expired" account lists. */
+    private function excludeCorporateCustomers($query)
+    {
+        return $query->where(function ($q) {
+            $q->whereNull('users.user_type')
+                ->orWhere('users.user_type', '!=', 'corporate')
+                ->orWhere('users.group_id', '!=', 2);
+        });
+    }
+
     /** MotoTrack: id of the "UTC 00:00" timezone row (no conversion - times are stored in Bangladesh time). */
     public static function bdTimezoneId(): ?int
     {
@@ -820,6 +869,9 @@ class User extends AbstractEntity implements
 
     public function isExpiredWithoutExtra()
     {
+        if ($this->isCorporateCustomer())
+            return false;
+
         if (!$this->hasExpiration())
             return false;
 
@@ -976,7 +1028,7 @@ class User extends AbstractEntity implements
             $dateTo->subSeconds($extraTime);
         }
 
-        return $query
+        return $this->excludeCorporateCustomers($query)
             ->where('subscription_expiration', '!=', '0000-00-00 00:00:00')
             ->where('subscription_expiration', '>=', $dateFrom)
             ->where('subscription_expiration', '<=', $dateTo);
@@ -990,7 +1042,7 @@ class User extends AbstractEntity implements
             $date->subSeconds($extraTime);
         }
 
-        return $query
+        return $this->excludeCorporateCustomers($query)
             ->where('subscription_expiration', '!=', '0000-00-00 00:00:00')
             ->where('subscription_expiration', '<=', $date);
     }

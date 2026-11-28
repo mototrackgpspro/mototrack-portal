@@ -43,6 +43,13 @@
     #srvst .ss-more pre{background:#111827;color:#e5e7eb;border-radius:6px;padding:10px;font-size:12px;max-height:260px;overflow:auto;white-space:pre-wrap;margin:6px 0 0}
     #srvst .ss-runs{border-collapse:collapse;font-size:12px;margin-top:4px}
     #srvst .ss-runs td{padding:3px 12px 3px 0;border:0;background:transparent}
+    /* MotoTrack: several servers - one column per server */
+    #srvst .ss-cols{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:16px;align-items:start}
+    #srvst .ss-col-title{margin:0 0 10px;padding:9px 14px;background:#1f2937;color:#fff;border-radius:8px;font-size:15px;font-weight:600;text-align:center}
+    #srvst .ss-cols .ss-row{flex-wrap:wrap;row-gap:2px;column-gap:8px}
+    #srvst .ss-cols .ss-name{flex:0 0 calc(100% - 18px)}
+    #srvst .ss-cols .ss-detail{flex:0 0 100%;padding-left:18px;overflow-wrap:anywhere}
+    @media (max-width:991px){#srvst .ss-cols{grid-auto-flow:row}}
     @media (max-width:767px){#srvst .ss-row{flex-wrap:wrap}#srvst .ss-name{flex:1 1 100%}#srvst .ss-jobs .ss-hide-sm{display:none}}
 </style>
 @stop
@@ -257,9 +264,13 @@
 
         renderJobs(s.schedule, body);
 
+        // MotoTrack: several servers - each server's sections go in its own column. With one server no group
+        // has a "server", so the page looks as before.
+        var columns = {};
+
         s.groups.forEach(function (g) {
             var box = el('div', 'ss-box');
-            box.appendChild(el('h4', null, g.name));
+            box.appendChild(el('h4', null, g.server ? g.base : g.name));
             g.checks.forEach(function (c) {
                 var row = el('div', 'ss-row');
                 row.appendChild(el('span', 'ss-dot ss-' + c.status));
@@ -269,8 +280,30 @@
                 row.appendChild(d);
                 box.appendChild(row);
             });
-            body.appendChild(box);
+
+            if (!g.server) {
+                body.appendChild(box);
+                return;
+            }
+
+            if (!columns[g.server]) {
+                columns[g.server] = el('div');
+                columns[g.server].appendChild(el('div', 'ss-col-title', g.server));
+            }
+            columns[g.server].appendChild(box);
         });
+
+        // fixed order whichever server serves the page; "Node A" is the first node
+        var sortName = function (name) { return name.replace(/\bA$/, '1'); };
+        var names = Object.keys(columns).sort(function (a, b) {
+            return sortName(a).localeCompare(sortName(b), undefined, {numeric: true});
+        });
+
+        if (names.length) {
+            var grid = el('div', 'ss-cols');
+            names.forEach(function (name) { grid.appendChild(columns[name]); });
+            body.appendChild(grid);
+        }
     }
 
     function load() {

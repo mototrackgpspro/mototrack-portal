@@ -136,7 +136,8 @@ class DeviceFullTransformer extends BaseTransformer {
                 'inaccuracy'         => is_null($inaccuracy) ? null : intval($inaccuracy),
                 'sim_expiration_date'=> $sim_expiration_date ? Formatter::time()->human($sim_expiration_date) : null,
                 // MotoTrack: device subscription expiry, same value as the web Devices list (null = no expiry)
-                'expiration_date'    => $entity->expiration_date ?: null,
+                // null for corporate vehicles too: the app then shows no expiry alert
+                'expiration_date'    => $entity->isCorporate() ? null : ($entity->expiration_date ?: null),
                 'device_data'        => $device_data,
             ];
     }

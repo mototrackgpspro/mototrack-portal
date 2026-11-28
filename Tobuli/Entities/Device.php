@@ -509,12 +509,19 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
         return true;
     }
 
+    /** MotoTrack: a corporate customer's vehicle never expires (see User::isCorporateCustomer). */
+    public function isCorporate(): bool
+    {
+        return isset(User::corporateDeviceIds()[(int) $this->id]);
+    }
+
     public function isExpiredWithoutExtra()
     {
         if ( ! $this->hasExpireDate())
             return false;
 
-        return  strtotime($this->expiration_date) < time();
+        // the date is checked first, so the corporate list is only needed for past dates
+        return  strtotime($this->expiration_date) < time() && ! $this->isCorporate();
     }
 
     public function isExpired(): bool
@@ -554,7 +561,7 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
 
         $expirationDate = \Carbon::parse($this->expiration_date);
 
-        return $expirationDate->isFuture() && $expirationDate->diffInDays(now()) <= $days;
+        return $expirationDate->isFuture() && $expirationDate->diffInDays(now()) <= $days && ! $this->isCorporate();
     }
 
     public function isPlanAble()
@@ -1595,6 +1602,9 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
         }
 
         return $query
+            ->whereNotIn('devices.id', function ($q) {
+                User::corporateDeviceIdsQuery($q);
+            })
             ->hasExpiration()
             ->where('expiration_date', '>=', $dateFrom)
             ->where('expiration_date', '<=', $dateTo);
@@ -1609,6 +1619,9 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
         }
 
         return $query
+            ->whereNotIn('devices.id', function ($q) {
+                User::corporateDeviceIdsQuery($q);
+            })
             ->hasExpiration()
             ->where('expiration_date', '<=', $date);
     }
@@ -1622,6 +1635,9 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
         }
 
         return $query
+            ->whereNotIn('devices.id', function ($q) {
+                User::corporateDeviceIdsQuery($q);
+            })
             ->hasExpiration()
             ->where('expiration_date', '<=', $date);
     }
@@ -1650,6 +1666,10 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
                 $q->hasntExpiration();
                 $q->orWhere(function($q2) use ($date) {
                     $q2->hasExpiration()->where('expiration_date', '>', $date);
+                });
+                // MotoTrack: corporate vehicles never expire
+                $q->orWhereIn('devices.id', function ($q2) {
+                    User::corporateDeviceIdsQuery($q2);
                 });
             });
     }

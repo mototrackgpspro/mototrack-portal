@@ -74,6 +74,11 @@ class BillCallRemindersCommand extends Command
                 continue;
             }
 
+            if ($device->isCorporate()) {
+                $this->debug("$tag -> SKIP: corporate customer");
+                continue;
+            }
+
             // only ACTIVE customer accounts (an inactive / blocked customer is not called), logged in to the app
             $customers = $device->users->filter(function ($user) {
                 return CustomerSmsRecipients::isCustomer($user) && $user->active && $user->fcmTokens->isNotEmpty();

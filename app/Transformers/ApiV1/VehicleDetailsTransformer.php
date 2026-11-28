@@ -90,7 +90,8 @@ class VehicleDetailsTransformer extends BaseTransformer {
             'additional_notes'    => $device->additional_notes,
             // MotoTrack: same value as the web Devices list and the payment report, "2026-11-20 16:03:55"
             // (Bangladesh time, as stored); null = no expiry. Not the account's display format, the app reads it.
-            'expiration_date'     => $device->expiration_date ?: null,
+            // null for corporate vehicles too: the app then shows no expiry alert
+            'expiration_date'     => $device->isCorporate() ? null : ($device->expiration_date ?: null),
             'group_id'            => intval($device->pivot->group_id ?? 0),
 
             // map icon
