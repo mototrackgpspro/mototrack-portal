@@ -169,6 +169,8 @@ class CustomerVehicleTransformer extends BaseTransformer {
             // the app offers only the renewal plans made for this type (DevicePlan::scopeForDevice)
             'device_type_id'      => $device->device_type_id ? (int) $device->device_type_id : null,
             'status'              => $device->getStatus(),
+            // MotoTrack: the app shows the red EXPIRED badge ("Suspended" also means disabled)
+            'is_expired'          => $isExpired,
             // tracker on backup battery (external power cut): the app shows the vehicle in the power cut color
             'power_cut'           => $device->isPowerCut(),
             'engine_status'       => $engineStatus,
