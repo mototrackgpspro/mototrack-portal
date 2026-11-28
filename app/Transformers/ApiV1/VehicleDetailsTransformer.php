@@ -35,6 +35,8 @@ class VehicleDetailsTransformer extends BaseTransformer {
             'engine_status'       => $device->getEngineStatus(),
             'engine_blocked'      => CustomerVehicleTransformer::engineBlocked($device),
             'engine_hours'        => $device->engine_hours,
+            // MotoTrack: last online / offline duration
+            'connection'          => (new \Tobuli\Services\DeviceConnectionService())->summary($device),
             'detect_engine'       => $device->detect_engine,
 
             // live movement

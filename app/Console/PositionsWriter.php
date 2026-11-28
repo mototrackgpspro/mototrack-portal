@@ -897,6 +897,11 @@ class PositionsWriter
             $this->device->traccar->device_time = $position->device_time;
         }
 
+        // MotoTrack: remember the last offline gap (needs the previous report time, so before it is replaced)
+        \Tobuli\Services\DeviceConnectionService::record(
+            $this->device->id, $this->device->traccar->server_time, $position->server_time
+        );
+
         $this->device->traccar->server_time = $position->server_time;
         $this->device->traccar->updated_at = $position->server_time;
         $this->device->traccar->other = $position->other;
