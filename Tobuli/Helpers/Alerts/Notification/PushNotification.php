@@ -295,10 +295,11 @@ class PushNotification extends AbstractNotification implements InputAwareInterfa
     /**
      * MotoTrack: a call alert rings only when it is still true. Otherwise it goes as a normal notification (still shown,
      * no call). Not ringing:
+     *  - a power cut without a "powerCut" alarm from the tracker itself
      *  - an old alert (the queue was behind, or it is sent again): older than CALL_ALERT_MAX_AGE
      *  - a power cut that is already over: the tracker sent a newer position that no longer meets the alert's
      *    conditions (for example a short voltage drop while starting the engine)
-     * When nothing can be checked it rings, as before.
+     * Geofence alerts ring as before.
      */
     private function shouldRing(SendQueue $sendQueue, $device): bool
     {
@@ -314,9 +315,39 @@ class PushNotification extends AbstractNotification implements InputAwareInterfa
                 return true;
             }
 
-            return !$this->isPowerBack($event, $device, $eventTime);
+            return $this->hasPowerCutAlarm($device, $eventTime)
+                && !$this->isPowerBack($event, $device, $eventTime);
         } catch (\Throwable $e) {
             return true;
+        }
+    }
+
+    /**
+     * A power cut rings only when the tracker itself sent a "powerCut" alarm around this event. "charge = false" alone
+     * is not enough. "alarm" is never carried over from an older position, so it is what the tracker really sent.
+     * When it cannot be confirmed (no alarm, no data, lookup failed) there is no call, only the normal notification.
+     */
+    private function hasPowerCutAlarm($device, ?string $eventTime): bool
+    {
+        if (!$device || !$eventTime) {
+            return false;
+        }
+
+        try {
+            // from 2 minutes before: the tracker may send the alarm just before the data that matched the alert
+            return $device->positions()
+                ->where('time', '>=', date('Y-m-d H:i:s', strtotime($eventTime) - 120))
+                ->where('other', 'like', '%powercut%')
+                ->reorder('time')
+                ->limit(50)
+                ->get()
+                ->contains(function ($position) {
+                    return stripos((string) ($position->parameters['alarm'] ?? ''), 'powercut') !== false;
+                });
+        } catch (\Throwable $e) {
+            \Log::warning('Power cut call check failed: ' . $e->getMessage());
+
+            return false;
         }
     }
 
@@ -356,7 +387,8 @@ class PushNotification extends AbstractNotification implements InputAwareInterfa
             foreach ($eventCustom->conditions as $condition) {
                 $value = array_key_exists($condition['tag'], $parameters) ? $parameters[$condition['tag']] : null;
                 if ($value === null) {
-                    return false; // the latest position does not report it: cannot tell
+                    // not reported (an "alarm" is sent only once): look at the charge signal instead
+                    return $this->isChargeRestored($device, $latest, $eventTime);
                 }
                 if (!ConditionService::check($condition['type'], $value, $condition['tag_value'])) {
                     return true; // the condition is no longer met: power is back
@@ -367,6 +399,34 @@ class PushNotification extends AbstractNotification implements InputAwareInterfa
         }
 
         return false;
+    }
+
+    /**
+     * true only when the data since the alert shows the power going off AND coming back. A "charge = true" alone is not
+     * proof: it can be an old value carried over into newer positions (mergeable protocols), and a real cut must ring.
+     */
+    private function isChargeRestored($device, $latest, string $eventTime): bool
+    {
+        if (!$this->chargeIs($latest, ['true', '1'])) {
+            return false;
+        }
+
+        return $device->positions()
+            ->where('time', '>=', date('Y-m-d H:i:s', strtotime($eventTime)))
+            ->where('time', '<=', date('Y-m-d H:i:s', strtotime($latest->time)))
+            ->reorder('time')
+            ->limit(50)
+            ->get()
+            ->contains(function ($position) {
+                return $this->chargeIs($position, ['false', '0']);
+            });
+    }
+
+    private function chargeIs($position, array $values): bool
+    {
+        $parameters = $position->parameters;
+
+        return isset($parameters['charge']) && in_array(strtolower(trim((string) $parameters['charge'])), $values, true);
     }
 
     /** Power cut (custom alert worded "power cut" / "power disconnected") or a vehicle entering / leaving a geofence. */
