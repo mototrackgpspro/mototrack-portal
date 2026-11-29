@@ -171,10 +171,13 @@ class Kernel extends ConsoleKernel {
             ->command('checklists:archive')
             ->withoutOverlapping();
 
+        // MotoTrack: runs about 90 s (own loop), so in the background: it must not delay the jobs after it.
+        // The overlap lock expires after 5 min if a run is killed.
         $schedule
             ->command('devices:check_offline')
             ->everyMinute()
-            ->withoutOverlapping();
+            ->withoutOverlapping(5)
+            ->runInBackground();
 
         // hourly: SMS on the last 3 days, deactivation at 12 PM, "expired" SMS right after
         $schedule
