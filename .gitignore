@@ -68,3 +68,7 @@ desktop.ini
 *.bak
 *.bak[0-9]*
 *.bak_*
+
+# local Docker (see DOCKER.md)
+.env.docker
+!/docker/mysql-init.sql

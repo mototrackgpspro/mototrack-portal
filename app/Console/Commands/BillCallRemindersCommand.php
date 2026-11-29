@@ -9,19 +9,22 @@ use Tobuli\Helpers\SMS\CustomerSmsRecipients;
 use Tobuli\Services\FcmService;
 
 /**
- * Due bill reminder calls in the MotoTrack app (runs at 3, 6 and 9 PM Bangladesh time, see Kernel).
+ * Due bill reminder calls in the MotoTrack app (runs once a day at 6 PM Bangladesh time, see Kernel).
  *
- * The app rings like an incoming call (same screen as the power cut call alert) with the device name, and plays one
- * of three recorded messages:
- *  - bill_before: 1, 2 and 3 days before the expiry date
- *  - bill_today:  on the expiry date
+ * ONE call per customer account per day, not one per device: all of the account's devices that are due that day are
+ * covered by the same call (a customer with 80 devices of which 10 expire today gets one call for those 10).
+ * The app rings like an incoming call (same screen as the power cut call alert) and plays one of three recorded
+ * messages:
+ *  - bill_today:  the expiry date is today
  *  - bill_after:  1, 2 and 3 days after the expiry date (still unpaid)
- * Paying moves the expiry date forward, so the device drops out of these days and the calls stop at the next slot.
- * One call per device + customer + day + slot (Cache::add), so a second run in the same slot does not call again.
+ *  - bill_before: 1, 2 and 3 days before the expiry date
+ * When an account has devices in several of these stages, the most urgent one is called (today, then overdue, then
+ * upcoming). Paying moves the expiry date forward, so the device drops out and the calls stop.
+ * One call per account + day (Cache::add), so a second run on the same day does not call again.
  */
 class BillCallRemindersCommand extends Command
 {
-    protected $signature = 'devices:bill_call_reminders {--debug} {--dry-run} {--any-time : run outside 3/6/9 PM (testing)}
+    protected $signature = 'devices:bill_call_reminders {--debug} {--dry-run} {--any-time : run outside the call hour (testing)}
         {--test-device= : TEST: call now for this device id, whatever its expiry date}
         {--stage=today : TEST: before | today | after}
         {--user= : TEST: only this user id (any account, also admin), instead of the device\'s customers}';
@@ -30,8 +33,8 @@ class BillCallRemindersCommand extends Command
 
     const TIMEZONE = 'Asia/Dhaka';
 
-    /** Hours (BD time) of the calls. Keep in step with the schedule in Kernel. */
-    const CALL_HOURS = [15, 18, 21];
+    /** Hour (BD time) of the daily call. Keep in step with the schedule in Kernel. */
+    const CALL_HOURS = [18];
 
     /** Days before / after the expiry date that get calls. */
     const DAYS_AROUND = 3;
@@ -62,7 +65,8 @@ class BillCallRemindersCommand extends Command
             ])
             ->get();
 
-        $sent = 0;
+        // Group the due devices by customer: user id => ['user' => User, 'items' => [['device' => Device, 'stage' => array]]]
+        $byUser = [];
 
         foreach ($devices as $device) {
             $expiryDay = $this->expiryDay($device);
@@ -85,26 +89,39 @@ class BillCallRemindersCommand extends Command
             });
 
             foreach ($customers as $user) {
-                $key = "bill_call:{$device->id}:{$user->id}:{$today->format('Y-m-d')}:{$now->hour}";
+                $byUser[$user->id]['user'] = $user;
+                $byUser[$user->id]['items'][] = ['device' => $device, 'stage' => $stage];
+            }
+        }
 
-                if ($this->option('dry-run')) {
-                    $this->debug("$tag user #{$user->id} -> WOULD CALL ({$stage['type']})");
-                    continue;
-                }
+        $sent = 0;
 
-                // add() is false when this slot was already called: no duplicate calls
-                if (!Cache::add($key, 1, now()->addDay())) {
-                    $this->debug("$tag user #{$user->id} -> SKIP: already called in this slot");
-                    continue;
-                }
+        foreach ($byUser as $userId => $group) {
+            $user = $group['user'];
+            $type = $this->mostUrgentType($group['items']);
+            $dueItems = array_values(array_filter($group['items'], function ($item) use ($type) {
+                return $item['stage']['type'] === $type;
+            }));
+            $key = "bill_call:{$user->id}:{$today->format('Y-m-d')}";
 
-                try {
-                    $this->ringCustomer($fcm, $user, $device, $stage, $key);
-                    $sent++;
-                    $this->debug("$tag user #{$user->id} -> CALLED ({$stage['type']})");
-                } catch (\Throwable $e) {
-                    Log::error('BillCallReminders: push failed', ['device_id' => $device->id, 'user_id' => $user->id, 'error' => $e->getMessage()]);
-                }
+            if ($this->option('dry-run')) {
+                $this->debug("User #{$userId} -> WOULD CALL once ({$type}) for " . count($dueItems) . ' device(s)');
+                continue;
+            }
+
+            // add() is false when this account was already called today: no duplicate calls
+            if (!Cache::add($key, 1, now()->addDay())) {
+                $this->debug("User #{$userId} -> SKIP: already called today");
+                continue;
+            }
+
+            try {
+                $this->ringCustomer($fcm, $user, array_column($dueItems, 'device'), $dueItems[0]['stage'], $key);
+                $sent++;
+                $this->debug("User #{$userId} -> CALLED once ({$type}) for " . count($dueItems) . ' device(s)');
+            } catch (\Throwable $e) {
+                Cache::forget($key);
+                Log::error('BillCallReminders: push failed', ['user_id' => $user->id, 'error' => $e->getMessage()]);
             }
         }
 
@@ -141,7 +158,7 @@ class BillCallRemindersCommand extends Command
                 $this->line("User #{$user->id} {$user->email}: not logged in to the app on any phone, skipped");
                 continue;
             }
-            $this->ringCustomer($fcm, $user, $device, $stage, "bill_call_test:{$device->id}:{$user->id}:" . time());
+            $this->ringCustomer($fcm, $user, [$device], $stage, "bill_call_test:{$device->id}:{$user->id}:" . time());
             $this->info("User #{$user->id} {$user->email}: {$stage['type']} call sent to {$user->fcmTokens->count()} phone(s)");
         }
 
@@ -170,21 +187,52 @@ class BillCallRemindersCommand extends Command
      * Not marked call_alert: app versions before the due bill call (3.0.7) rang every call_alert they did not know
      * as a power cut and played the power cut recording. Those versions now only show it as a notification.
      */
-    private function ringCustomer(FcmService $fcm, $user, Device $device, array $stage, string $key): void
+    private function ringCustomer($fcm, $user, array $devices, array $stage, string $key): void
     {
-        $name = trim((string) $device->name);
+        $count = count($devices);
+        $first = $devices[0];
+        $name = $count === 1 ? trim((string) $first->name) : "{$count} vehicles";
         $title = trim("{$name} {$stage['title']}");
+        $message = $count === 1 ? $stage['message'] : $this->pluralMessage($stage['type'], $count);
 
-        $fcm->send($user, $title, $stage['message'], [
+        $fcm->send($user, $title, $message, [
             'type' => $stage['type'],
             'bill_call' => '1',
             'data_only' => '1',
-            'device_id' => (string) $device->id,
+            'device_id' => (string) $first->id,
+            'device_count' => (string) $count,
             'vehicle_name' => $name,
-            'plate_number' => trim((string) $device->plate_number),
-            'message' => $stage['message'],
+            'plate_number' => $count === 1 ? trim((string) $first->plate_number) : '',
+            'message' => $message,
             'notification_tag' => 'mt-' . str_replace(':', '-', $key),
         ]);
+    }
+
+    /** The message of a call that covers several devices. */
+    private function pluralMessage(string $type, int $count): string
+    {
+        if ($type === 'bill_today') {
+            return "The bills of {$count} vehicles are due today. Please pay now.";
+        }
+        if ($type === 'bill_after') {
+            return "The bills of {$count} vehicles are overdue. Please pay immediately.";
+        }
+
+        return "The bills of {$count} vehicles are due soon. Please renew to keep tracking.";
+    }
+
+    /** The stage type to call for when an account has devices in several stages: today, then overdue, then upcoming. */
+    private function mostUrgentType(array $items): string
+    {
+        $types = array_column(array_column($items, 'stage'), 'type');
+
+        foreach (['bill_today', 'bill_after', 'bill_before'] as $type) {
+            if (in_array($type, $types, true)) {
+                return $type;
+            }
+        }
+
+        return $types[0];
     }
 
     /** Expiry calendar day in BD time. */

@@ -1,0 +1,103 @@
+# MotoTrack - LOCAL DEVELOPMENT ONLY (never use this on a live server). See DOCKER.md.
+name: mototrack-local
+
+x-php: &php
+  image: mototrack-local-php
+  init: true
+  restart: unless-stopped
+  environment:
+    TZ: Asia/Dhaka
+    # never read a config / route cache made on the host: it could hold other (live) settings
+    APP_CONFIG_CACHE: /tmp/config.php
+    APP_ROUTES_CACHE: /tmp/routes.php
+  volumes:
+    - ./:/var/www/mototrack
+    - ./.env.docker:/var/www/mototrack/.env # the containers never see your own .env
+  networks: [backend]
+  depends_on:
+    mysql: { condition: service_healthy }
+    redis: { condition: service_started }
+
+services:
+  app:
+    <<: *php
+    build:
+      context: ./docker
+      dockerfile: php.Dockerfile
+      args:
+        PHP_VERSION: ${PHP_VERSION:-8.5}
+
+  web:
+    image: nginx:stable
+    restart: unless-stopped
+    ports: ["127.0.0.1:${WEB_PORT:-8080}:80"]
+    volumes:
+      - ./:/var/www/mototrack:ro
+      - ./docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [frontend, backend]
+    depends_on: [app, socket]
+
+  # Workers: start only with "docker compose --profile workers up -d".
+  # They stop themselves after a time limit; restart: unless-stopped starts them again (like supervisor).
+  insert:
+    <<: *php
+    command: php artisan insert:run
+    profiles: [workers]
+  queue:
+    <<: *php
+    command: php artisan queue:work redis --queue=tracker --sleep=3 --tries=1
+    profiles: [workers]
+  events:
+    <<: *php
+    command: php artisan events:check
+    profiles: [workers]
+  scheduler:
+    <<: *php
+    command: php artisan schedule:work
+    profiles: [workers]
+
+  socket:
+    build: ./socket
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Dhaka
+      SOCKET_HOST: 0.0.0.0
+    volumes:
+      - ./.env.docker:/app/.env:ro
+    networks: [backend]
+    depends_on: [redis]
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    command: ["--skip-log-bin", "--default-time-zone=+06:00"]
+    environment:
+      MYSQL_ROOT_PASSWORD: localsecret
+      MYSQL_DATABASE: mototrack_portal
+    volumes:
+      - dbdata:/var/lib/mysql
+      - ./docker/mysql-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      # TCP on purpose: during first-time setup MySQL only listens on its socket
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-plocalsecret"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+    networks: [backend]
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes: [redisdata:/data]
+    networks: [backend]
+
+networks:
+  frontend: {}
+  # No internet access: the app and workers cannot send real SMS, push notifications, e-mail or payments.
+  backend:
+    internal: true
+
+volumes:
+  dbdata: {}
+  redisdata: {}

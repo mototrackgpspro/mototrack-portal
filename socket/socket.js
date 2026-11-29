@@ -30,7 +30,8 @@ var httpServer;
 try {
     httpServer = http.createServer();
 
-    httpServer.listen(socket_port, '127.0.0.1');
+    // SOCKET_HOST is set only by the local Docker setup; elsewhere it stays on 127.0.0.1
+    httpServer.listen(socket_port, process.env.SOCKET_HOST || '127.0.0.1');
 
     io.attach(httpServer);
 

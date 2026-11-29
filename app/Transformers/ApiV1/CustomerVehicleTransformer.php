@@ -62,6 +62,9 @@ class CustomerVehicleTransformer extends BaseTransformer {
                 $data->loadMissing($loads);
             }
 
+            // one query for the online / offline times of every vehicle of the list
+            \Tobuli\Services\DeviceConnectionService::preload($data->pluck('id')->all());
+
             return;
         }
 
@@ -189,6 +192,8 @@ class CustomerVehicleTransformer extends BaseTransformer {
             'engine_changed_stamp' => self::engineChangedStamp($device),
             // unix seconds of the last time the vehicle's location changed (it moved); null when it never moved
             'last_moved_stamp'    => self::utcStamp($device->traccar ? $device->traccar->moved_at : null),
+            // MotoTrack: how long it has been online / offline (the same answer as GET /vehicle-details `connection`)
+            'connection'          => (new \Tobuli\Services\DeviceConnectionService())->summary($device),
         ];
     }
 }
