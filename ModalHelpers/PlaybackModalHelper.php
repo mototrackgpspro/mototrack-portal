@@ -67,10 +67,24 @@ class PlaybackModalHelper extends ModalHelper
 
             $total = (clone $query)->count();
 
-            $rows = $query->limit($limit)->get();
+            // More points than the limit: keep every n-th point over the WHOLE range (plus the first and the last)
+            // instead of cutting the route off after the first `limit` points.
+            $stride = $total > $limit ? (int) ceil($total / $limit) : 1;
+
+            if ($stride > 1) {
+                $sampled = (clone $query)->whereRaw('MOD(id, ?) = 0', [$stride])->limit($limit)->get();
+                $firstRow = (clone $query)->first();
+                $lastRow = (clone $query)->reorder()->orderBy('time', 'desc')->orderBy('id', 'desc')->first();
+
+                $rows = collect([$firstRow])->merge($sampled)->push($lastRow)->filter()->unique('id')
+                    ->sortBy([['time', 'asc'], ['id', 'asc']])->values();
+            } else {
+                $rows = $query->limit($limit)->get();
+            }
         } catch (\Exception $e) {
             $rows = collect();
             $total = 0;
+            $stride = 1;
         }
 
         $points = [];
@@ -155,7 +169,10 @@ class PlaybackModalHelper extends ModalHelper
             ],
             'count'       => $count,
             'total'       => (int) $total,
-            'truncated'   => $total > $limit,
+            // a long range is thinned out over its whole length (see $stride), so the route is never cut off
+            'truncated'   => false,
+            'sampled'     => $stride > 1,
+            'sample_every' => $stride,
             'limit'       => $limit,
             'duration'    => $duration,
             'bounds'      => $bounds,
