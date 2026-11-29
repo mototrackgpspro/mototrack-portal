@@ -111,6 +111,7 @@ class Kernel extends ConsoleKernel {
         'App\Console\Commands\ServerAlertSmsCommand',
         'App\Console\Commands\RecordAppPaymentCommand',
         'App\Console\Commands\RecoverAppPaymentsCommand',
+        'App\Console\Commands\PlaybackCheckCommand',
     ];
 
     /**
