@@ -142,6 +142,22 @@ class CustomerVehicleTransformer extends BaseTransformer {
         });
     }
 
+    /** When the vehicle's current movement began; null when it is stopped or the tracker never reported movement. */
+    public static function movingSinceStamp(Device $device)
+    {
+        $traccar = $device->traccar;
+
+        if (!$traccar || empty($traccar->move_begin_at) || substr((string) $traccar->move_begin_at, 0, 4) === '0000') {
+            return null;
+        }
+
+        if (!empty($traccar->stop_begin_at) && $traccar->stop_begin_at > $traccar->move_begin_at) {
+            return null; // it stopped after it started moving
+        }
+
+        return self::utcStamp($traccar->move_begin_at);
+    }
+
     public function transform(Device $device)
     {
         $lat = $device->lat;
@@ -192,6 +208,8 @@ class CustomerVehicleTransformer extends BaseTransformer {
             'engine_changed_stamp' => self::engineChangedStamp($device),
             // unix seconds of the last time the vehicle's location changed (it moved); null when it never moved
             'last_moved_stamp'    => self::utcStamp($device->traccar ? $device->traccar->moved_at : null),
+            // unix seconds the current movement began (null when it is not moving): how long it has been Moving
+            'moving_since_stamp'  => self::movingSinceStamp($device),
             // MotoTrack: how long it has been online / offline (the same answer as GET /vehicle-details `connection`)
             'connection'          => (new \Tobuli\Services\DeviceConnectionService())->summary($device),
         ];
