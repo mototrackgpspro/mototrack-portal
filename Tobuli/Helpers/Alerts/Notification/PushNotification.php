@@ -16,6 +16,7 @@ use Tobuli\Helpers\Alerts\Notification\Send\SendException;
 use Tobuli\Helpers\Alerts\Notification\Send\SendingInterface;
 use Tobuli\Helpers\Formatter\Facades\Formatter;
 use Tobuli\Services\ConditionService;
+use Tobuli\Services\EventWriteService;
 use Tobuli\Services\FcmService;
 
 class PushNotification extends AbstractNotification implements InputAwareInterface, SendingInterface
@@ -66,6 +67,11 @@ class PushNotification extends AbstractNotification implements InputAwareInterfa
         // created_at (events are mass inserted). Look the saved row up, so the push carries the same id and times
         // as the portal bell / popup and the app's notification list.
         $saved = $this->savedEvent($sendQueue);
+
+        // MotoTrack: the send queue was behind - an alert saved long ago is not pushed now
+        if ($saved && EventWriteService::isLate($saved->getRawOriginal('created_at'))) {
+            return;
+        }
 
         switch ($sendQueue->type) {
             case 'expiring_user':

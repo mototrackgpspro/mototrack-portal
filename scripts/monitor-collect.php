@@ -149,13 +149,9 @@ try {
     ];
 
     foreach ($services as $svc) {
-        // MotoTrack: several servers - a service that runs on another server is not a problem here
-        if (($svc[1] === 'redis-server' && $redisRemote) || ($svc[1] === 'mysql' && $dbRemote)) {
-            add($groups, 'Services', $svc[0], 'ok', 'on another server (' . ($svc[1] === 'mysql' ? $dbHost : $redisHost) . ')');
-            continue;
-        }
-        if ($svc[1] === 'traccar' && ($traccarOff || !unit_installed('traccar'))) {
-            add($groups, 'Services', $svc[0], 'ok', 'not on this server');
+        // MotoTrack: several servers - what runs on another server is not listed for this one
+        if (($svc[1] === 'redis-server' && $redisRemote) || ($svc[1] === 'mysql' && $dbRemote)
+            || ($svc[1] === 'traccar' && ($traccarOff || !unit_installed('traccar')))) {
             continue;
         }
 
@@ -229,10 +225,12 @@ try {
             $info = $parts[2] ?? '';
 
             // MotoTrack: WORKERS_ENABLED=false - another server runs the insert / events workers and the scheduler
+            // Stopped as it should be = not listed; still running here = warning.
             if ($workersOff) {
-                $status = in_array($state, ['STOPPED', 'EXITED'], true) ? 'ok' : 'warn';
-                add($groups, 'Workers', $label, $status, trim($state . ' ' . $info) . ' (WORKERS_ENABLED=false: another server runs it)',
-                    $status === 'ok' ? null : 'It should be stopped on this server, or it can run twice: supervisorctl stop ' . $program . ($tolerant ? ':*' : ''));
+                if (!in_array($state, ['STOPPED', 'EXITED'], true)) {
+                    add($groups, 'Workers', $label, 'warn', trim($state . ' ' . $info) . ' (WORKERS_ENABLED=false: another server runs it)',
+                        'It should be stopped on this server, or it can run twice: supervisorctl stop ' . $program . ($tolerant ? ':*' : ''));
+                }
                 continue;
             }
 
@@ -249,9 +247,7 @@ try {
         }
 
         foreach ($programs as $program => $meta) {
-            if (empty($seen[$program]) && $workersOff) {
-                add($groups, 'Workers', $meta[0], 'ok', 'not on this server (WORKERS_ENABLED=false)');
-            } elseif (empty($seen[$program])) {
+            if (empty($seen[$program]) && !$workersOff) {
                 add($groups, 'Workers', $meta[0], 'fail', 'not found in supervisor');
             }
         }
@@ -262,8 +258,7 @@ try {
     $list = $pos === false ? null : json_decode(substr($pm2, $pos), true);
 
     if (!is_array($list) && sh('sh -c ' . escapeshellarg('command -v pm2')) === '' && !is_file('/usr/local/bin/pm2') && !is_file('/usr/bin/pm2')) {
-        // MotoTrack: several servers - the live map socket runs on another server
-        add($groups, 'Workers', 'Live map socket (pm2)', 'ok', 'not on this server');
+        // MotoTrack: several servers - the live map socket runs on another server: not listed here
     } elseif (!is_array($list)) {
         add($groups, 'Workers', 'Live map socket (pm2)', 'warn', 'could not read pm2');
     } else {
@@ -326,14 +321,12 @@ try {
 
     // ------------------------------------------------------------ 3. scheduler / cron
     $schedLog = $APP . '/storage/logs/scheduler.log';
-    if ($workersOff) {
-        // MotoTrack: WORKERS_ENABLED=false - the scheduler runs on another server (shown in its own section)
-        add($groups, 'Scheduler & queues', 'Scheduler last ran a job', 'ok', 'runs on another server (WORKERS_ENABLED=false)');
-    } elseif (is_file($schedLog)) {
+    // MotoTrack: with WORKERS_ENABLED=false the scheduler runs on another server: not listed here
+    if (!$workersOff && is_file($schedLog)) {
         $age = time() - filemtime($schedLog);
         add($groups, 'Scheduler & queues', 'Scheduler last ran a job', $age <= 180 ? 'ok' : ($age <= 600 ? 'warn' : 'fail'),
             human_age($age) . ' ago', $age <= 180 ? null : 'Scheduled jobs are not running. Check the scheduler program.');
-    } else {
+    } elseif (!$workersOff) {
         add($groups, 'Scheduler & queues', 'Scheduler last ran a job', 'warn', 'scheduler.log not found');
     }
 

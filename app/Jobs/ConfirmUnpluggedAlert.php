@@ -45,9 +45,12 @@ class ConfirmUnpluggedAlert extends Job implements ShouldQueue
         $event = new Event($this->event_data);
         $event->channels = $this->event_data['channels'];
 
-        (new EventWriteService())->write([$event]);
+        $writer = new EventWriteService();
+        $writer->muteLate([$event], (int) $this->duration);
+        $writer->write([$event]);
 
-        $this->sendUnpluggedSms();
+        if (!EventWriteService::isLate($this->event_data['time'], (int) $this->duration))
+            $this->sendUnpluggedSms();
     }
 
     protected function sendUnpluggedSms()

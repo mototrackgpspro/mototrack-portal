@@ -1206,6 +1206,9 @@ class PositionsWriter
             return $event;
         }, $this->events);
 
+        // MotoTrack: alerts made from old tracker data are saved but not notified
+        $this->eventWriteService->muteLate($this->events);
+
         $this->eventWriteService->write($this->events);
 
         $this->events = [];

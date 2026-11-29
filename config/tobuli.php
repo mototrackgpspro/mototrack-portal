@@ -503,6 +503,9 @@ return [
         ],
     ],
 
+    // MotoTrack: an alert whose tracker time is older than this is saved but not notified. 0 = notify all.
+    'alert_max_delay_minutes' => env('ALERT_MAX_DELAY_MINUTES', 15),
+
     'process' => [
         'insert_timeout' => env('PROC_INSERT_TIMEOUT', 60),
         'insert_limit' => env('PROC_INSERT_LIMIT', 30),

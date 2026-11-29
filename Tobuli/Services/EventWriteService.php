@@ -9,6 +9,47 @@ use Tobuli\Entities\SendQueue;
 
 class EventWriteService
 {
+    /** MotoTrack: channels that reach the customer. Tracker commands and webhooks are not notifications. */
+    private const CUSTOMER_CHANNELS = ['push', 'email', 'sms', 'sharing_email', 'sharing_sms', 'popup', 'sound'];
+
+    /**
+     * MotoTrack: true when this moment is too long ago to notify the customer about it now.
+     * $allowance (seconds) is a delay that is intended, for example an alert that waits to be confirmed.
+     */
+    public static function isLate($time, int $allowance = 0): bool
+    {
+        $maxMinutes = (int) config('tobuli.alert_max_delay_minutes', 15);
+        $stamp = $time ? strtotime((string) $time) : false;
+
+        if ($maxMinutes <= 0 || !$stamp) {
+            return false;
+        }
+
+        return time() - $stamp > $maxMinutes * 60 + $allowance;
+    }
+
+    /**
+     * MotoTrack: a tracker that was out of network sends its stored data later, and the alerts in it are old.
+     * They are still saved (alert report, history) but silent: no push / SMS / email / popup, and not in the
+     * app's notification list.
+     */
+    public function muteLate($events, int $allowance = 0): void
+    {
+        foreach ((array) $events as $event) {
+            if (!$event || !self::isLate($event->time, $allowance)) {
+                continue;
+            }
+
+            $event->silent = true;
+
+            $channels = is_array($event->channels)
+                ? array_diff_key($event->channels, array_flip(self::CUSTOMER_CHANNELS))
+                : [];
+
+            $event->channels = $channels ?: null;
+        }
+    }
+
     /**
      * @param $events array
      */

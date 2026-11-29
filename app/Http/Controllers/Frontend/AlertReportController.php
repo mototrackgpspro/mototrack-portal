@@ -94,11 +94,15 @@ class AlertReportController extends Controller
 
                 if ($search !== '') {
                     $like = '%' . str_replace(['%', '_'], ['\%', '\_'], $search) . '%';
-                    $matchIds = $allDevices->filter(function ($d) use ($search) {
-                        $s = strtolower($search);
-                        return str_contains(strtolower((string) $d->name), $s)
-                            || str_contains(strtolower((string) $d->plate_number), $s)
-                            || str_contains(strtolower((string) $d->imei), $s);
+                    // spaces and dashes are ignored: "11-0392" finds "CM BA 11- 0392"
+                    $plain = function ($value) {
+                        return strtolower(preg_replace('/[\s\-]+/', '', (string) $value));
+                    };
+                    $needle = $plain($search);
+                    $matchIds = $allDevices->filter(function ($d) use ($needle, $plain) {
+                        return $needle !== '' && (str_contains($plain($d->name), $needle)
+                            || str_contains($plain($d->plate_number), $needle)
+                            || str_contains($plain($d->imei), $needle));
                     })->pluck('id')->all();
 
                     $sub->where(function ($q) use ($like, $matchIds) {
