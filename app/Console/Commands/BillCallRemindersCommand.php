@@ -9,18 +9,20 @@ use Tobuli\Helpers\SMS\CustomerSmsRecipients;
 use Tobuli\Services\FcmService;
 
 /**
- * Due bill reminder calls in the MotoTrack app (runs once a day at 6 PM Bangladesh time, see Kernel).
+ * Due bill reminder calls in the MotoTrack app (6 PM and 9 PM Bangladesh time, see Kernel):
+ *  - 1 day before the bill day: 1 call (6 PM)
+ *  - on the bill day and after it: 2 calls a day (6 PM and 9 PM)
  *
- * ONE call per customer account per day, not one per device: all of the account's devices that are due that day are
- * covered by the same call (a customer with 80 devices of which 10 expire today gets one call for those 10).
+ * ONE call per customer account at each of these times, not one per device: all of the account's devices that are due
+ * are covered by the same call (a customer with 80 devices of which 10 expire today gets one call for those 10).
  * The app rings like an incoming call (same screen as the power cut call alert) and plays one of three recorded
  * messages:
  *  - bill_today:  the expiry date is today
  *  - bill_after:  1, 2 and 3 days after the expiry date (still unpaid)
- *  - bill_before: 1, 2 and 3 days before the expiry date
+ *  - bill_before: 1 day before the expiry date
  * When an account has devices in several of these stages, the most urgent one is called (today, then overdue, then
  * upcoming). Paying moves the expiry date forward, so the device drops out and the calls stop.
- * One call per account + day (Cache::add), so a second run on the same day does not call again.
+ * One call per account + day + call time (Cache::add), so a second run for the same time does not call again.
  */
 class BillCallRemindersCommand extends Command
 {
@@ -29,15 +31,21 @@ class BillCallRemindersCommand extends Command
         {--stage=today : TEST: before | today | after}
         {--user= : TEST: only this user id (any account, also admin), instead of the device\'s customers}';
 
-    protected $description = 'Due bill reminder calls in the app: 3 days before, on and 3 days after the expiry date';
+    protected $description = 'Due bill reminder calls in the app: 1 day before, on and 3 days after the expiry date';
 
     const TIMEZONE = 'Asia/Dhaka';
 
-    /** Hour (BD time) of the daily call. Keep in step with the schedule in Kernel. */
-    const CALL_HOURS = [18];
+    /** Hours (BD time) of the calls. Keep in step with the schedule in Kernel. */
+    const CALL_HOURS = [18, 21];
 
-    /** Days before / after the expiry date that get calls. */
-    const DAYS_AROUND = 3;
+    /** The second call of the day: only for the bill day and after it, not before. */
+    const SECOND_CALL_HOUR = 21;
+
+    /** Days before the expiry date that get calls. */
+    const DAYS_BEFORE = 1;
+
+    /** Days after the expiry date that get calls. */
+    const DAYS_AFTER = 3;
 
     public function handle(FcmService $fcm)
     {
@@ -53,6 +61,8 @@ class BillCallRemindersCommand extends Command
         }
 
         $today = $now->copy()->startOfDay();
+        // which of the two calls this run is (a manual --any-time run counts as the latest one reached)
+        $slot = $now->hour >= self::SECOND_CALL_HOUR ? self::SECOND_CALL_HOUR : self::CALL_HOURS[0];
 
         $devices = Device::with('users.fcmTokens')
             ->where('active', 1)
@@ -60,8 +70,8 @@ class BillCallRemindersCommand extends Command
             ->where('expiration_date', '!=', '0000-00-00 00:00:00')
             ->where('expiration_date', '!=', '0000-00-00')
             ->whereBetween('expiration_date', [
-                $this->dbTime($today->copy()->subDays(self::DAYS_AROUND)),
-                $this->dbTime($today->copy()->addDays(self::DAYS_AROUND)->endOfDay()),
+                $this->dbTime($today->copy()->subDays(self::DAYS_AFTER)),
+                $this->dbTime($today->copy()->addDays(self::DAYS_BEFORE)->endOfDay()),
             ])
             ->get();
 
@@ -75,6 +85,11 @@ class BillCallRemindersCommand extends Command
 
             if (!$stage) {
                 $this->debug("$tag -> SKIP: not in the call days");
+                continue;
+            }
+
+            if ($slot === self::SECOND_CALL_HOUR && $stage['type'] === 'bill_before') {
+                $this->debug("$tag -> SKIP: before the bill day there is only one call a day");
                 continue;
             }
 
@@ -102,16 +117,16 @@ class BillCallRemindersCommand extends Command
             $dueItems = array_values(array_filter($group['items'], function ($item) use ($type) {
                 return $item['stage']['type'] === $type;
             }));
-            $key = "bill_call:{$user->id}:{$today->format('Y-m-d')}";
+            $key = "bill_call:{$user->id}:{$today->format('Y-m-d')}:{$slot}";
 
             if ($this->option('dry-run')) {
                 $this->debug("User #{$userId} -> WOULD CALL once ({$type}) for " . count($dueItems) . ' device(s)');
                 continue;
             }
 
-            // add() is false when this account was already called today: no duplicate calls
+            // add() is false when this account already got this call: no duplicate calls
             if (!Cache::add($key, 1, now()->addDay())) {
-                $this->debug("User #{$userId} -> SKIP: already called today");
+                $this->debug("User #{$userId} -> SKIP: already called at this time today");
                 continue;
             }
 
@@ -137,7 +152,7 @@ class BillCallRemindersCommand extends Command
     private function testCall(FcmService $fcm): int
     {
         $device = Device::with('users.fcmTokens')->find((int) $this->option('test-device'));
-        $stage = $this->stage(['before' => 3, 'today' => 0, 'after' => -1][$this->option('stage')] ?? 99);
+        $stage = $this->stage(['before' => 1, 'today' => 0, 'after' => -1][$this->option('stage')] ?? 99);
 
         if (!$device || !$stage) {
             $this->error('Unknown device id, or --stage is not before / today / after.');
@@ -168,14 +183,14 @@ class BillCallRemindersCommand extends Command
     /** The stage for the days left until the expiry date, or null when no call is due. */
     private function stage(int $daysLeft): ?array
     {
-        if ($daysLeft >= 1 && $daysLeft <= self::DAYS_AROUND) {
+        if ($daysLeft >= 1 && $daysLeft <= self::DAYS_BEFORE) {
             $due = $daysLeft === 1 ? 'tomorrow' : "in {$daysLeft} days";
             return ['type' => 'bill_before', 'title' => "bill due {$due}", 'message' => "Your bill is due {$due}. Please renew to keep tracking."];
         }
         if ($daysLeft === 0) {
             return ['type' => 'bill_today', 'title' => 'bill due today', 'message' => 'Your bill is due today. Please pay now.'];
         }
-        if ($daysLeft < 0 && $daysLeft >= -self::DAYS_AROUND) {
+        if ($daysLeft < 0 && $daysLeft >= -self::DAYS_AFTER) {
             return ['type' => 'bill_after', 'title' => 'bill overdue', 'message' => 'Your bill is overdue. Please pay immediately.'];
         }
 

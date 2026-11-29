@@ -191,10 +191,11 @@ class Kernel extends ConsoleKernel {
             ->everyFiveMinutes()
             ->withoutOverlapping();
 
-        // MotoTrack: due bill reminder call in the app, once a day at 6 PM Bangladesh time (one call per account)
+        // MotoTrack: due bill reminder calls in the app at 6 PM and 9 PM Bangladesh time (one per account each time;
+        // before the bill day only the 6 PM one, see BillCallRemindersCommand)
         $schedule
             ->command('devices:bill_call_reminders')
-            ->cron('0 18 * * *')
+            ->cron('0 18,21 * * *')
             ->timezone('Asia/Dhaka')
             ->withoutOverlapping();
 
