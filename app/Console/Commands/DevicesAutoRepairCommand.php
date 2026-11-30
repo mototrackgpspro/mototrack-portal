@@ -24,6 +24,8 @@ use Tobuli\Services\PermissionService;
  * not connected), so a tracker that had already been standing still for --sleep-minutes at its last GPS location is
  * treated as "GPS sleeping" and skipped. Only a GPS that stopped while the vehicle was moving (or had just stopped) is repaired.
  * A tracker is repaired at most once per --cooldown hours, and at most --limit trackers per run (SMS cost).
+ * After --max-attempts restarts with no new GPS location since, it gets no more SMS (it needs a person to check it).
+ * The count starts again by itself when the tracker sends a new GPS location. SMS the gateway failed to send do not count.
  * Every send is shown in the Device Activation report (source "Auto repair").
  *
  *   php artisan devices:auto_repair --dry-run     list what would be sent, send nothing
@@ -36,6 +38,7 @@ class DevicesAutoRepairCommand extends Command
         {--minutes=30 : no new GPS location for this many minutes}
         {--cooldown=6 : hours before the same tracker is repaired again}
         {--limit=30 : most trackers repaired in one run}
+        {--max-attempts=3 : stop after this many restart SMS with no new GPS location since}
         {--include-ignition-off : also repair trackers whose ignition is off or unknown}
         {--sleep-minutes=20 : standing still this long at the last GPS location = GPS sleep (SENDS,30#), not a fault}
         {--dry-run : only list the trackers, send nothing}';
@@ -48,6 +51,7 @@ class DevicesAutoRepairCommand extends Command
         $cooldown = max(1, (int) $this->option('cooldown'));
         $limit    = max(1, (int) $this->option('limit'));
         $dryRun   = (bool) $this->option('dry-run');
+        $maxAttempts = max(1, (int) $this->option('max-attempts'));
 
         // MotoTrack: AUTO_REPAIR_ENABLED=false in .env = this server never sends repair SMS (e.g. Server 2).
         // Not set = enabled, as before. --dry-run still works to see what would be sent.
@@ -70,6 +74,7 @@ class DevicesAutoRepairCommand extends Command
         $withActiveCustomer = $this->devicesWithActiveCustomer($devices->pluck('id')->all());
 
         $candidates = [];
+        $stopped = [];
         $skipped = ['ignition_off' => 0, 'cooldown' => 0, 'inactive_user' => 0, 'gps_sleep' => 0];
 
         foreach ($devices as $device) {
@@ -119,6 +124,13 @@ class DevicesAutoRepairCommand extends Command
                 continue;
             }
 
+            // restarted --max-attempts times and still no new GPS: more SMS would only cost money
+            if ($this->failedAttempts($device->id, $gpsStamp) >= $maxAttempts) {
+                $stopped[] = sprintf('#%d %s (SIM %s, last GPS %s)',
+                    $device->id, $device->name, $device->sim_number, $gpsTime ?: 'never');
+                continue;
+            }
+
             $candidates[] = $device;
         }
 
@@ -126,6 +138,15 @@ class DevicesAutoRepairCommand extends Command
             '%d tracker(s) connected with no GPS for %d+ min (skipped: %d without an active customer, %d parked / GPS sleeping, %d ignition off/unknown, %d repaired in the last %dh)',
             count($candidates), $minutes, $skipped['inactive_user'], $skipped['gps_sleep'], $skipped['ignition_off'], $skipped['cooldown'], $cooldown
         ));
+
+        if ($stopped) {
+            $this->line(sprintf('%d tracker(s) stopped: %d restart SMS and still no new GPS (check them by hand)', count($stopped), $maxAttempts));
+            if ($dryRun) {
+                foreach ($stopped as $line) {
+                    $this->line('[stopped] ' . $line);
+                }
+            }
+        }
 
         if (! $candidates) {
             return self::SUCCESS;
@@ -240,6 +261,25 @@ class DevicesAutoRepairCommand extends Command
             ->flip()
             ->map(function () { return true; })
             ->all();
+    }
+
+    /** Auto repair SMS sent since the tracker's last GPS location ($gpsStamp 0 = it never had one) */
+    private function failedAttempts(int $deviceId, int $gpsStamp): int
+    {
+        if (! DeviceActivationLog::ensureTable()) {
+            return 0;
+        }
+
+        $query = DB::table(DeviceActivationLog::TABLE)
+            ->where('source', self::SOURCE)
+            ->where('device_id', $deviceId)
+            ->where('status', '!=', 'failed');
+
+        if ($gpsStamp > 0) {
+            $query->where('created_at', '>', date('Y-m-d H:i:s', $gpsStamp));
+        }
+
+        return $query->count();
     }
 
     private function admin(): ?User
