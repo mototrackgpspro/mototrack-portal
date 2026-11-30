@@ -23,12 +23,12 @@ class DeviceDistanceTotals
             return $result;
         }
 
-        $todayStart = \Formatter::time()->reverse(
-            \Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d') . ' 00:00:00'
+        $todayStart = \App\Support\ReportTime::from(
+            \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'Y-m-d') . ' 00:00:00'
         );
 
         $install = $this->installationDate($device);
-        $since   = $install ? \Formatter::time()->reverse($install . ' 00:00:00') : null;
+        $since   = $install ? \App\Support\ReportTime::from($install . ' 00:00:00') : null;
 
         try {
             $today = (float) $device->positions()
@@ -65,7 +65,7 @@ class DeviceDistanceTotals
             $result['total_since']  = $install;
             $result['total_source'] = 'installation_date';
         } elseif ($before['first']) {
-            $result['total_since']  = \Formatter::time()->convert($before['first'], 'Y-m-d');
+            $result['total_since']  = \App\Support\ReportTime::show($before['first'], 'Y-m-d');
             $result['total_source'] = 'first_position';
         }
 

@@ -991,7 +991,8 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
     {
         $odometer = $this->getOdometerSensor();
 
-        $query = $this->positions()->whereBetween('time', [$dateFrom, $dateTo])->limit(1);
+        $query = $this->positions()->where('time', '>=', $dateFrom)
+            ->where('time', '<=', $dateTo)->limit(1);
 
         if ( ! is_null($odometer) && $odometer->shown_value_by != 'virtual_odometer') {
             $query->where('sensors_values', 'like', '%'.$odometer->id.'%');

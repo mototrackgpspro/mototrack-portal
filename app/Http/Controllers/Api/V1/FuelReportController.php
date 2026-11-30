@@ -40,11 +40,11 @@ class FuelReportController extends Controller
         try {
             $from = request('date_from')
                 ? Carbon::parse(request('date_from'))
-                : Carbon::parse(Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d'))->startOfDay();
+                : Carbon::parse(\App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'Y-m-d'))->startOfDay();
 
             $to = request('date_to')
                 ? Carbon::parse(request('date_to'))
-                : Carbon::parse(Formatter::time()->convert(date('Y-m-d H:i:s')));
+                : Carbon::parse(\App\Support\ReportTime::show(date('Y-m-d H:i:s')));
         } catch (\Exception $e) {
             return $this->error('Invalid date_from or date_to. Use the format Y-m-d H:i.');
         }
@@ -52,6 +52,11 @@ class FuelReportController extends Controller
         // a date without a time means the whole day
         if (request('date_to') && preg_match('/^\d{4}-\d{2}-\d{2}$/', trim(request('date_to')))) {
             $to->endOfDay();
+        }
+
+        // an end time without seconds includes that whole minute (23:59 = until 23:59:59)
+        if (request('date_to') && preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{1,2}:\d{2}$/', trim(request('date_to')))) {
+            $to->second(59);
         }
 
         if ($to->lt($from)) {
@@ -62,8 +67,8 @@ class FuelReportController extends Controller
             return $this->error('The period can not be longer than ' . self::MAX_DAYS . ' days.');
         }
 
-        $fromUtc = Formatter::time()->reverse($from->format('Y-m-d H:i:s'));
-        $toUtc   = Formatter::time()->reverse($to->format('Y-m-d H:i:s'));
+        $fromUtc = \App\Support\ReportTime::from($from->format('Y-m-d H:i:s'));
+        $toUtc   = \App\Support\ReportTime::from($to->format('Y-m-d H:i:s'));
 
         // ---------------------------------------------------------------- vehicles
         $search     = trim((string) request('search_phrase', request('search', '')));

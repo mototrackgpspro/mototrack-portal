@@ -79,7 +79,8 @@ class FlowPerHourRateReport extends DeviceReport
 
         try {
             $positions = $device->positions()
-                ->whereBetween('time', [$this->date_from, $this->date_to])
+                ->where('time', '>=', $this->date_from)
+                ->where('time', '<=', $this->date_to)
                 ->cursor();
 
             foreach ($positions as $position) {

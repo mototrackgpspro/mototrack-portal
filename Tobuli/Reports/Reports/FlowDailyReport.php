@@ -145,7 +145,8 @@ class FlowDailyReport extends DeviceReport
             $engineHoursAttr = $this->getDeviceEngineHoursAttribute($device);
 
             $positions = $device->positions()
-                ->whereBetween('time', [$this->date_from, $this->date_to])
+                ->where('time', '>=', $this->date_from)
+                ->where('time', '<=', $this->date_to)
                 ->cursor();
 
             foreach ($positions as $position) {
@@ -250,7 +251,8 @@ class FlowDailyReport extends DeviceReport
     {
         $positions = $device->positions()
             ->orderliness('asc')
-            ->whereBetween('time', [$this->date_from, $this->date_to])
+            ->where('time', '>=', $this->date_from)
+            ->where('time', '<=', $this->date_to)
             ->limit(1000)
             ->cursor();
 

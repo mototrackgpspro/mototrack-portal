@@ -119,7 +119,8 @@ class PaymentReportController extends Controller
         }
 
         if ($range !== 'all') {
-            $query->whereBetween('orders.paid_at', [$rangeFrom, $rangeTo]);
+            $query->where('orders.paid_at', '>=', $rangeFrom)
+                ->where('orders.paid_at', '<=', $rangeTo);
         }
 
         // admin sees every payment (and can pick a customer); other users see the payments for their own devices
@@ -278,7 +279,8 @@ class PaymentReportController extends Controller
         }
 
         if ($range !== 'all') {
-            $query->whereBetween('atp.paid_at', [$rangeFrom, $rangeTo]);
+            $query->where('atp.paid_at', '>=', $rangeFrom)
+                ->where('atp.paid_at', '<=', $rangeTo);
         }
 
         // a customer only sees the payments of his own devices

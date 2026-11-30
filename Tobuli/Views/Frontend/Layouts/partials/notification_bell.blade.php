@@ -330,3 +330,5 @@
     else init();
 })();
 </script>
+
+@include('Frontend.Layouts.partials.sms_balance')

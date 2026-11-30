@@ -53,7 +53,8 @@ class SentCommandsReport extends DeviceReport
     {
         $query =  SentCommand::with(['user', 'template'])
             ->where('device_imei', $device->imei)
-            ->whereBetween('created_at', [$this->date_from, $this->date_to]);
+            ->where('created_at', '>=', $this->date_from)
+            ->where('created_at', '<=', $this->date_to);
 
         if ( ! empty($this->parameters['status']))
             $query->where('status', $this->parameters['status'] == self::STATUS_SENT ? 1 : 0);

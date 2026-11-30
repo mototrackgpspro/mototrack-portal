@@ -87,6 +87,13 @@ return [
         'key' => env('AMAR_TEAM_SUPPORT_KEY'),
     ],
 
+    // SMS balance shown to admins in the top bar (SmsBalanceController). No key = no badge.
+    'sms_balance' => [
+        'url' => env('SMS_BALANCE_URL', 'https://api.automas.com.bd/getbalancev3'),
+        'key' => env('SMS_BALANCE_API_KEY'),
+        'low' => env('SMS_BALANCE_LOW', 100),   // red below this, green from this value up
+    ],
+
     'nominatims' => [
         'http://65.108.17.98',
         'http://65.108.17.101'

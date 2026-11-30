@@ -54,7 +54,7 @@ class DistanceReportController extends Controller
             $limit = 10;
 
         // ---- range in the user's time zone (default: the whole current month) ----
-        $today      = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d');
+        $today      = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'Y-m-d');
         $monthParam = request('month');
 
         if ($monthParam && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $monthParam) && !request()->has('from_day')) {
@@ -81,8 +81,8 @@ class DistanceReportController extends Controller
             $fromDay = $toDay->copy()->subDays($maxDays - 1);
         }
 
-        $utcFrom = \Formatter::time()->reverse($fromDay->format('Y-m-d') . ' ' . $fromTime . ':00');
-        $utcTo   = \Formatter::time()->reverse($toDay->format('Y-m-d') . ' ' . $toTime . ':59');
+        $utcFrom = \App\Support\ReportTime::from($fromDay->format('Y-m-d') . ' ' . $fromTime . ':00');
+        $utcTo   = \App\Support\ReportTime::from($toDay->format('Y-m-d') . ' ' . $toTime . ':59');
 
         // columns: every date in the range
         $dates = [];
@@ -159,7 +159,7 @@ class DistanceReportController extends Controller
                 }
 
                 foreach ($rows ?? [] as $hour => $km) {
-                    $local = \Formatter::time()->convert($hour, 'Y-m-d');
+                    $local = \App\Support\ReportTime::show($hour, 'Y-m-d');
                     if (!isset($dayTotals[$local])) continue;
                     $dayKm[$local] = ($dayKm[$local] ?? 0) + (float) $km;
                 }
@@ -210,7 +210,7 @@ class DistanceReportController extends Controller
         $days       = $dates;
         $daysCount  = count($dates);
         $devicesList = $allDevices;
-        $generatedAt = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i');
 
         return view('admin::Reports.monthly')->with(compact(
             'devices', 'totals', 'daysCount', 'days', 'month', 'monthStart', 'items', 'devicesList', 'selectedDevice',
@@ -250,7 +250,7 @@ class DistanceReportController extends Controller
             $limit = 25;
 
         // ---- dates in the user's time zone: "date" (from) and optional "to_date" ----
-        $today  = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d');
+        $today  = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'Y-m-d');
         $date   = $this->validYmd(request('date')) ?: $today;
         $toDate = $this->validYmd(request('to_date')) ?: $date;
 
@@ -277,8 +277,8 @@ class DistanceReportController extends Controller
         $winFromHour = (int) substr($winFrom, 0, 2);
         $winToHour   = $winTo === '23:59' ? 24 : (int) substr($winTo, 0, 2);
 
-        $utcFrom = \Formatter::time()->reverse($date . ' ' . $winFrom . ':00');
-        $utcTo   = \Formatter::time()->reverse($toDate . ' ' . $winTo . ($winTo === '23:59' ? ':59' : ':00'));
+        $utcFrom = \App\Support\ReportTime::from($date . ' ' . $winFrom . ':00');
+        $utcTo   = \App\Support\ReportTime::from($toDate . ' ' . $winTo . ($winTo === '23:59' ? ':59' : ':00'));
 
         $allDevices = $this->user->accessibleDevices()
             ->get(['id', 'name', 'plate_number', 'traccar_device_id'])
@@ -328,7 +328,7 @@ class DistanceReportController extends Controller
                 $mn = round((float) $row->mn, 2);
                 if ($mx == 0 && $mn == 0) continue;
 
-                $key  = \Formatter::time()->convert($row->h, 'Y-m-d H:00:00');
+                $key  = \App\Support\ReportTime::show($row->h, 'Y-m-d H:00:00');
                 $hour = (int) substr($key, 11, 2);
                 if ($hour < $winFromHour || $hour >= $winToHour) continue;
 
@@ -379,7 +379,7 @@ class DistanceReportController extends Controller
         $devicesCount = $devicesList->count();
         $from = $date . ' ' . $winFrom;
         $to   = $toDate . ' ' . $winTo;
-        $generatedAt = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i');
 
         return view('admin::Reports.hourly')->with(compact(
             'items', 'hourKeys', 'hours', 'totals', 'from', 'to', 'devicesList', 'selectedDevice', 'sumKm', 'devicesCount',
@@ -397,7 +397,7 @@ class DistanceReportController extends Controller
             $limit = 25;
 
         // ---- dates in the user's time zone: "date" (from) and optional "to_date" ----
-        $today  = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d');
+        $today  = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'Y-m-d');
         $date   = $this->validYmd(request('date')) ?: $today;
         $toDate = $this->validYmd(request('to_date')) ?: $date;
 
@@ -424,8 +424,8 @@ class DistanceReportController extends Controller
         $fromTime = $winFrom;
         $toTime   = $winTo;
 
-        $utcFrom = \Formatter::time()->reverse($date . ' ' . $winFrom . ':00');
-        $utcTo   = \Formatter::time()->reverse($toDate . ' ' . $winTo . ($winTo === '23:59' ? ':59' : ':00'));
+        $utcFrom = \App\Support\ReportTime::from($date . ' ' . $winFrom . ':00');
+        $utcTo   = \App\Support\ReportTime::from($toDate . ' ' . $winTo . ($winTo === '23:59' ? ':59' : ':00'));
 
         // one row per minute for a single day, per 10 minutes up to a week, per hour for longer ranges
         $days = Carbon::parse($date)->diffInDays(Carbon::parse($toDate)) + 1;
@@ -467,7 +467,7 @@ class DistanceReportController extends Controller
                 continue;
 
             try {
-                $groups = $device->positions()
+                $groups = \App\Support\ReportTime::dailyWindow($device->positions(), $winFrom, $winTo)
                     ->where('valid', '>', 0)
                     ->where('time', '>=', $utcFrom)
                     ->where('time', '<=', $utcTo)
@@ -487,8 +487,8 @@ class DistanceReportController extends Controller
             }
 
             foreach ($groups as $g) {
-                $localStart = \Formatter::time()->convert($g->t_start, 'Y-m-d H:i:s');
-                $localEnd   = \Formatter::time()->convert($g->t_end, 'Y-m-d H:i:s');
+                $localStart = \App\Support\ReportTime::show($g->t_start, 'Y-m-d H:i:s');
+                $localEnd   = \App\Support\ReportTime::show($g->t_end, 'Y-m-d H:i:s');
 
                 $minuteOfDay = (int) substr($localStart, 11, 2) * 60 + (int) substr($localStart, 14, 2);
                 if ($minuteOfDay < $winFromMin || $minuteOfDay > $winToMin) continue;
@@ -588,7 +588,7 @@ class DistanceReportController extends Controller
             return $row;
         }));
 
-        $generatedAt = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i');
 
         return view('admin::Reports.location')->with(compact(
             'items', 'date', 'fromTime', 'toTime', 'devicesList', 'selectedDevice',
@@ -602,7 +602,7 @@ class DistanceReportController extends Controller
         $deviceId = (int) request('device_id', 0);
 
         // ---- dates in the user's time zone: "date" (from) and optional "to_date" ----
-        $today    = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d');
+        $today    = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'Y-m-d');
         $date     = $this->validYmd(request('date')) ?: $today;
         $toDate   = $this->validYmd(request('to_date')) ?: $date;
 
@@ -651,8 +651,8 @@ class DistanceReportController extends Controller
         $windows = [];
         for ($d = Carbon::parse($date); $d->format('Y-m-d') <= $toDate; $d->addDay()) {
             $day   = $d->format('Y-m-d');
-            $start = strtotime(\Formatter::time()->reverse($day . ' ' . $winFrom . ':00'));
-            $end   = strtotime(\Formatter::time()->reverse($day . ' ' . $winTo . ($winTo === '23:59' ? ':59' : ':00')));
+            $start = strtotime(\App\Support\ReportTime::from($day . ' ' . $winFrom . ':00'));
+            $end   = strtotime(\App\Support\ReportTime::from($day . ' ' . $winTo . ($winTo === '23:59' ? ':59' : ':00')));
             $end   = min($end, $nowTs);
             if ($end > $start) {
                 $windows[] = [$start, $end];
@@ -747,8 +747,8 @@ class DistanceReportController extends Controller
                         $segments[] = [
                             'vehicle'  => $vehicleName,
                             'status'   => $m[0],
-                            'from'     => \Formatter::time()->convert(date('Y-m-d H:i:s', $m[1]), 'Y-m-d H:i:s'),
-                            'to'       => \Formatter::time()->convert(date('Y-m-d H:i:s', $m[2]), 'Y-m-d H:i:s'),
+                            'from'     => \App\Support\ReportTime::show(date('Y-m-d H:i:s', $m[1]), 'Y-m-d H:i:s'),
+                            'to'       => \App\Support\ReportTime::show(date('Y-m-d H:i:s', $m[2]), 'Y-m-d H:i:s'),
                             'duration' => $duration,
                         ];
                     }
@@ -782,7 +782,7 @@ class DistanceReportController extends Controller
         }
         unset($t);
 
-        $generatedAt = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i');
 
         return view('admin::Reports.objects')->with(compact(
             'items', 'devicesList', 'allDevices', 'selectedDevice', 'deviceId', 'search',
@@ -798,7 +798,7 @@ class DistanceReportController extends Controller
         if ($limit < 1 || $limit > 1000) $limit = 25;
 
         // ---- range in the user's time zone; default: last 7 days (fast). Old ?month=YYYY-MM links still work ----
-        $today = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d');
+        $today = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'Y-m-d');
         $month = request('month');
 
         if (!request()->filled('start_date') && $month && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
@@ -821,8 +821,8 @@ class DistanceReportController extends Controller
         $startTime = $this->monthlyTime('start_time', '00:00');
         $endTime   = $this->monthlyTime('end_time', '23:59');
 
-        $utcFrom = \Formatter::time()->reverse($startDate . ' ' . $startTime . ':00');
-        $utcTo   = \Formatter::time()->reverse($endDate . ' ' . $endTime . ':59');
+        $utcFrom = \App\Support\ReportTime::from($startDate . ' ' . $startTime . ':00');
+        $utcTo   = \App\Support\ReportTime::from($endDate . ' ' . $endTime . ':59');
 
         $devicesList = $this->user->accessibleDevices()->get(['id', 'name', 'plate_number', 'traccar_device_id'])
             ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
@@ -857,8 +857,8 @@ class DistanceReportController extends Controller
 
             $byDay = [];
             foreach ($hours as $h) {
-                $start = \Formatter::time()->convert($h->start_time, 'Y-m-d H:i:s');
-                $end   = \Formatter::time()->convert($h->end_time, 'Y-m-d H:i:s');
+                $start = \App\Support\ReportTime::show($h->start_time, 'Y-m-d H:i:s');
+                $end   = \App\Support\ReportTime::show($h->end_time, 'Y-m-d H:i:s');
                 $day   = substr($start, 0, 10);
 
                 if (!isset($byDay[$day])) {
@@ -899,7 +899,7 @@ class DistanceReportController extends Controller
         $periodDays  = Carbon::parse($startDate)->diffInDays(Carbon::parse($endDate)) + 1;
         $month       = substr($startDate, 0, 7);
         $months      = [];
-        $generatedAt = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i');
         $distanceTotals = $selectedDevice ? app(\Tobuli\Services\DeviceDistanceTotals::class)->forDevice($selectedDevice) : null;
 
         return view('admin::Reports.daily')->with(compact(
@@ -919,7 +919,7 @@ class DistanceReportController extends Controller
             $limit = 25;
 
         // ---- dates in the user's time zone: "date" (from) and optional "to_date" ----
-        $today  = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d');
+        $today  = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'Y-m-d');
         $date   = $this->validYmd(request('date')) ?: $today;
         $toDate = $this->validYmd(request('to_date')) ?: $date;
 
@@ -946,8 +946,8 @@ class DistanceReportController extends Controller
         $fromTime = $winFrom;
         $toTime   = $winTo;
 
-        $utcFrom = \Formatter::time()->reverse($date . ' ' . $winFrom . ':00');
-        $utcTo   = \Formatter::time()->reverse($toDate . ' ' . $winTo . ($winTo === '23:59' ? ':59' : ':00'));
+        $utcFrom = \App\Support\ReportTime::from($date . ' ' . $winFrom . ':00');
+        $utcTo   = \App\Support\ReportTime::from($toDate . ' ' . $winTo . ($winTo === '23:59' ? ':59' : ':00'));
 
         // grouping: 1 minute for one day, 10 minutes up to a week, 1 hour for longer ranges
         $days = Carbon::parse($date)->diffInDays(Carbon::parse($toDate)) + 1;
@@ -991,7 +991,7 @@ class DistanceReportController extends Controller
                 continue;
 
             try {
-                $groups = $device->positions()
+                $groups = \App\Support\ReportTime::dailyWindow($device->positions(), $winFrom, $winTo)
                     ->where('valid', '>', 0)
                     ->where('time', '>=', $utcFrom)
                     ->where('time', '<=', $utcTo)
@@ -1008,9 +1008,9 @@ class DistanceReportController extends Controller
             }
 
             foreach ($groups as $g) {
-                $localStart = \Formatter::time()->convert($g->t_start, 'Y-m-d H:i:s');
-                $localEnd   = \Formatter::time()->convert($g->t_end, 'Y-m-d H:i:s');
-                $bucket     = \Formatter::time()->convert($g->b, 'Y-m-d H:i');
+                $localStart = \App\Support\ReportTime::show($g->t_start, 'Y-m-d H:i:s');
+                $localEnd   = \App\Support\ReportTime::show($g->t_end, 'Y-m-d H:i:s');
+                $bucket     = \App\Support\ReportTime::show($g->b, 'Y-m-d H:i');
 
                 // keep only buckets inside the daily time window
                 $minuteOfDay = (int) substr($localStart, 11, 2) * 60 + (int) substr($localStart, 14, 2);
@@ -1100,7 +1100,7 @@ class DistanceReportController extends Controller
             ['path' => Paginator::resolveCurrentPath(), 'query' => request()->query()]
         );
 
-        $generatedAt = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i');
 
         return view('admin::Reports.speed')->with(compact(
             'items', 'devicesList', 'selectedDevice', 'date', 'fromTime', 'toTime', 'chartData',
@@ -1118,7 +1118,7 @@ class DistanceReportController extends Controller
         // When the server clock/database already run in local time (e.g. Asia/Dhaka), the stored
         // position times are local too, so the user offset must not be added a second time.
         $tripLocal = date_default_timezone_get() !== 'UTC';
-        $today   = $tripLocal ? date('Y-m-d') : \Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d');
+        $today   = $tripLocal ? date('Y-m-d') : \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'Y-m-d');
         $oldDate = $this->validYmd(request('date'));
         $defDay  = Carbon::parse($oldDate ?: $today)->startOfDay();
 
@@ -1139,8 +1139,8 @@ class DistanceReportController extends Controller
         $utcFrom = $fromDay->format('Y-m-d') . ' ' . $fromTime . ':00';
         $utcTo   = $toDay->format('Y-m-d') . ' ' . $toTime . ':59';
         if (!$tripLocal) {
-            $utcFrom = \Formatter::time()->reverse($utcFrom);
-            $utcTo   = \Formatter::time()->reverse($utcTo);
+            $utcFrom = \App\Support\ReportTime::from($utcFrom);
+            $utcTo   = \App\Support\ReportTime::from($utcTo);
         }
 
         $allDevices = $this->user->accessibleDevices()->get(['id', 'name', 'plate_number', 'traccar_device_id'])
@@ -1199,8 +1199,8 @@ class DistanceReportController extends Controller
             $sRow['to']   = $this->cachedTripAddress($sRow['to_lat'], $sRow['to_lng']);
             // show times in the user's time zone (already local when the server runs in local time)
             if (!$tripLocal) {
-                $sRow['start_time'] = \Formatter::time()->convert($sRow['start_time'], 'Y-m-d H:i:s');
-                $sRow['end_time']   = \Formatter::time()->convert($sRow['end_time'], 'Y-m-d H:i:s');
+                $sRow['start_time'] = \App\Support\ReportTime::show($sRow['start_time'], 'Y-m-d H:i:s');
+                $sRow['end_time']   = \App\Support\ReportTime::show($sRow['end_time'], 'Y-m-d H:i:s');
             }
         }
         unset($sRow);
@@ -1222,7 +1222,7 @@ class DistanceReportController extends Controller
         ];
 
         $date = $fromDay->format('Y-m-d');
-        $generatedAt = $tripLocal ? date('d M Y H:i') : \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = $tripLocal ? date('d M Y H:i') : \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i');
 
         return view('admin::Reports.trip')->with(compact(
             'items', 'devicesList', 'selectedDevice', 'date', 'allDevices', 'search', 'filter', 'today', 'summary', 'generatedAt'
@@ -1439,7 +1439,7 @@ class DistanceReportController extends Controller
         if (!in_array($range, ['all', 'today', 'yesterday', 'last7', 'custom']))
             $range = 'all';
 
-        $today = Carbon::parse(\Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d'));
+        $today = Carbon::parse(\App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'Y-m-d'));
 
         switch ($range) {
             case 'today':
@@ -1466,8 +1466,8 @@ class DistanceReportController extends Controller
         $rangeFromTs = null;
         $rangeToTs   = null;
         if ($range !== 'all') {
-            $rangeFromTs = strtotime(\Formatter::time()->reverse($fromDate->format('Y-m-d') . ' 00:00:00'));
-            $rangeToTs   = strtotime(\Formatter::time()->reverse($toDate->format('Y-m-d') . ' 23:59:59'));
+            $rangeFromTs = strtotime(\App\Support\ReportTime::from($fromDate->format('Y-m-d') . ' 00:00:00'));
+            $rangeToTs   = strtotime(\App\Support\ReportTime::from($toDate->format('Y-m-d') . ' 23:59:59'));
         }
 
         $timeoutMinutes = (int) settings('main_settings.default_object_online_timeout');
@@ -1571,7 +1571,7 @@ class DistanceReportController extends Controller
             'device_id' => (int) $deviceId,
         ];
 
-        $generatedAt = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i');
 
         return view('admin::Reports.lastlocation')->with(compact(
             'items', 'devicesList', 'search', 'allDevices', 'filter', 'generatedAt'
@@ -1764,7 +1764,7 @@ class DistanceReportController extends Controller
         $summary['stop_time'] = sprintf('%02d:%02d:%02d', intdiv($stopS, 3600), intdiv($stopS % 3600, 60), $stopS % 60);
 
         $selectedDevice = $deviceId ? $allDevices->firstWhere('id', (int) $deviceId) : null;
-        $generatedAt = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i');
         $today = date('Y-m-d');
 
         $page   = Paginator::resolveCurrentPage();
@@ -1800,7 +1800,7 @@ class DistanceReportController extends Controller
         if ($limit < 1 || $limit > 1000) $limit = 25;
 
         // ---- date range (user's time zone). Old links with ?month=YYYY-MM still work. ----
-        $today = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d');
+        $today = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'Y-m-d');
 
         $fromDate = request('from_date');
         $toDate   = request('to_date');
@@ -1824,8 +1824,8 @@ class DistanceReportController extends Controller
             $fromDate = Carbon::parse($toDate)->subDays($maxDays - 1)->format('Y-m-d');
         }
 
-        $utcFrom = \Formatter::time()->reverse($fromDate . ' 00:00:00');
-        $utcTo   = \Formatter::time()->reverse($toDate . ' 23:59:59');
+        $utcFrom = \App\Support\ReportTime::from($fromDate . ' 00:00:00');
+        $utcTo   = \App\Support\ReportTime::from($toDate . ' 23:59:59');
 
         $allDevices = $this->user->accessibleDevices()->with('traccar')
             ->get(['id', 'name', 'plate_number', 'traccar_device_id'])
@@ -1878,7 +1878,7 @@ class DistanceReportController extends Controller
 
                     foreach ($positions as $pos) {
                         $utcTime   = (string) $pos->getAttributes()['time'];
-                        $localTime = \Formatter::time()->convert($utcTime, 'Y-m-d H:i:s');
+                        $localTime = \App\Support\ReportTime::show($utcTime, 'Y-m-d H:i:s');
                         $day       = substr($localTime, 0, 10);
                         $speed     = (float) $pos->speed;
                         $other     = (string) ($pos->getAttributes()['other'] ?? '');
@@ -2028,7 +2028,7 @@ class DistanceReportController extends Controller
             ['path' => Paginator::resolveCurrentPath(), 'query' => request()->query()]
         );
 
-        $generatedAt = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i');
 
         return view('admin::Reports.movement_summary')->with(compact(
             'items', 'devicesList', 'allDevices', 'selectedDevice', 'deviceId', 'search',

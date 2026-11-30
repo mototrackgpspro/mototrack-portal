@@ -83,7 +83,8 @@ class EngineHoursVirtualReport extends DeviceReport
 
             $device->positions()
                 ->orderliness('asc')
-                ->whereBetween('time', [$this->date_from, $this->date_to])
+                ->where('time', '>=', $this->date_from)
+                ->where('time', '<=', $this->date_to)
                 ->chunk(2000, function ($positions) use ($byAttribute) {
                     foreach ($positions as $position)
                         $this->processPosition($position, $byAttribute);
@@ -109,7 +110,8 @@ class EngineHoursVirtualReport extends DeviceReport
     {
         $positions = $device->positions()
             ->orderliness('asc')
-            ->whereBetween('time', [$this->date_from, $this->date_to])
+            ->where('time', '>=', $this->date_from)
+            ->where('time', '<=', $this->date_to)
             ->limit(1000)
             ->get();
 

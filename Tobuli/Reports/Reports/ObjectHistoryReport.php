@@ -70,7 +70,8 @@ class ObjectHistoryReport extends DeviceReport
         try {
             $device->positions()
                 ->orderliness('asc')
-                ->whereBetween('time', [$this->date_from, $this->date_to])
+                ->where('time', '>=', $this->date_from)
+                ->where('time', '<=', $this->date_to)
                 ->chunk(2000,
                     function ($positions) use (& $rows, & $parameters, $sensors) {
                         foreach ($positions as $position) {

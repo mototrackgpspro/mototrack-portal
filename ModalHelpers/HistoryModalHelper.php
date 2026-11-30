@@ -518,10 +518,8 @@ class HistoryModalHelper extends ModalHelper {
 
         try {
             $messages = $device->positions()
-                ->whereBetween('time', [
-                    Formatter::time()->reverse($this->data['from_date'] . ' ' . $this->data['from_time']),
-                    Formatter::time()->reverse($this->data['to_date'] . ' ' . $this->data['to_time'])
-                ])
+                ->where('time', '>=', Formatter::time()->reverse($this->data['from_date'] . ' ' . $this->data['from_time']))
+                ->where('time', '<=', Formatter::time()->reverse($this->data['to_date'] . ' ' . $this->data['to_time']))
                 ->orderBy('time', $sorting)
                 ->orderBy('id', $sorting)
                 ->paginate($limit)

@@ -45,7 +45,8 @@ class EngineHoursCurrentReport extends DeviceReport
         try {
             $device->positions()
                 ->orderliness()
-                ->whereBetween('time', [$this->date_from, $this->date_to])
+                ->where('time', '>=', $this->date_from)
+                ->where('time', '<=', $this->date_to)
                 ->union(
                     $device->positions()
                         ->where('time', '<', $this->date_from)

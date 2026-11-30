@@ -93,6 +93,9 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::get('notifications/bell/count', ['as' => 'notification_bell.count', 'uses' => 'NotificationBellController@count']);
     Route::post('notifications/bell/read', ['as' => 'notification_bell.read', 'uses' => 'NotificationBellController@read']);
 
+    # Header: SMS gateway balance (admins only)
+    Route::get('sms_balance', ['as' => 'sms_balance.show', 'uses' => 'SmsBalanceController@show']);
+
     Route::get('objects/sidebar/groups', ['as' => 'objects.sidebar.groups', 'uses' => 'DevicesSidebarController@groups']);
     Route::get('objects/sidebar/items', ['as' => 'objects.sidebar.items', 'uses' => 'DevicesSidebarController@items']);
     Route::get('objects/sidebar/counts', ['as' => 'objects.sidebar.counts', 'uses' => 'DevicesSidebarController@counts']);

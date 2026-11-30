@@ -62,8 +62,14 @@ class AppendDriveRouteType extends ActionAppend
             ->where('device_id', $device->id)
             ->where(function($query) use ($date_from, $date_to){
                 $query
-                    ->whereBetween('started_at', [$date_from, $date_to])
-                    ->orWhereBetween('ended_at', [$date_from, $date_to]);
+                    ->where(function($query) use ($date_from, $date_to){
+                        $query->where('started_at', '>=', $date_from)
+                            ->where('started_at', '<=', $date_to);
+                    })
+                    ->orWhere(function($query) use ($date_from, $date_to){
+                        $query->where('ended_at', '>=', $date_from)
+                            ->where('ended_at', '<=', $date_to);
+                    });
             })
             ->orderBy('started_at', 'asc')
             ->orderBy('ended_at', 'asc')

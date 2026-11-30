@@ -204,10 +204,8 @@ class Scope
             ->where('entity_type', 'device')
             ->whereIn('entity_id', $deviceIds)
             ->whereNotNull('paid_at')
-            ->whereBetween('paid_at', [
-                now()->startOfMonth()->format('Y-m-d H:i:s'),
-                now()->endOfMonth()->format('Y-m-d H:i:s'),
-            ])
+            ->where('paid_at', '>=', now()->startOfMonth()->format('Y-m-d H:i:s'))
+            ->where('paid_at', '<=', now()->endOfMonth()->format('Y-m-d H:i:s'))
             ->distinct()
             ->pluck('entity_id')->map('intval')->all();
     }

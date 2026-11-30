@@ -32,7 +32,8 @@ class HistoryController extends BaseController
             if ($device && $device->traccar) {
                 try {
                     $rows = $device->positions()
-                        ->whereBetween('time', [$this->toUtc($from), $this->toUtc($to)])
+                        ->where('time', '>=', $this->toUtc($from))
+                        ->where('time', '<=', $this->toUtc($to))
                         ->orderBy('time')
                         ->limit(self::MAX_POINTS + 1)
                         ->get(['latitude', 'longitude', 'speed', 'course', 'time']);
@@ -96,7 +97,8 @@ class HistoryController extends BaseController
 
         $query = Event::query()
             ->whereIn('events.device_id', $deviceIds ?: [0])
-            ->whereBetween('events.time', [$this->toUtc($from), $this->toUtc($to)])
+            ->where('events.time', '>=', $this->toUtc($from))
+            ->where('events.time', '<=', $this->toUtc($to))
             ->orderBy('events.time', 'desc')
             ->orderBy('events.id', 'desc');
 
@@ -109,7 +111,8 @@ class HistoryController extends BaseController
             $q->from('events')
                 ->selectRaw('MIN(id)')
                 ->whereIn('device_id', $deviceIds ?: [0])
-                ->whereBetween('time', [$this->toUtc($from), $this->toUtc($to)])
+                ->where('time', '>=', $this->toUtc($from))
+                ->where('time', '<=', $this->toUtc($to))
                 ->groupBy('device_id', 'type', 'time', 'message');
         });
 

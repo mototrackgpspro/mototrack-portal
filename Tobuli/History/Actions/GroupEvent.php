@@ -62,7 +62,8 @@ class GroupEvent extends ActionGroup
             return;
 
         $this->events = Event::userAccessible(getActingUser())
-            ->whereBetween('time', [$this->history->getDateFrom(), $this->history->getDateTo()])
+            ->where('time', '>=', $this->history->getDateFrom())
+            ->where('time', '<=', $this->history->getDateTo())
             ->where('device_id', $this->getDevice()->id)
             ->get()
             ->sortBy('time');

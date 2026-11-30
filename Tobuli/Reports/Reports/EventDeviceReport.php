@@ -55,7 +55,8 @@ class EventDeviceReport extends DeviceReport
             return;
 
         $query = $this->getDevicesQuery()->whereHas('events', function($q){
-            $q->whereBetween('time', [$this->date_from, $this->date_to]);
+            $q->where('time', '>=', $this->date_from)
+                ->where('time', '<=', $this->date_to);
 
             $subusers = $this->parameters['subusers'] ?? false;
 
@@ -80,7 +81,8 @@ class EventDeviceReport extends DeviceReport
     protected function generateDevice($device)
     {
         $query = Event::with(['geofence'])
-            ->whereBetween('time', [$this->date_from, $this->date_to])
+            ->where('time', '>=', $this->date_from)
+            ->where('time', '<=', $this->date_to)
             ->where('device_id', $device->id)
             ->where(function($query){
                 $subusers = $this->parameters['subusers'] ?? false;

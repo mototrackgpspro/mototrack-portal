@@ -217,7 +217,8 @@ class FuelTankUsageDriverReport extends DeviceHistoryReport
                     ->orderBy('p_to.date', 'ASC')
                     ->limit(1);
             }, 'date_to')
-            ->whereBetween('date', [$this->date_from, $this->date_to])
+            ->where('date', '>=', $this->date_from)
+            ->where('date', '<=', $this->date_to)
             ->orderBy('date')
             ->distinct()
             ->get()

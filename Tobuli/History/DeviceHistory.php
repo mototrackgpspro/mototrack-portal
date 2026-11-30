@@ -216,7 +216,8 @@ class DeviceHistory
 
             $all = (clone $query)
                 ->addSelect('time')
-                ->whereBetween('time', [$from, $to]);
+                ->where('time', '>=', $from)
+                ->where('time', '<=', $to);
 
             $extendMinutes = $this->config['extend_start'];
 

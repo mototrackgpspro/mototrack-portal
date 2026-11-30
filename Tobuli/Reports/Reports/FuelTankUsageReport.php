@@ -126,7 +126,8 @@ class FuelTankUsageReport extends DeviceHistoryReport
         $info = (clone $query)
             ->addSelect('user_drivers.rfid')
             ->leftJoin('user_drivers', 'user_drivers.id', '=', 'p.driver_id')
-            ->whereBetween('date', [$this->date_from, $this->date_to])
+            ->where('date', '>=', $this->date_from)
+            ->where('date', '<=', $this->date_to)
             ->orderBy('date')
             ->get()
             ->toArray();

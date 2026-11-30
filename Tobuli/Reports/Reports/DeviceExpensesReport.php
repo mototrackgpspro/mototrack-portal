@@ -47,7 +47,8 @@ class DeviceExpensesReport extends DeviceReport
     protected function generateDevice($device)
     {
         $query = $device->expenses()
-            ->whereBetween('date', [$this->date_from, $this->date_to])
+            ->where('date', '>=', $this->date_from)
+            ->where('date', '<=', $this->date_to)
             ->with('type');
 
         if (($type = $this->parameters['expense_type']) != 'all') {
