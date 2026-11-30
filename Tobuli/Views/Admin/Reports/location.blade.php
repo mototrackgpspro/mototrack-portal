@@ -206,7 +206,9 @@
                 <label class="lc-label">Vehicle</label>
                 <div class="lc-input"><i class="fa fa-car"></i>
                     <select name="device_id">
-                        <option value="">All Vehicles</option>
+                        @if ($allowAll)
+                            <option value="">All Vehicles</option>
+                        @endif
                         @foreach ($allDevices as $d)
                             <option value="{{ $d->id }}" {{ (int) $deviceId == $d->id ? 'selected' : '' }}>{{ $d->name }}{{ $d->plate_number ? ' (' . $d->plate_number . ')' : '' }}</option>
                         @endforeach

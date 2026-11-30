@@ -452,6 +452,16 @@ class DistanceReportController extends Controller
 
         $selectedDevice = $deviceId ? $allDevices->firstWhere('id', $deviceId) : null;
 
+        // MotoTrack: loading every vehicle of a large account breaks the page, so it shows one vehicle at a time:
+        // the chosen one, otherwise the first that reported in the selected period
+        $allowAll = $allDevices->count() <= 20;
+        if (!$allowAll && (!$selectedDevice || !$devicesList->contains('id', $selectedDevice->id))) {
+            $selectedDevice = $devicesList->first(function ($device) use ($utcFrom) {
+                return $device->traccar && $device->traccar->time >= $utcFrom;
+            }) ?: $devicesList->first();
+            $deviceId = $selectedDevice ? $selectedDevice->id : 0;
+        }
+
         if ($deviceId) {
             $devicesList = $devicesList->where('id', $deviceId);
         }
@@ -523,7 +533,8 @@ class DistanceReportController extends Controller
         $page   = Paginator::resolveCurrentPage();
         $items  = new LengthAwarePaginator(
             array_slice($rows, ($page - 1) * $limit, $limit), count($rows), $limit, $page,
-            ['path' => Paginator::resolveCurrentPath(), 'query' => request()->query()]
+            // keep the same vehicle on the next pages
+            ['path' => Paginator::resolveCurrentPath(), 'query' => array_merge(request()->query(), $deviceId ? ['device_id' => $deviceId] : [])]
         );
 
         // Resolve only the visible page so the response includes all its addresses.
@@ -592,7 +603,7 @@ class DistanceReportController extends Controller
 
         return view('admin::Reports.location')->with(compact(
             'items', 'date', 'fromTime', 'toTime', 'devicesList', 'selectedDevice',
-            'allDevices', 'deviceId', 'search', 'toDate', 'today', 'timeRanges', 'timeRange', 'summary', 'generatedAt'
+            'allDevices', 'deviceId', 'search', 'toDate', 'today', 'timeRanges', 'timeRange', 'summary', 'generatedAt', 'allowAll'
         ));
     }
 
