@@ -9,6 +9,24 @@ class DistanceReportController extends Controller
 {
     private $reportRedisUnavailable = false;
 
+    /** MotoTrack: with more vehicles than this, the Location and Movement Summary reports load one at a time */
+    const ALL_VEHICLES_LIMIT = 20;
+
+    /**
+     * MotoTrack: loading every vehicle of a large account is too slow, so one vehicle is shown: the chosen one,
+     * otherwise the first (matching the search) that reported since the start of the selected period.
+     */
+    private function oneVehicle($devicesList, $selected, $from)
+    {
+        if ($selected && $devicesList->contains('id', $selected->id)) {
+            return $selected;
+        }
+
+        return $devicesList->first(function ($device) use ($from) {
+            return $device->traccar && $device->traccar->time >= $from;
+        }) ?: $devicesList->first();
+    }
+
     private function reportRowsCacheKey($report, $devices, array $filters)
     {
         return 'distance-report:' . $report . ':rows:v1:' . $this->user->id . ':' . sha1(json_encode([
@@ -452,13 +470,9 @@ class DistanceReportController extends Controller
 
         $selectedDevice = $deviceId ? $allDevices->firstWhere('id', $deviceId) : null;
 
-        // MotoTrack: loading every vehicle of a large account breaks the page, so it shows one vehicle at a time:
-        // the chosen one, otherwise the first that reported in the selected period
-        $allowAll = $allDevices->count() <= 20;
-        if (!$allowAll && (!$selectedDevice || !$devicesList->contains('id', $selectedDevice->id))) {
-            $selectedDevice = $devicesList->first(function ($device) use ($utcFrom) {
-                return $device->traccar && $device->traccar->time >= $utcFrom;
-            }) ?: $devicesList->first();
+        $allowAll = $allDevices->count() <= self::ALL_VEHICLES_LIMIT;
+        if (!$allowAll) {
+            $selectedDevice = $this->oneVehicle($devicesList, $selectedDevice, $utcFrom);
             $deviceId = $selectedDevice ? $selectedDevice->id : 0;
         }
 
@@ -1853,6 +1867,12 @@ class DistanceReportController extends Controller
 
         $selectedDevice = $deviceId ? $allDevices->firstWhere('id', $deviceId) : null;
 
+        $allowAll = $allDevices->count() <= self::ALL_VEHICLES_LIMIT;
+        if (!$allowAll) {
+            $selectedDevice = $this->oneVehicle($devicesList, $selectedDevice, $utcFrom);
+            $deviceId = $selectedDevice ? $selectedDevice->id : 0;
+        }
+
         if ($deviceId) {
             $devicesList = $devicesList->where('id', $deviceId);
         }
@@ -2036,14 +2056,15 @@ class DistanceReportController extends Controller
 
         $items = new LengthAwarePaginator(
             $sliced, $total, $limit, $page,
-            ['path' => Paginator::resolveCurrentPath(), 'query' => request()->query()]
+            // keep the same vehicle on the next pages
+            ['path' => Paginator::resolveCurrentPath(), 'query' => array_merge(request()->query(), $deviceId ? ['device_id' => $deviceId] : [])]
         );
 
         $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i');
 
         return view('admin::Reports.movement_summary')->with(compact(
             'items', 'devicesList', 'allDevices', 'selectedDevice', 'deviceId', 'search',
-            'fromDate', 'toDate', 'today', 'summary', 'generatedAt'
+            'fromDate', 'toDate', 'today', 'summary', 'generatedAt', 'allowAll'
         ));
     }
 

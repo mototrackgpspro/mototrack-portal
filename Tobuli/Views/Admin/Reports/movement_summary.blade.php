@@ -182,7 +182,9 @@
                 <label class="mr-label">Vehicle</label>
                 <div class="mr-input"><i class="fa fa-car"></i>
                     <select name="device_id">
-                        <option value="">All Vehicles</option>
+                        @if ($allowAll)
+                            <option value="">All Vehicles</option>
+                        @endif
                         @foreach ($allDevices as $d)
                             <option value="{{ $d->id }}" {{ (int) $deviceId == $d->id ? 'selected' : '' }}>{{ $d->name }}{{ $d->plate_number ? ' (' . $d->plate_number . ')' : '' }}</option>
                         @endforeach
@@ -242,7 +244,7 @@
                 <div>
                     <div class="mr-sum-label">Total Trips</div>
                     <div class="mr-sum-value">{{ number_format($summary['trips']) }}</div>
-                    <div class="mr-sum-note">(Across all vehicles)</div>
+                    <div class="mr-sum-note">({{ $selectedDevice ? 'Selected vehicle' : 'Across all vehicles' }})</div>
                 </div>
             </div>
             <div class="mr-sum s3">
@@ -250,7 +252,7 @@
                 <div>
                     <div class="mr-sum-label">Total KM</div>
                     <div class="mr-sum-value">{{ number_format($summary['distance'], 2) }} km</div>
-                    <div class="mr-sum-note">(Across all vehicles)</div>
+                    <div class="mr-sum-note">({{ $selectedDevice ? 'Selected vehicle' : 'Across all vehicles' }})</div>
                 </div>
             </div>
             <div class="mr-sum s4">
@@ -258,7 +260,7 @@
                 <div>
                     <div class="mr-sum-label">Total Operating Time</div>
                     <div class="mr-sum-value">{{ $summary['operating_time'] }}</div>
-                    <div class="mr-sum-note">(Across all vehicles)</div>
+                    <div class="mr-sum-note">({{ $selectedDevice ? 'Selected vehicle' : 'Across all vehicles' }})</div>
                 </div>
             </div>
         </div>

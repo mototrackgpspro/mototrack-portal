@@ -66,11 +66,13 @@
                 <a href="{{ route('reports.alert_report') }}"><i class="fa fa-bell"></i>Alert Report</a>
             </li>
             @endif
+            {{-- MotoTrack: Fuel Alert Report hidden for now. To show it again, remove this line and the closing line below.
             @if (Auth::User()->perm('rpt_fuel_alert', 'view'))
             <li class="{{ Route::currentRouteName() == 'reports.fuel_alert_report' ? 'active' : '' }}">
                 <a href="{{ route('reports.fuel_alert_report') }}"><i class="fa fa-tint"></i>Fuel Alert Report</a>
             </li>
             @endif
+            --}}
             @if (Auth::User()->perm('rpt_device_activation', 'view'))
             <li class="{{ Route::currentRouteName() == 'reports.device_activation_report' ? 'active' : '' }}">
                 <a href="{{ route('reports.device_activation_report') }}"><i class="fa fa-paper-plane"></i>Device Activation</a>
