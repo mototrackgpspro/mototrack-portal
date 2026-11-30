@@ -13,10 +13,8 @@ use Tobuli\Services\PermissionService;
 
 /**
  * MotoTrack: repairs trackers that are connected (the portal shows them online) but have not sent a new GPS
- * location for a long time. Such a tracker gets, by SMS through the "send" queue:
- *   APN,<apn of its SIM operator>#   (Banglalink / Grameenphone / Robi-Airtel, from the SIM number)
- *   SERVER,1,gps.mototrack24.com,6023,0#   (the same command as "Point to MotoTrack server")
- *   RESET#
+ * location for a long time. Such a tracker gets one SMS through the "send" queue: RESET# (restart).
+ * Only RESET# is sent, to keep the SMS cost low (no APN / SERVER commands).
  *
  * SMS only to a device that is active (not expired) AND has an active customer (a non-admin user who is active and
  * not deleted). Stock trackers that belong only to an admin, and devices of inactive / deleted customers, get nothing.
@@ -42,17 +40,7 @@ class DevicesAutoRepairCommand extends Command
         {--sleep-minutes=20 : standing still this long at the last GPS location = GPS sleep (SENDS,30#), not a fault}
         {--dry-run : only list the trackers, send nothing}';
 
-    protected $description = 'SMS APN + server + restart to connected trackers that send no new GPS location';
-
-    /** SIM prefix (after the leading 0) => APN */
-    const OPERATOR_APN = [
-        '19' => 'blweb',       // Banglalink
-        '14' => 'blweb',       // Banglalink
-        '17' => 'gpinternet',  // Grameenphone
-        '13' => 'gpinternet',  // Grameenphone
-        '18' => 'internet',    // Robi
-        '16' => 'internet',    // Airtel (Robi)
-    ];
+    protected $description = 'SMS restart (RESET#) to connected trackers that send no new GPS location';
 
     public function handle()
     {
@@ -69,12 +57,6 @@ class DevicesAutoRepairCommand extends Command
         }
         $staleBefore = time() - $minutes * 60;
         $sleepSeconds = max(5, (int) $this->option('sleep-minutes')) * 60;
-
-        $serverCommand = $this->serverCommand();
-        if (! $serverCommand) {
-            $this->error('No "server" command in config/mt_sms_commands.php');
-            return self::FAILURE;
-        }
 
         $recentlyRepaired = $this->recentlyRepairedIds($cooldown);
 
@@ -168,12 +150,7 @@ class DevicesAutoRepairCommand extends Command
         }
 
         foreach ($candidates as $device) {
-            $apn = $this->apnFor($device->sim_number);
-            $commands = array_values(array_filter([
-                $apn ? 'APN,' . $apn . '#' : null,
-                $serverCommand,
-                'RESET#',
-            ]));
+            $commands = ['RESET#'];   // one SMS per tracker
 
             $line = sprintf('#%d %s (SIM %s, last GPS %s): %s',
                 $device->id, $device->name, $device->sim_number, $device->traccar->time ?: 'never', implode(' | ', $commands));
@@ -192,7 +169,7 @@ class DevicesAutoRepairCommand extends Command
 
             try {
                 // queued on the "send" queue (no send_now), like every other activation SMS
-                $service->configureDevice($device->sim_number, $apn ? ['apn_name' => $apn] : [], $commands, [
+                $service->configureDevice($device->sim_number, [], $commands, [
                     'device' => $device,
                     'config' => (object) ['id' => null, 'brand' => 'Auto repair:', 'model' => 'no GPS update'],
                     'user'   => $admin,
@@ -222,37 +199,6 @@ class DevicesAutoRepairCommand extends Command
         }
 
         return max(0, $gpsStamp - $movedStamp);
-    }
-
-    /** APN of the SIM operator, from the number (01XXXXXXXXX, +8801..., 8801...); null when unknown (e.g. Teletalk) */
-    public function apnFor($simNumber): ?string
-    {
-        $digits = preg_replace('/\D+/', '', (string) $simNumber);
-
-        if (strlen($digits) >= 13 && substr($digits, 0, 3) === '880') {
-            $digits = substr($digits, 2);   // 8801XXXXXXXXX -> 01XXXXXXXXX
-        }
-
-        if (strlen($digits) !== 11 || substr($digits, 0, 2) !== '01') {
-            return null;
-        }
-
-        // 019XXXXXXXX -> "19"
-        return self::OPERATOR_APN[substr($digits, 1, 2)] ?? null;
-    }
-
-    /** the SERVER,... line of "Point to MotoTrack server" in config/mt_sms_commands.php */
-    private function serverCommand(): ?string
-    {
-        foreach (config('mt_sms_commands', []) as $items) {
-            foreach ((array) ($items['server']['commands'] ?? []) as $command) {
-                if (stripos($command, 'SERVER,') === 0) {
-                    return $command;
-                }
-            }
-        }
-
-        return null;
     }
 
     /**

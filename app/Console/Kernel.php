@@ -25,7 +25,7 @@ class Kernel extends ConsoleKernel {
         'dgepay:reconcile',            // DGePay
         'payments:recover-app',        // DGePay
         'devices:bill_call_reminders', // calls in the app
-        'devices:auto_repair',         // SMS to trackers (APN / server / restart)
+        'devices:auto_repair',         // SMS to trackers (restart)
         'server:alert-sms',            // SMS to the admins
     ];
 
@@ -199,8 +199,8 @@ class Kernel extends ConsoleKernel {
             ->timezone('Asia/Dhaka')
             ->withoutOverlapping();
 
-        // MotoTrack: trackers online with the ignition on but no new GPS location for 30 min get APN (by SIM
-        // operator) + server + restart by SMS, through the "send" queue. Only active, not expired devices of an
+        // MotoTrack: trackers online with the ignition on but no new GPS location for 30 min get one restart SMS
+        // (RESET#), through the "send" queue. Only active, not expired devices of an
         // active customer. Once an hour; once per tracker per 6 hours, max 30 per run.
         // Check by hand first: php artisan devices:auto_repair --dry-run
         // AUTO_REPAIR_ENABLED=false in .env = never on this server (the command refuses too). Not set = runs.
