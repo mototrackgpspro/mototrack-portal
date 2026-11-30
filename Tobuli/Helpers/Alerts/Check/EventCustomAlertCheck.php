@@ -84,9 +84,9 @@ class EventCustomAlertCheck extends AlertCheck
     }
 
     /**
-     * MotoTrack: a rule made only of "power = 0" and / or "charge = false" ("External Power Disconnected",
-     * "Vehicle Power Disconnected"). These values can be momentary or carried over from an older position, so such a
-     * rule creates no alert at all: no push, SMS, email, popup or call. "alarm = powerCut" is not affected.
+     * MotoTrack: a rule made only of "power = 0", "charge = false" and / or "charging = 0" ("External Power
+     * Disconnected", "Vehicle Power Disconnected", "Main Battery Disconnected"). These values can be momentary or
+     * carried over from an older position, so such a rule creates no alert at all: no push, SMS, email, popup or call. "alarm = powerCut" is not affected.
      */
     protected function isPowerCutGuess($eventCustom): bool
     {
@@ -98,7 +98,7 @@ class EventCustomAlertCheck extends AlertCheck
             $value = strtolower(trim((string) ($condition['tag_value'] ?? '')));
 
             $powerZero = $tag === 'power' && is_numeric($value) && (float) $value == 0;
-            $chargeOff = $tag === 'charge' && in_array($value, ['false', '0'], true);
+            $chargeOff = in_array($tag, ['charge', 'charging'], true) && in_array($value, ['false', '0'], true);
 
             if (($condition['type'] ?? null) != ConditionService::TYPE_EQUAL || (! $powerZero && ! $chargeOff))
                 return false;
