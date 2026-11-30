@@ -613,7 +613,6 @@
     }
 
     // ---------- load ----------
-    function shiftDay(ymdStr, n) { var d = parseYmd(ymdStr); d.setDate(d.getDate() + n); return ymd(d); }
     function localToTs(dateStr, timeStr, sec) {   // local date/time -> server timestamp
         var p = dateStr.split('-'), q = timeStr.split(':');
         return Date.UTC(+p[0], +p[1] - 1, +p[2], +q[0], +q[1], sec || 0) / 1000 - TZ_OFFSET;
@@ -629,7 +628,7 @@
         $('#pbEmpty').show().find('div').text('Loading route…');
 
         $.ajax({ url: DATA_URL, dataType: 'json', headers: { Accept: 'application/json' },
-                 data: { device_id: deviceId, from_date: shiftDay(from.date, -1), from_time: '00:00', to_date: shiftDay(to.date, 1), to_time: '23:59', limit: 20000 } })
+                 data: { device_id: deviceId, from_date: from.date, from_time: from.time, to_date: to.date, to_time: to.time, limit: 20000 } })
             .done(function (res) { build(res, from, to); })
             .fail(function (xhr) {
                 var msg = 'Could not load playback.', r = xhr.responseJSON;
@@ -650,7 +649,7 @@
             var lat = parseFloat(p.lat), lng = parseFloat(p.lng);
             if (isNaN(lat) || isNaN(lng) || !p.timestamp) return;
             var raw = String(p.raw_time || '');
-            // the server returns whole (server) days; keep exactly the selected local start / end
+            // safety check: only the selected start .. end, both included
             if (+p.timestamp < fromTs || +p.timestamp > toTs) return;
             P.push({ ts: +p.timestamp, lat: lat, lng: lng, speed: +p.speed || 0, ign: p.ignition, raw: raw });
         });
