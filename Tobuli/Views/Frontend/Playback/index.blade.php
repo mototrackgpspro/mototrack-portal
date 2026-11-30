@@ -2,10 +2,16 @@
 
 @php
     $monthNames = ['01'=>'January','02'=>'February','03'=>'March','04'=>'April','05'=>'May','06'=>'June','07'=>'July','08'=>'August','09'=>'September','10'=>'October','11'=>'November','12'=>'December'];
-    $pbToday    = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d');
-    // user's time zone offset in seconds (local time - server time)
+    // MotoTrack: the point timestamps are real Unix times and the page prints them as UTC, so it needs
+    // "shown time - UTC" in seconds. When the server runs on Bangladesh time the stored times are already local:
+    // the offset is the server's own (+6 h) and the user's offset is not added again (same rule as the Alert
+    // Report). On a UTC server the user's offset is used.
+    $pbLocal    = date_default_timezone_get() !== 'UTC';
     $pbNow      = time();
-    $pbTzOffset = strtotime(\Formatter::time()->convert(date('Y-m-d H:i:s', $pbNow), 'Y-m-d H:i:s')) - $pbNow;
+    $pbToday    = $pbLocal ? date('Y-m-d', $pbNow) : \Formatter::time()->convert(date('Y-m-d H:i:s', $pbNow), 'Y-m-d');
+    $pbTzOffset = $pbLocal
+        ? (int) date('Z', $pbNow)
+        : strtotime(\Formatter::time()->convert(date('Y-m-d H:i:s', $pbNow), 'Y-m-d H:i:s')) - $pbNow;
     $thisYear   = (int) substr($pbToday, 0, 4);
     $years      = range($thisYear - 4, $thisYear + 1);
 
@@ -504,7 +510,7 @@
     var ADDRESS_URL = @json(route('address.get'));
     var SPEED_UNIT  = @json($speedUnit);
     var TODAY       = @json($pbToday);
-    var TZ_OFFSET   = @json($pbTzOffset);   // local time - server time, in seconds
+    var TZ_OFFSET   = @json($pbTzOffset);   // shown time - UTC, in seconds
 
     var MOVE_SPEED = 3;       // above this speed the vehicle is moving
     var GAP_SEC    = 300;     // no data for longer than this = GPS gap (unknown)
