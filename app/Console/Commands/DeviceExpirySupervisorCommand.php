@@ -158,8 +158,8 @@ class DeviceExpirySupervisorCommand extends Command
             if ($device->isCorporate()) { $this->debug("$tag -> expired SMS SKIP: corporate customer"); continue; }
 
             $expiredAt = Carbon::parse($device->expiration_date, config('app.timezone'))->setTimezone(self::TIMEZONE);
-            $isExpired = $now->greaterThanOrEqualTo($expiredAt)
-                || (!$device->active && $this->deactivationTimePassed($expiryDay));
+            // MotoTrack: only the expiry date counts - deactivating a device must never send an SMS
+            $isExpired = $now->greaterThanOrEqualTo($expiredAt);
 
             if (!$isExpired) { $this->debug("$tag -> expired SMS: not expired yet"); continue; }
 

@@ -270,7 +270,10 @@ class ObjectsController extends BaseController
 
         foreach ($devices as $device) {
             event($device->active ? new DeviceEnabled($device) : new DeviceDisabled($device));
-            $this->sendActivationSms($device, $this->data['active']);
+            // MotoTrack: no SMS when a device is deactivated; only activation tells the customer
+            if ($this->data['active']) {
+                $this->sendActivationSms($device, true);
+            }
         }
 
         return Response::json(['status' => 1]);
