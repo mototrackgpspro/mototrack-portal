@@ -463,7 +463,7 @@
                 @if (!$pbHideGaps)<button type="button" data-f="gaps">GPS Gaps</button>@endif
             </div>
             <div class="pb-tl" id="pbTimeline"><div class="pb-tl-empty">No journey loaded yet.</div></div>
-            @if (!$pbHideGaps)<div class="pb-tl-note">* Distances use recorded GPS data; GPS gaps are excluded.</div>@endif
+            @if (!$pbHideGaps)<div class="pb-tl-note">* Total KM includes the straight line across a GPS gap when its two ends are 0.2 km or more apart.</div>@endif
         </div>
 
         {{-- ================= VIDEO EXPORT ================= --}}
@@ -595,7 +595,7 @@
         pause();
         [routeLine, doneLine, carMarker].concat(gapLines, markers).forEach(function (l) { if (l) map.removeLayer(l); });
         routeLine = doneLine = carMarker = null; gapLines = []; markers = [];
-        P = []; SEGS = []; EVENTS = []; ADDR = {}; doneIdx = -1;
+        P = []; SEGS = []; EVENTS = []; ADDR = {}; doneIdx = -1; addrRun++;
         if (chart) { chart.destroy(); chart = null; }
         $('#pbSlider, #pbPlay, #pbBack, #pbFwd, #pbPrint, #pbPdf, #pbCsv, #pbVideoBtn, #pbVidStart').prop('disabled', true);
         $('#pbScaleBar, #pbTicks, #pbLogBody').empty();
@@ -689,12 +689,16 @@
             if (dt > GAP_SEC) type = 'gap';
             else if (a.speed > MOVE_SPEED || b.speed > MOVE_SPEED) type = 'drive';
             else type = 'stop';
+            // MotoTrack: the data comes back at the same place. With the ignition off before it, that is parking
+            // (parked trackers stop sending GPS positions); otherwise it stays a gap, shown with its address.
+            var near = type === 'gap' && hav(a, b) < GAP_MOVE_KM;
+            if (near && a.ign === false) { type = 'park'; near = false; }
             var d = type === 'drive' ? hav(a, b) : 0;
             if (type === 'gap') { d = hav(a, b); if (d < GAP_MOVE_KM) d = 0; }   // moved while GPS was missing
             if (dt > 0 && hav(a, b) / (dt / 3600) > MAX_KMH) d = 0;              // GPS jump, not real movement
             var last = raw[raw.length - 1];
-            if (last && last.type === type) { last.to = b.ts; last.i1 = i; last.dist += d; }
-            else raw.push({ type: type, from: a.ts, to: b.ts, i0: i - 1, i1: i, dist: d });
+            if (last && last.type === type && last.near === near) { last.to = b.ts; last.i1 = i; last.dist += d; }
+            else raw.push({ type: type, near: near, from: a.ts, to: b.ts, i0: i - 1, i1: i, dist: d });
         }
 
         // long stops = parked
@@ -704,7 +708,7 @@
         SEGS = [];
         raw.forEach(function (s) {
             var last = SEGS[SEGS.length - 1];
-            if (last && last.type === s.type) { last.to = s.to; last.i1 = s.i1; last.dist += s.dist; }
+            if (last && last.type === s.type && last.near === s.near) { last.to = s.to; last.i1 = s.i1; last.dist += s.dist; }
             else SEGS.push($.extend({}, s));
         });
 
@@ -744,7 +748,9 @@
             } else if (s.type === 'gap') {
                 since += s.dist;
                 if (!PB_HIDE_GAPS) {
-                    EVENTS.push({ kind: 'gap', ts: s.from, to: s.to, i: s.i0, title: 'GPS data unavailable', extra: hm(s.from) + ' – ' + hm(s.to) + ' · Route unknown' });
+                    EVENTS.push({ kind: 'gap', ts: s.from, to: s.to, i: s.i0, near: s.near,
+                                  title: s.near ? 'No GPS data' : 'GPS data unavailable',
+                                  extra: hm(s.from) + ' – ' + hm(s.to) + (s.near ? ' · Same place before and after' : ' · Route unknown') });
                     if (s.to < tEnd) EVENTS.push({ kind: 'resume', ts: s.to, i: s.i1, title: 'Journey resumed' });
                 }
             }
@@ -765,7 +771,7 @@
         SEGS.forEach(function (s) {
             if (PB_HIDE_GAPS || s.type !== 'gap') return;
             gapLines.push(L.polyline([[P[s.i0].lat, P[s.i0].lng], [P[s.i1].lat, P[s.i1].lng]], { color: '#6b7280', weight: 4, dashArray: '6 8', opacity: .9 })
-                .bindTooltip('Route unknown<br>' + hm(s.from) + ' – ' + hm(s.to)).addTo(map));
+                .bindTooltip((s.near ? 'No GPS data' : 'Route unknown') + '<br>' + hm(s.from) + ' – ' + hm(s.to)).addTo(map));
         });
 
         // history markers: start, parked, idle, stopped, end — each with its details
@@ -874,7 +880,7 @@
             return true;
         }).map(function (e) {
             var ic = ICON[e.kind];
-            var place = e.kind === 'gap' ? '' : '<span class="pb-addr" data-i="' + e.i + '">' + esc(e.address || (P[e.i].lat.toFixed(5) + ', ' + P[e.i].lng.toFixed(5))) + '</span>';
+            var place = e.kind === 'gap' && !e.near ? '' : '<span class="pb-addr" data-i="' + e.i + '">' + esc(e.address || (P[e.i].lat.toFixed(5) + ', ' + P[e.i].lng.toFixed(5))) + '</span>';
             return '<div class="pb-ev" data-ts="' + e.ts + '">' +
                 '<div class="tm">' + (multi ? dmy(e.ts).slice(0, 6) + '<br>' : '') + ampm(e.ts) + '</div>' +
                 '<div><div class="dot" style="background:' + ic[0] + '"></div></div>' +
@@ -884,19 +890,34 @@
         $('#pbTimeline').html(html || '<div class="pb-tl-empty">Nothing to show.</div>');
     }
 
-    // addresses for start / parking / end (a few requests, one after another)
+    // addresses for every timeline entry that shows a place: one request after another, and one per place only
+    // (a vehicle comes back to the same places, so they are looked up once)
+    var ADDR_MAX = 100;                 // lookups per journey
+    var addrCache = {}, addrRun = 0;    // addrRun: a newer journey stops the older lookups
     function loadAddresses() {
-        var todo = EVENTS.filter(function (e) { return e.kind === 'start' || e.kind === 'park' || e.kind === 'end'; }).slice(0, 25);
+        var run = ++addrRun, places = {}, todo = [], asked = 0;
+        EVENTS.forEach(function (e) {
+            if (e.kind === 'gap' && !e.near) return;
+            var p = P[e.i], key = p.lat.toFixed(4) + ',' + p.lng.toFixed(4);   // about 11 m
+            if (!places[key]) { places[key] = { key: key, lat: p.lat, lng: p.lng, events: [] }; todo.push(places[key]); }
+            places[key].events.push(e);
+        });
+        function show(place, a) {
+            place.events.forEach(function (x) { x.address = a; $('.pb-addr[data-i="' + x.i + '"]').text(a); });
+        }
         (function next() {
-            var e = todo.shift();
-            if (!e) return;
-            var p = P[e.i];
-            $.ajax({ url: ADDRESS_URL, data: { lat: p.lat, lon: p.lng }, dataType: 'text' })
+            if (run !== addrRun) return;
+            var place = todo.shift();
+            if (!place) return;
+            if (addrCache[place.key]) { show(place, addrCache[place.key]); next(); return; }
+            if (asked >= ADDR_MAX) { next(); return; }
+            asked++;
+            $.ajax({ url: ADDRESS_URL, data: { lat: place.lat, lon: place.lng }, dataType: 'text' })
                 .done(function (txt) {
                     var a = String(txt || '').trim().replace(/^"|"$/g, '');
-                    if (a && a.charAt(0) !== '{' && a.charAt(0) !== '<') {
-                        EVENTS.forEach(function (x) { if (x.i === e.i) x.address = a; });
-                        $('.pb-addr[data-i="' + e.i + '"]').text(a);
+                    if (run === addrRun && a && a.charAt(0) !== '{' && a.charAt(0) !== '<') {
+                        addrCache[place.key] = a;
+                        show(place, a);
                     }
                 })
                 .always(next);
@@ -1209,7 +1230,7 @@
             .map(function (s) { return '<td><small>' + s[0] + '</small><br><b>' + esc($(s[1]).text()) + '</b></td>'; }).join('');
         var tl = EVENTS.map(function (e) {
             return '<tr><td>' + dmy(e.ts) + ' ' + ampm(e.ts) + '</td><td>' + esc(e.title) + '</td><td>' +
-                (e.kind === 'gap' ? '' : esc(e.address || (P[e.i].lat.toFixed(5) + ', ' + P[e.i].lng.toFixed(5)))) + '</td><td>' + esc(e.extra || '') + '</td></tr>';
+                (e.kind === 'gap' && !e.near ? '' : esc(e.address || (P[e.i].lat.toFixed(5) + ', ' + P[e.i].lng.toFixed(5)))) + '</td><td>' + esc(e.extra || '') + '</td></tr>';
         }).join('');
         var css = 'body{font-family:Arial,Helvetica,sans-serif;font-size:12px;margin:22px;color:#1f2937;} h2{margin:0;color:#e11d2e;} .meta{color:#6b7280;margin:4px 0 14px;}' +
             'table{border-collapse:collapse;width:100%;margin-bottom:16px;} td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top;} th{background:#fdecee;} small{color:#6b7280;}';
