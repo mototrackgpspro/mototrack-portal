@@ -66,29 +66,57 @@ class LogsController extends BaseController {
     }
 
     /**
-     * Delete tracker log files.
+     * Delete tracker log files: the selected ones, or every tracker log when "all" is sent.
      *
      * @return mixed
      */
     public function delete()
     {
-        $ids = Request::input('id');
-
-        if ( ! is_array($ids))
-            $ids = [$ids];
-
-        $ids = array_filter($ids);
-
-        foreach ($ids as $id) {
-            $file = TrackerLog::find($id);
-            $file->delete();
-            
-            try {
-                TrackerLog::find('wrapper.log.' . date('Ymd', strtotime($file->created_at)) . '.gz')->delete();
-            } catch (\Exception $e) {}
+        if (Request::input('all')) {
+            $files = TrackerLog::all()->filter(function ($file) {
+                return strpos($file->basename, 'tracker-server.log') === 0;
+            });
+        } else {
+            $files = collect((array) Request::input('id'))->filter()->map(function ($id) {
+                return TrackerLog::find($id); // null when the file is already gone
+            })->filter();
         }
 
-        return Response::json(['status' => 1]);
+        $deleted = $failed = $inUse = 0;
+
+        foreach ($files as $file) {
+            // MotoTrack: deleting the log Traccar is writing to frees no disk space until Traccar restarts
+            if ($file->basename === 'tracker-server.log' && strtotime($file->created_at) > time() - 3600) {
+                $inUse++;
+                continue;
+            }
+
+            $wrapper = 'wrapper.log.' . date('Ymd', strtotime($file->created_at)) . '.gz';
+            $wrapperPath = dirname($file->path) . '/' . $wrapper;
+
+            if (! $file->delete()) {
+                $failed++;
+                continue;
+            }
+
+            $deleted++;
+
+            if (is_file($wrapperPath)) {
+                (new TrackerLog($wrapperPath))->delete();
+            }
+        }
+
+        $message = "Deleted: {$deleted}.";
+
+        if ($inUse) {
+            $message .= ' tracker-server.log was kept because the tracker is still writing to it.';
+        }
+
+        if ($failed) {
+            $message .= " Not deleted: {$failed}. The web server may not have permission; they were queued for the queue worker. Reload in a minute to check.";
+        }
+
+        return Response::json(['status' => 1, 'message' => $message]);
     }
 
     public function configForm()
