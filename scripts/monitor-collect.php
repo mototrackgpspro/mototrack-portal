@@ -80,13 +80,35 @@ function is_local_host($host)
 /** Extra mysql options for a database on another server; empty for a local one (root socket, as before). */
 $MYSQL_OPTS = '';
 
-function mysql_row($db, $sql)
+/**
+ * One row of a query, or null; $error gets mysql's own message.
+ * MotoTrack: Node 3 (BD) reads the main DB on Server 1 over a ~290 ms internet link, where a lost packet now and then
+ * makes one connection hang past the limit. Tried twice, so one dropped connection no longer pops up as "DB down".
+ */
+function mysql_row($db, $sql, &$error = null)
 {
     global $MYSQL_OPTS;
 
-    $out = sh('mysql ' . $MYSQL_OPTS . '-N -B ' . escapeshellarg($db) . ' -e ' . escapeshellarg($sql), 10);
+    $cmd = 'timeout 10 mysql ' . $MYSQL_OPTS . '--connect-timeout=6 -N -B ' . escapeshellarg($db) . ' -e ' . escapeshellarg($sql) . ' 2>&1';
 
-    return $out === '' ? null : preg_split('/\t/', $out);
+    for ($try = 1; $try <= 2; $try++) {
+        $lines = [];
+        @exec($cmd, $lines, $code);
+        $lines = array_values(array_filter($lines, function ($l) { return strpos($l, 'Using a password') === false; }));
+
+        if ($code === 0 && isset($lines[0]) && $lines[0] !== '') {
+            $error = null;
+
+            return preg_split('/\t/', $lines[0]);
+        }
+
+        $error = $code === 124 ? 'no answer within 10 sec' : (trim((string) end($lines)) ?: 'mysql exit code ' . $code);
+        if ($try === 1) {
+            sleep(2);
+        }
+    }
+
+    return null;
 }
 
 /** True when a systemd unit is installed on this server. */
@@ -299,10 +321,12 @@ try {
 
     $dbName = env_value($APP . '/.env', 'DB_DATABASE') ?: 'gpswox_web';
     $row = mysql_row($dbName, 'SELECT IFNULL(TIMESTAMPDIFF(SECOND, MAX(server_time), NOW()), -1), COUNT(*), '
-        . 'IFNULL(SUM(server_time > NOW() - INTERVAL 10 MINUTE), 0) FROM traccar_devices');
+        . 'IFNULL(SUM(server_time > NOW() - INTERVAL 10 MINUTE), 0) FROM traccar_devices', $dbError);
 
     if ($row === null || count($row) < 3) {
-        add($groups, 'Live data', 'Newest position saved', 'fail', 'could not read the database');
+        add($groups, 'Live data', 'Newest position saved', 'fail',
+            'could not read the database (' . substr((string) ($dbError ?: 'unexpected answer'), 0, 160) . ')',
+            $dbRemote ? 'Failed twice in a row. Check the link to the DB server ' . $dbHost . ' and that MySQL there answers.' : null);
     } else {
         $age = (int) $row[0];
         $total = (int) $row[1];
