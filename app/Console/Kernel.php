@@ -201,12 +201,13 @@ class Kernel extends ConsoleKernel {
 
         // MotoTrack: trackers online with the ignition on but no new GPS location for 30 min get one restart SMS
         // (RESET#), through the "send" queue. Only active, not expired devices of an
-        // active customer. Once an hour; once per tracker per 6 hours, max 30 per run.
+        // active customer. Every 5 hours (00:20, 05:20, 10:20, 15:20, 20:20); once per tracker per 6 hours, max 30 per run.
         // Check by hand first: php artisan devices:auto_repair --dry-run
         // AUTO_REPAIR_ENABLED=false in .env = never on this server (the command refuses too). Not set = runs.
         $schedule
             ->command('devices:auto_repair')
-            ->hourlyAt(20)
+            ->cron('20 */5 * * *')
+            ->timezone('Asia/Dhaka')
             ->when(function () {
                 return (bool) env('AUTO_REPAIR_ENABLED', true);
             })
