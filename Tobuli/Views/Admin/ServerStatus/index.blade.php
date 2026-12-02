@@ -49,6 +49,13 @@
     #srvst .ss-cols .ss-row{flex-wrap:wrap;row-gap:2px;column-gap:8px}
     #srvst .ss-cols .ss-name{flex:0 0 calc(100% - 18px)}
     #srvst .ss-cols .ss-detail{flex:0 0 100%;padding-left:18px;overflow-wrap:anywhere}
+    /* MotoTrack: load balancing - traffic share bar and requests/min chart */
+    #srvst .ss-share{display:flex;height:22px;margin:10px 14px;border-radius:6px;overflow:hidden;background:#f3f4f6;font-size:11px;color:#fff;font-weight:600}
+    #srvst .ss-share span{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
+    #srvst .ss-chart{padding:4px 14px 10px}
+    #srvst .ss-chart svg{width:100%;height:160px;display:block}
+    #srvst .ss-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;margin-top:4px}
+    #srvst .ss-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
     @media (max-width:991px){#srvst .ss-cols{grid-auto-flow:row}}
     @media (max-width:767px){#srvst .ss-row{flex-wrap:wrap}#srvst .ss-name{flex:1 1 100%}#srvst .ss-jobs .ss-hide-sm{display:none}}
 </style>
@@ -223,6 +230,77 @@
         body.appendChild(box);
     }
 
+    var SERIES = ['#2563eb', '#16a34a', '#d97706', '#9333ea', '#dc2626'];
+
+    // MotoTrack: share bar (now) and requests per minute per server over the last 24 h (10-minute steps)
+    function renderTraffic(box, checks, chart) {
+        var bar = el('div', 'ss-share');
+        checks.forEach(function (c, i) {
+            if (c.share === undefined || !c.share) return;
+            var part = el('span', null, c.share >= 8 ? c.name.replace(/ - (up|down)$/, '') + ' ' + c.share + '%' : '');
+            part.style.width = c.share + '%';
+            part.style.background = SERIES[i % SERIES.length];
+            part.title = c.name + ': ' + c.share + '%';
+            bar.appendChild(part);
+        });
+        box.appendChild(bar);
+
+        var all = [];
+        chart.forEach(function (srv) { srv.points.forEach(function (p) { all.push(p); }); });
+        if (!all.length) return;
+
+        var W = 800, H = 160, P = 24;
+        var minX = Math.min.apply(null, all.map(function (p) { return p[0]; }));
+        var maxX = Math.max.apply(null, all.map(function (p) { return p[0]; }));
+        var maxY = Math.max(1, Math.max.apply(null, all.map(function (p) { return p[1]; })));
+        var x = function (v) { return P + (maxX === minX ? 0 : (v - minX) / (maxX - minX) * (W - 2 * P)); };
+        var y = function (v) { return H - P - v / maxY * (H - 2 * P); };
+        var NS = 'http://www.w3.org/2000/svg';
+        var svg = document.createElementNS(NS, 'svg');
+        svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        svg.setAttribute('preserveAspectRatio', 'none');
+        svg.setAttribute('role', 'img');
+        svg.setAttribute('aria-label', 'Requests per minute per server, last 24 hours');
+
+        var text = function (tx, ty, str, anchor) {
+            var t = document.createElementNS(NS, 'text');
+            t.setAttribute('x', tx); t.setAttribute('y', ty); t.setAttribute('font-size', '11'); t.setAttribute('fill', '#6b7280');
+            if (anchor) t.setAttribute('text-anchor', anchor);
+            t.textContent = str;
+            svg.appendChild(t);
+        };
+        var base = document.createElementNS(NS, 'line');
+        base.setAttribute('x1', P); base.setAttribute('x2', W - P); base.setAttribute('y1', H - P); base.setAttribute('y2', H - P);
+        base.setAttribute('stroke', '#e5e7eb');
+        svg.appendChild(base);
+        text(P, 12, maxY + ' req/min');
+        var hm = function (ts) { var d = new Date(ts * 1000); return (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes(); };
+        text(P, H - 6, hm(minX));
+        text(W - P, H - 6, hm(maxX), 'end');
+
+        var legend = el('div', 'ss-legend');
+        chart.forEach(function (srv, i) {
+            var line = document.createElementNS(NS, 'polyline');
+            line.setAttribute('fill', 'none');
+            line.setAttribute('stroke', SERIES[i % SERIES.length]);
+            line.setAttribute('stroke-width', '2');
+            line.setAttribute('vector-effect', 'non-scaling-stroke');
+            line.setAttribute('points', srv.points.map(function (p) { return x(p[0]) + ',' + y(p[1]); }).join(' '));
+            svg.appendChild(line);
+            var item = el('span', null, srv.label);
+            var sw = el('i');
+            sw.style.background = SERIES[i % SERIES.length];
+            item.insertBefore(sw, item.firstChild);
+            legend.appendChild(item);
+        });
+
+        var wrap = el('div', 'ss-chart');
+        wrap.appendChild(el('div', 'ss-muted', 'Requests per minute, last 24 hours'));
+        wrap.appendChild(svg);
+        wrap.appendChild(legend);
+        box.appendChild(wrap);
+    }
+
     function render(s) {
         var body = document.getElementById('ss-body');
         var banner = document.getElementById('ss-banner');
@@ -280,6 +358,10 @@
                 row.appendChild(d);
                 box.appendChild(row);
             });
+
+            if (g.base === 'Load balancing' && s.traffic_chart) {
+                renderTraffic(box, g.checks, s.traffic_chart);
+            }
 
             if (!g.server) {
                 body.appendChild(box);

@@ -45,7 +45,7 @@ class ServerStatusController
         $others = $this->otherServers($local['label'] ?? null);
 
         if (!$others) {
-            return $local; // one server: exactly as before
+            return $this->withLoadBalancing($local, [$local + ['is_local' => true]]); // one server: as before + traffic
         }
 
         $servers = array_merge([$local + ['is_local' => true]], $others);
@@ -80,11 +80,74 @@ class ServerStatusController
             }
         }
 
-        return array_merge($local, [
+        return $this->withLoadBalancing(array_merge($local, [
             'host'    => implode(' + ', array_map(function ($srv) { return $srv['label'] ?? ($srv['host'] ?? '?'); }, $servers)),
             'summary' => $summary,
             'groups'  => $groups,
-        ]);
+        ]), $servers);
+    }
+
+    /**
+     * MotoTrack: "Load balancing" section on top: how the web traffic is split over the servers (from the nginx log
+     * each collector reads), whether each server is up, plus the per-server requests/min of the last 24 h for the chart.
+     * Nothing changes when no collector reports traffic yet.
+     */
+    private function withLoadBalancing(array $status, array $servers): array
+    {
+        $rows = [];
+        $total = 0;
+
+        foreach ($servers as $srv) {
+            $t = $srv['traffic'] ?? null;
+            if (!is_array($t)) {
+                continue;
+            }
+            $label = $srv['label'] ?? ($srv['host'] ?? 'server');
+            $up = !empty($srv['available']) && $srv['age'] !== null && $srv['age'] <= self::STALE_AFTER;
+            $rows[] = ['label' => $label, 'up' => $up, 't' => $t];
+            $total += $up ? (float) $t['per_min'] : 0;
+        }
+
+        if (!$rows) {
+            return $status;
+        }
+
+        $checks = [];
+        $chart = [];
+
+        foreach ($rows as $r) {
+            $t = $r['t'];
+            $share = $r['up'] && $total > 0 ? round($t['per_min'] / $total * 100) : 0;
+            $detail = $share . '% of traffic, ' . $t['per_min'] . ' req/min, 5xx ' . $t['error_pct'] . '%'
+                . ($t['avg_ms'] !== null ? ', avg ' . $t['avg_ms'] . ' ms, p95 ' . $t['p95_ms'] . ' ms' : '');
+
+            $checks[] = [
+                'name'   => $r['label'] . ($r['up'] ? ' - up' : ' - down'),
+                'status' => !$r['up'] ? 'fail' : ($t['error_pct'] >= 5 ? 'fail' : ($t['error_pct'] >= 1 ? 'warn' : 'ok')),
+                'detail' => $r['up'] ? $detail : 'no report for a while: the server or its collector is down, numbers are old',
+                'hint'   => null,
+                'share'  => $share,
+            ];
+            $chart[] = ['label' => $r['label'], 'points' => $t['history'] ?? []];
+        }
+
+        $checks[] = [
+            'name'   => 'All servers',
+            'status' => 'ok',
+            'detail' => round($total, 1) . ' req/min in total (last ' . ($rows[0]['t']['window_min'] ?? 5) . ' min)',
+            'hint'   => count($rows) < 2 ? 'Only one server serves web traffic, so nothing is balanced yet.' : null,
+        ];
+
+        foreach ($checks as $c) {
+            if (isset($status['summary'][$c['status']])) {
+                $status['summary'][$c['status']]++;
+            }
+        }
+
+        array_unshift($status['groups'], ['name' => 'Load balancing', 'base' => 'Load balancing', 'checks' => $checks]);
+        $status['traffic_chart'] = $chart;
+
+        return $status;
     }
 
     /** The reports of the OTHER servers from the shared Redis. Never breaks the page. */
@@ -120,6 +183,7 @@ class ServerStatusController
                 'age'          => $ok ? max(0, time() - (int) ($data['generated_ts'] ?? 0)) : $age,
                 'generated_at' => $ok ? ($data['generated_at'] ?? null) : null,
                 'groups'       => $ok ? $data['groups'] : [],
+                'traffic'      => $ok ? ($data['traffic'] ?? null) : null,
             ];
         }
 
@@ -165,6 +229,7 @@ class ServerStatusController
             'label'        => $data['label'] ?? ($data['host'] ?? null),
             'summary'      => $data['summary'] ?? ['ok' => 0, 'warn' => 0, 'fail' => 0],
             'groups'       => $data['groups'],
+            'traffic'      => $data['traffic'] ?? null,
             'schedule'     => $this->schedule(),
         ];
     }

@@ -117,6 +117,107 @@ function unit_installed($unit)
     return sh('systemctl list-unit-files --no-legend ' . escapeshellarg($unit . '.service')) !== '';
 }
 
+/**
+ * MotoTrack: web traffic of this server, read from the end of the nginx access log (no nginx change needed).
+ * Counts the last $window minutes: requests, status classes, busiest paths and, when the log line ends with
+ * $request_time (see the Server Status page notes), response times. Also keeps a per-minute count in $historyFile
+ * (last 24 h) for the traffic-share chart. Reads at most the last 40 MB of the log, so it stays fast.
+ */
+function traffic_scan($log, $now, $historyFile, $window = 5)
+{
+    if (!is_readable($log)) {
+        return null;
+    }
+
+    $fh = fopen($log, 'rb');
+    $size = filesize($log);
+    fseek($fh, max(0, $size - 40 * 1048576));
+    if ($size > 40 * 1048576) {
+        fgets($fh); // skip the cut first line
+    }
+
+    $from = $now - $window * 60;
+    $t = ['requests' => 0, 's2xx' => 0, 's3xx' => 0, 's4xx' => 0, 's5xx' => 0, 'times' => [], 'paths' => [], 'minutes' => []];
+    $re = '/\[(\d{2}\/\w{3}\/\d{4}:\d{2}:\d{2}:\d{2} [+-]\d{4})\] "(?:[A-Z]+ )?([^ "?]*)[^"]*" (\d{3}) .*?(?:\s(?:rt=)?(\d+\.\d{3}))?\s*$/';
+
+    while (($line = fgets($fh)) !== false) {
+        if (!preg_match($re, $line, $m)) {
+            continue;
+        }
+        $d = DateTime::createFromFormat('d/M/Y:H:i:s O', $m[1]);
+        if (!$d || ($ts = $d->getTimestamp()) < $from - 3600 || $ts > $now + 60) {
+            continue;
+        }
+
+        $minute = $ts - $ts % 60;
+        $status = (int) $m[3];
+        if (!isset($t['minutes'][$minute])) {
+            $t['minutes'][$minute] = [0, 0];
+        }
+        $t['minutes'][$minute][0]++;
+        if ($status >= 500) {
+            $t['minutes'][$minute][1]++;
+        }
+
+        if ($ts < $from) {
+            continue; // older lines only feed the history
+        }
+
+        $t['requests']++;
+        $class = 's' . intdiv($status, 100) . 'xx';
+        if (isset($t[$class])) {
+            $t[$class]++;
+        }
+        if (isset($m[4]) && $m[4] !== '') {
+            $t['times'][] = (float) $m[4];
+        }
+        $path = preg_replace('/\/\d+(?=\/|$)/', '/{id}', $m[2]); // group /devices/123 and /devices/456
+        $t['paths'][$path] = ($t['paths'][$path] ?? 0) + 1;
+    }
+    fclose($fh);
+
+    // per-minute history, last 24 h, kept between runs
+    $history = is_file($historyFile) ? (array) json_decode((string) @file_get_contents($historyFile), true) : [];
+    foreach ($t['minutes'] as $minute => $counts) {
+        $history[$minute] = $counts;
+    }
+    foreach (array_keys($history) as $minute) {
+        if ($minute < $now - 86400) {
+            unset($history[$minute]);
+        }
+    }
+    ksort($history);
+    @file_put_contents($historyFile . '.tmp', json_encode($history));
+    @rename($historyFile . '.tmp', $historyFile);
+
+    sort($t['times']);
+    $n = count($t['times']);
+    arsort($t['paths']);
+
+    // 10-minute buckets for the chart: [bucket start, requests per minute]
+    $buckets = [];
+    foreach ($history as $minute => $counts) {
+        $b = $minute - $minute % 600;
+        $buckets[$b] = ($buckets[$b] ?? 0) + $counts[0];
+    }
+    $chart = [];
+    foreach ($buckets as $b => $count) {
+        $chart[] = [(int) $b, round($count / 10, 1)];
+    }
+
+    return [
+        'window_min' => $window,
+        'requests'   => $t['requests'],
+        'per_min'    => round($t['requests'] / $window, 1),
+        'status'     => ['2xx' => $t['s2xx'], '3xx' => $t['s3xx'], '4xx' => $t['s4xx'], '5xx' => $t['s5xx']],
+        'error_pct'  => $t['requests'] ? round($t['s5xx'] / $t['requests'] * 100, 2) : 0,
+        'avg_ms'     => $n ? (int) round(array_sum($t['times']) / $n * 1000) : null,
+        'p95_ms'     => $n ? (int) round($t['times'][max(0, (int) ceil($n * 0.95) - 1)] * 1000) : null,
+        'top_paths'  => array_slice($t['paths'], 0, 5, true),
+        'history'    => $chart,
+    ];
+}
+
 try {
     // ------------------------------------------------------------ 0. where DB and Redis are
     // MotoTrack: with several servers MySQL / Redis can be on another server (.env DB_HOST / REDIS_HOST).
@@ -479,6 +580,37 @@ try {
         $l = round($load[0], 2);
         add($groups, 'Server', 'CPU load (1 min)', $l < $cores ? 'ok' : ($l < $cores * 2 ? 'warn' : 'fail'), $l . ' with ' . $cores . ' CPU cores');
     }
+    // ------------------------------------------------------------ 6. web traffic (load balancing)
+    // MotoTrack: NGINX_ACCESS_LOG in .env when the site logs somewhere else
+    $traffic = traffic_scan(env_value($envFile, 'NGINX_ACCESS_LOG') ?: '/var/log/nginx/access.log', time(), $OUT_DIR . '/traffic-history.json');
+
+    if ($traffic === null) {
+        add($groups, 'Web traffic', 'Nginx access log', 'warn', 'cannot read the access log',
+            'Set NGINX_ACCESS_LOG in .env to the log of the portal site (see nginx -T | grep access_log).');
+    } else {
+        $s = $traffic['status'];
+        add($groups, 'Web traffic', 'Requests (last ' . $traffic['window_min'] . ' min)', 'ok',
+            $traffic['requests'] . ' requests, ' . $traffic['per_min'] . ' per minute');
+        add($groups, 'Web traffic', 'Answers by status', 'ok',
+            '2xx ' . $s['2xx'] . ' | 3xx ' . $s['3xx'] . ' | 4xx ' . $s['4xx'] . ' | 5xx ' . $s['5xx']);
+        add($groups, 'Web traffic', 'Server errors (5xx)',
+            $traffic['error_pct'] < 1 ? 'ok' : ($traffic['error_pct'] < 5 ? 'warn' : 'fail'),
+            $traffic['error_pct'] . '% of requests',
+            $traffic['error_pct'] < 1 ? null : 'Users get error pages. Check storage/logs/laravel-' . date('Y-m-d') . '.log and /var/log/nginx/error.log.');
+
+        if ($traffic['avg_ms'] === null) {
+            add($groups, 'Web traffic', 'Response time', 'warn', 'not in the log',
+                'Add $request_time to the end of the nginx log format to see response times (Server Status notes).');
+        } else {
+            add($groups, 'Web traffic', 'Response time', $traffic['p95_ms'] < 2000 ? 'ok' : ($traffic['p95_ms'] < 5000 ? 'warn' : 'fail'),
+                'average ' . $traffic['avg_ms'] . ' ms, 95% under ' . $traffic['p95_ms'] . ' ms');
+        }
+
+        if ($traffic['top_paths']) {
+            add($groups, 'Web traffic', 'Busiest pages', 'ok', implode(' | ', array_map(function ($p, $c) { return $p . ' (' . $c . ')'; },
+                array_keys($traffic['top_paths']), $traffic['top_paths'])));
+        }
+    }
 } catch (Throwable $e) {
     add($groups, 'Collector', 'Collector error', 'fail', $e->getMessage());
 }
@@ -502,6 +634,7 @@ $result = [
     'label'        => isset($serverLabel) ? $serverLabel : php_uname('n'),
     'summary'      => $summary,
     'groups'       => $out,
+    'traffic'      => isset($traffic) ? $traffic : null,
 ];
 
 if (!is_dir($OUT_DIR)) {
