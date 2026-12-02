@@ -424,17 +424,7 @@ function getNavigation() {
         });
     }
 
-    // Account: no email dropdown, just a restart icon (admins) and a direct Logout as the last item.
-    if ( Auth::User()->isAdmin() ) {
-        $items[] = [
-            'title' => '<i class="icon restart"></i> ' . '<span class="text">' .  trans('admin.restart_tracking_service') . '</span>',
-            'route' => 'admin.restart_tracker',
-            'childs' => '',
-            'class' => 'nav-restart',
-            'attribute' => ' class="js-confirm-link" data-confirm="'.trans('admin.do_restart_tracking_service').'"'
-        ];
-    }
-
+    // Account: no email dropdown, just a direct Logout as the last item.
     $items[] = [
         'title' => '<i class="icon logout"></i> ' . '<span class="text">' .  trans('global.log_out') . '</span>',
         'route' => 'logout',

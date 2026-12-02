@@ -128,7 +128,6 @@
       }
       /* menu items, then the bell, then the account - all packed to the right */
       body.admin-layout .top-nav .main-nav.has-bell > li.nav-bell{ order:1 !important; margin-left:0 !important; }
-      body.admin-layout .top-nav .main-nav.has-bell > li.nav-restart,
       body.admin-layout .top-nav .main-nav.has-bell > li:last-child{ order:2 !important; margin-left:0 !important; }
       .main-nav > li{
         display:flex;
@@ -168,8 +167,6 @@
       .main-nav > li > a > i[class=""],
       .main-nav > li > a > i.selected{ display:none; }
 
-      /* restart tracking service: icon only, label shown as tooltip */
-      .main-nav > li.nav-restart > a > .text{ display:none; }
       .main-nav > li.nav-logout > a{ font-weight:600; }
       .main-nav > li:last-child > ul.dropdown-menu{ left:auto; right:0; }
       .main-nav > li > ul.dropdown-menu{
@@ -629,7 +626,6 @@
           padding:0 !important;
           border-left:none !important;
         }
-        .main-nav > li.nav-restart > a > .text{ display:inline !important; }
         .main-nav > li{ flex-direction:column !important; }
         .main-nav > li > a{ font-size:14px !important; height:auto !important; }
         .main-nav > li > ul.dropdown-menu,
