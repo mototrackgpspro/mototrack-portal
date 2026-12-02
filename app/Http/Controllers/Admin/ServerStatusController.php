@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Console\ScheduleMonitor;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\View;
 
@@ -39,10 +40,36 @@ class ServerStatusController
     /** a server that has not reported for this long is no longer shown (it was most likely removed) */
     const FORGET_AFTER = 7 * 86400;
 
+    /** seconds one built report is reused (the page refreshes every 30 s and the alert pop-up polls on every admin page) */
+    const REUSE_FOR = 20;
+
+    /**
+     * MotoTrack: built at most once per REUSE_FOR seconds per server, kept in the local file cache (not Redis: on
+     * Node 3 Redis and the main DB are ~290 ms away). 'timings' says what the build cost, shown on the page.
+     */
     private function status(): array
     {
+        try {
+            return Cache::store('file')->remember('server_status_report', self::REUSE_FOR, function () {
+                return $this->buildStatus();
+            });
+        } catch (\Throwable $e) {
+            return $this->buildStatus();
+        }
+    }
+
+    private function buildStatus(): array
+    {
+        $t0 = microtime(true);
         $local = $this->localStatus();
+        $t1 = microtime(true);
         $others = $this->otherServers($local['label'] ?? null);
+        $t2 = microtime(true);
+        $local['timings'] = [
+            'jobs_ms'  => (int) round(($t1 - $t0) * 1000), // job history from the database
+            'redis_ms' => (int) round(($t2 - $t1) * 1000), // other servers' reports from the shared Redis
+            'built_at' => date('Y-m-d H:i:s'),
+        ];
 
         if (!$others) {
             return $this->withLoadBalancing($local, [$local + ['is_local' => true]]); // one server: as before + traffic

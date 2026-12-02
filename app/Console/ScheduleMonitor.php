@@ -252,11 +252,18 @@ class ScheduleMonitor
         $events = $schedule->events();
         $keys = array_map([self::class, 'key'], $events);
 
-        $latest = DB::table(self::RUNS)
-            ->whereIn('id', function ($q) use ($keys) {
-                $q->selectRaw('MAX(id)')->from(self::RUNS)->whereIn('task', $keys)->groupBy('task');
-            })
-            ->get()->keyBy('task');
+        // MotoTrack: the last 10 runs of every job in ONE query (was one query per job: slow on a server whose
+        // database is far away, e.g. Node 3 after a write makes reads 'sticky' to Server 1)
+        $recent = [];
+        $latest = [];
+        $placeholders = implode(',', array_fill(0, count($keys), '?'));
+        foreach (!$keys ? [] : DB::select('SELECT * FROM (SELECT r.*, ROW_NUMBER() OVER (PARTITION BY task ORDER BY id DESC) AS rn FROM '
+            . self::RUNS . ' r WHERE task IN (' . $placeholders . ')) x WHERE rn <= 10 ORDER BY id DESC', $keys) as $row) {
+            $recent[$row->task][] = $row;
+            if ((int) $row->rn === 1) {
+                $latest[$row->task] = $row;
+            }
+        }
 
         $since = date('Y-m-d H:i:s', strtotime('-24 hours'));
         $counts = DB::table(self::RUNS)
@@ -313,8 +320,7 @@ class ScheduleMonitor
                 'last_failure' => $failed ? self::run($failed, true) : null,
                 'last_skipped' => $skip->last_skipped_at ?? null,
                 'skip_reason'  => $skip->skip_reason ?? null,
-                'recent'       => DB::table(self::RUNS)->where('task', $key)->orderBy('id', 'desc')->limit(10)->get()
-                    ->map(function ($r) { return self::run($r); })->all(),
+                'recent'       => array_map(function ($r) { return self::run($r); }, $recent[$key] ?? []),
             ];
         }
 

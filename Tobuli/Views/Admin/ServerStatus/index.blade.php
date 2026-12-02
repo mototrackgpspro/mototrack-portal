@@ -340,7 +340,8 @@
             }
         });
 
-        document.getElementById('ss-when').textContent = 'Checked ' + (s.generated_at || '') + ' (' + ago(s.age) + ')' + (s.host ? ' on ' + s.host : '');
+        document.getElementById('ss-when').textContent = 'Checked ' + (s.generated_at || '') + ' (' + ago(s.age) + ')' + (s.host ? ' on ' + s.host : '')
+            + (s.timings ? ' - page data built in ' + (s.timings.jobs_ms + s.timings.redis_ms) + ' ms (job history ' + s.timings.jobs_ms + ' ms, other servers ' + s.timings.redis_ms + ' ms)' : '');
 
         var badJobs = (s.schedule && s.schedule.tasks ? s.schedule.tasks : []).filter(function (t) { return t.state === 'fail'; }).length;
         if (badJobs) {

@@ -140,7 +140,8 @@ function traffic_scan($log, $now, $historyFile, array $hosts = [], $window = 5)
     $from = $now - $window * 60;
     $t = ['requests' => 0, 's2xx' => 0, 's3xx' => 0, 's4xx' => 0, 's5xx' => 0, 'times' => [], 'paths' => [], 'minutes' => [], 'has_host' => false];
     $re = '/\[(\d{2}\/\w{3}\/\d{4}:\d{2}:\d{2}:\d{2} [+-]\d{4})\] "(?:[A-Z]+ )?([^ "?]*)[^"]*" (\d{3}) .*?(?:\shost=(\S+))?(?:\s(?:rt=)?(\d+\.\d{3}))?\s*$/';
-    $static = '/(\.(css|js|map|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot)$)|^\/socket\.io\//i';
+    // static files, socket.io polling and the Server Status page's own refresh calls are not user traffic
+    $static = '/(\.(css|js|map|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot)$)|^\/socket\.io\/|^\/admin\/server-status/i';
 
     while (($line = fgets($fh)) !== false) {
         if (!preg_match($re, $line, $m)) {
