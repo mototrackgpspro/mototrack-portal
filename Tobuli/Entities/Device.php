@@ -515,13 +515,56 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
         return isset(User::corporateDeviceIds()[(int) $this->id]);
     }
 
+    /** MotoTrack: a device expires at 12:00 PM Bangladesh time on its expiry date, whatever time is stored. */
+    const EXPIRY_TIMEZONE = 'Asia/Dhaka';
+    const EXPIRY_HOUR = 12;
+
+    /** MotoTrack: when the subscription really ends (12:00 PM BD on the expiry date), null without an expiry date. */
+    public function expiresAt(): ?Carbon
+    {
+        return $this->hasExpireDate() ? self::expiryMoment($this->expiration_date) : null;
+    }
+
+    /** 12:00 PM (BD) on the calendar day of a stored expiration_date ("2026-12-05 23:00:00" -> 2026-12-05 12:00 BD). */
+    public static function expiryMoment($expirationDate): Carbon
+    {
+        return Carbon::parse(substr((string) $expirationDate, 0, 10), self::EXPIRY_TIMEZONE)->setTime(self::EXPIRY_HOUR, 0);
+    }
+
+    /**
+     * MotoTrack: SQL bound for the 12 PM rule. At $time, exactly the devices with expiration_date < the returned value
+     * have expired: the expiry day is before today, or it is today and it is 12 PM or later (BD).
+     */
+    public static function expiredBefore($time = null): string
+    {
+        $time = ($time instanceof \DateTimeInterface ? Carbon::instance($time) : Carbon::now())->setTimezone(self::EXPIRY_TIMEZONE);
+        $day = $time->copy()->startOfDay();
+
+        if ($time->hour >= self::EXPIRY_HOUR) {
+            $day->addDay();
+        }
+
+        return $day->format('Y-m-d H:i:s');
+    }
+
+    /** settings('main_settings.extra_expiration_time'): grace seconds after the expiry, 0 = none */
+    public static function extraExpirationTime(): int
+    {
+        static $extraTime = null;
+
+        if (is_null($extraTime))
+            $extraTime = (int) settings('main_settings.extra_expiration_time');
+
+        return $extraTime;
+    }
+
     public function isExpiredWithoutExtra()
     {
         if ( ! $this->hasExpireDate())
             return false;
 
         // the date is checked first, so the corporate list is only needed for past dates
-        return  strtotime($this->expiration_date) < time() && ! $this->isCorporate();
+        return $this->expiresAt()->getTimestamp() <= time() && ! $this->isCorporate();
     }
 
     public function isExpired(): bool
@@ -530,13 +573,10 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
             return false;
         }
 
-        static $extraTime = null;
-
-        if (is_null($extraTime))
-            $extraTime = settings('main_settings.extra_expiration_time');
+        $extraTime = self::extraExpirationTime();
 
         return !$extraTime
-            || \Carbon::parse($this->expiration_date)->addSeconds($extraTime)->getTimestamp() <= time();
+            || $this->expiresAt()->addSeconds($extraTime)->getTimestamp() <= time();
     }
 
     public function hasExpireDate()
@@ -559,7 +599,7 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
             return false;
         }
 
-        $expirationDate = \Carbon::parse($this->expiration_date);
+        $expirationDate = $this->expiresAt();
 
         return $expirationDate->isFuture() && $expirationDate->diffInDays(now()) <= $days && ! $this->isCorporate();
     }
@@ -1597,25 +1637,26 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
         $dateFrom = Carbon::now();
         $dateTo = Carbon::now()->addDays($days);
 
-        if ($addExtra && ($extraTime = settings('main_settings.extra_expiration_time'))) {
+        if ($addExtra && ($extraTime = self::extraExpirationTime())) {
             $dateFrom->subSeconds($extraTime);
             $dateTo->subSeconds($extraTime);
         }
 
+        // MotoTrack: not expired yet, but expired by $dateTo (12 PM rule, see expiredBefore())
         return $query
             ->whereNotIn('devices.id', function ($q) {
                 User::corporateDeviceIdsQuery($q);
             })
             ->hasExpiration()
-            ->where('expiration_date', '>=', $dateFrom)
-            ->where('expiration_date', '<=', $dateTo);
+            ->where('expiration_date', '>=', self::expiredBefore($dateFrom))
+            ->where('expiration_date', '<', self::expiredBefore($dateTo));
     }
 
     public function scopeIsExpiredBefore($query, int $days, bool $addExtra = true)
     {
         $date = Carbon::now()->subDays($days);
 
-        if ($addExtra && ($extraTime = settings('main_settings.extra_expiration_time'))) {
+        if ($addExtra && ($extraTime = self::extraExpirationTime())) {
             $date->subSeconds($extraTime);
         }
 
@@ -1624,14 +1665,14 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
                 User::corporateDeviceIdsQuery($q);
             })
             ->hasExpiration()
-            ->where('expiration_date', '<=', $date);
+            ->where('expiration_date', '<', self::expiredBefore($date));
     }
 
     public function scopeExpired($query, bool $addExtra = true)
     {
         $date = Carbon::now();
 
-        if ($addExtra && ($extraTime = settings('main_settings.extra_expiration_time'))) {
+        if ($addExtra && ($extraTime = self::extraExpirationTime())) {
             $date->subSeconds($extraTime);
         }
 
@@ -1640,33 +1681,36 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
                 User::corporateDeviceIdsQuery($q);
             })
             ->hasExpiration()
-            ->where('expiration_date', '<=', $date);
+            ->where('expiration_date', '<', self::expiredBefore($date));
     }
 
     public function scopeExpiredForLastDays($query, int $days = 0, bool $addExtra = true)
     {
         $date = Carbon::now()->subDays($days);
 
-        if ($addExtra && ($extraTime = settings('main_settings.extra_expiration_time'))) {
+        if ($addExtra && ($extraTime = self::extraExpirationTime())) {
             $date->subSeconds($extraTime);
         }
 
-        return $query->expired()->where('expiration_date', '>=', $date);
+        // expired, but not yet $days days ago
+        return $query->expired($addExtra)->where('expiration_date', '>=', self::expiredBefore($date));
     }
 
     public function scopeUnexpired($query, bool $addExtra = true)
     {
         $date = Carbon::now();
 
-        if ($addExtra && ($extraTime = settings('main_settings.extra_expiration_time'))) {
+        if ($addExtra && ($extraTime = self::extraExpirationTime())) {
             $date->subSeconds($extraTime);
         }
+
+        $date = self::expiredBefore($date);
 
         return $query
             ->where(function($q) use ($date) {
                 $q->hasntExpiration();
                 $q->orWhere(function($q2) use ($date) {
-                    $q2->hasExpiration()->where('expiration_date', '>', $date);
+                    $q2->hasExpiration()->where('expiration_date', '>=', $date);
                 });
                 // MotoTrack: corporate vehicles never expire
                 $q->orWhereIn('devices.id', function ($q2) {
@@ -1883,7 +1927,7 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
         $now = $now ?: time();
         $f = 'Y-m-d H:i:s';
         $timeout = (int) settings('main_settings.default_object_online_timeout') * 60;
-        $extra = (int) settings('main_settings.extra_expiration_time');
+        $extra = self::extraExpirationTime();
 
         return $query
             ->traccarJoin()
@@ -1891,7 +1935,11 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
                 $q->where('traccar_devices.updated_at', '>=', date($f, $from))
                     ->orWhereBetween('traccar_devices.server_time', [date($f, $from - $timeout - 1), date($f, $now - $timeout)])
                     ->orWhereBetween('traccar_devices.moved_at', [date($f, $from - 600 - 1), date($f, $now - self::STOP_DURATION_OFFSET)])
-                    ->orWhereBetween('devices.expiration_date', [date($f, $from - $extra - 1), date($f, $now - $extra)]);
+                    // expired in this time: 12 PM on the expiry day (plus the extra time) passed, see expiredBefore()
+                    ->orWhere(function ($q2) use ($from, $now, $extra) {
+                        $q2->where('devices.expiration_date', '>=', self::expiredBefore(Carbon::createFromTimestamp($from - $extra - 1)))
+                            ->where('devices.expiration_date', '<', self::expiredBefore(Carbon::createFromTimestamp($now - $extra)));
+                    });
             });
     }
 

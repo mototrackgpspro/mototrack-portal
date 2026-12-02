@@ -37,7 +37,7 @@ class VehicleRows
 
         $plan = 'Unlimited';
         if ($hasExpiry) {
-            $exp = Carbon::parse($expires);
+            $exp = Device::expiryMoment($expires); // 12 PM (BD) on the expiry date
             if ($exp->isPast()) {
                 $plan = 'Expired';
             } elseif ($exp->lte(now()->addDays(7))) {

@@ -32,8 +32,8 @@ class DeviceExpirySupervisorCommand extends Command
     /** SMS on the expiry day and the 2 days before it */
     const SMS_DAYS_BEFORE = [2, 1, 0];
 
-    /** deactivation time on the expiry day (BD time) */
-    const DEACTIVATE_HOUR = 12;
+    /** the device expires at this hour on the expiry day (BD time), same rule as Device::isExpired() */
+    const DEACTIVATE_HOUR = Device::EXPIRY_HOUR;
 
     /** SMS text settings */
     const SMS_RENEW_URL = 'mototrack24.com';
@@ -139,11 +139,14 @@ class DeviceExpirySupervisorCommand extends Command
     {
         $now = Carbon::now(self::TIMEZONE);
 
+        // 3 days back so a missed run still sends it, plus the extra (grace) time after the expiry
+        $lookBack = $now->copy()->subDays(3)->subSeconds(Device::extraExpirationTime())->startOfDay();
+
         $devices = Device::with('users')
             ->whereNotNull('expiration_date')
             ->where('expiration_date', '!=', '0000-00-00 00:00:00')
             ->where('expiration_date', '!=', '0000-00-00')
-            ->where('expiration_date', '>=', $this->dbTime($now->copy()->subDays(3)->startOfDay()))
+            ->where('expiration_date', '>=', $this->dbTime($lookBack))
             ->where('expiration_date', '<=', $this->dbTime($now->copy()->endOfDay()))
             ->get();
 
@@ -157,9 +160,9 @@ class DeviceExpirySupervisorCommand extends Command
 
             if ($device->isCorporate()) { $this->debug("$tag -> expired SMS SKIP: corporate customer"); continue; }
 
-            $expiredAt = Carbon::parse($device->expiration_date, config('app.timezone'))->setTimezone(self::TIMEZONE);
-            // MotoTrack: only the expiry date counts - deactivating a device must never send an SMS
-            $isExpired = $now->greaterThanOrEqualTo($expiredAt);
+            // MotoTrack: only the expiry date counts - deactivating a device must never send an SMS.
+            // Expired = 12 PM (BD) on the expiry day passed (plus the extra time), when tracking really stops.
+            $isExpired = $device->isExpired();
 
             if (!$isExpired) { $this->debug("$tag -> expired SMS: not expired yet"); continue; }
 

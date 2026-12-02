@@ -105,28 +105,29 @@ class ObjectsController extends BaseController
         }
 
         if (!empty($input['filter_status'])) {
-            $now = now()->format('Y-m-d H:i:s');
-            $in30 = now()->addDays(30)->format('Y-m-d H:i:s');
+            // MotoTrack: 12 PM rule - expiration_date < $now means expired (see Device::expiredBefore())
+            $now = \Tobuli\Entities\Device::expiredBefore();
+            $in30 = \Tobuli\Entities\Device::expiredBefore(now()->addDays(30));
 
             switch ($input['filter_status']) {
                 case 'active':
                     $query->where('devices.expiration_date', '!=', '0000-00-00 00:00:00')
                           ->where('devices.expiration_date', '!=', '0000-00-00')
                           ->whereNotNull('devices.expiration_date')
-                          ->where('devices.expiration_date', '>', $now);
+                          ->where('devices.expiration_date', '>=', $now);
                     break;
                 case 'expired':
                     $query->where('devices.expiration_date', '!=', '0000-00-00 00:00:00')
                           ->where('devices.expiration_date', '!=', '0000-00-00')
                           ->whereNotNull('devices.expiration_date')
-                          ->where('devices.expiration_date', '<=', $now);
+                          ->where('devices.expiration_date', '<', $now);
                     break;
                 case 'expiring':
                     $query->where('devices.expiration_date', '!=', '0000-00-00 00:00:00')
                           ->where('devices.expiration_date', '!=', '0000-00-00')
                           ->whereNotNull('devices.expiration_date')
-                          ->where('devices.expiration_date', '>', $now)
-                          ->where('devices.expiration_date', '<=', $in30);
+                          ->where('devices.expiration_date', '>=', $now)
+                          ->where('devices.expiration_date', '<', $in30);
                     break;
                 case 'unlimited':
                     $query->where(function ($q) {
@@ -727,7 +728,8 @@ class ObjectsController extends BaseController
             }
 
             $status = $active ? 'activated' : 'deactivated';
-            $body = "Device {$device->name} has been {$status} by the system.\nIMEI: {$device->imei}";
+            $body = "Device {$device->name} has been {$status} by the system.\n"
+                . "Thank you for using our service.";
 
             $smsConfig = settings('sms_gateway');
             if (! $smsConfig || ! $smsConfig['enabled'] || ! $smsConfig['request_method']) {

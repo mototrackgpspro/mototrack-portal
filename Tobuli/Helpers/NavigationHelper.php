@@ -424,26 +424,22 @@ function getNavigation() {
         });
     }
 
-    $childs = [];
-
+    // Account: no email dropdown, just a restart icon (admins) and a direct Logout as the last item.
     if ( Auth::User()->isAdmin() ) {
-        $childs[] = [
+        $items[] = [
             'title' => '<i class="icon restart"></i> ' . '<span class="text">' .  trans('admin.restart_tracking_service') . '</span>',
             'route' => 'admin.restart_tracker',
             'childs' => '',
-            'attribute' => 'class="js-confirm-link" data-confirm="'.trans('admin.do_restart_tracking_service').'"'
+            'class' => 'nav-restart',
+            'attribute' => ' class="js-confirm-link" data-confirm="'.trans('admin.do_restart_tracking_service').'"'
         ];
     }
-    $childs[] = [
-        'title' => '<i class="icon logout"></i>' . '<span class="text">' .  trans('global.log_out') . '</span>',
-        'route' => 'logout',
-        'childs' => ''
-    ];
 
     $items[] = [
-        'title' => Auth::User()->email . ' (' . trans('admin.group_'.Auth::User()->group_id) . ') <i class="caret"></i>',
-        'route' => '',
-        'childs' => $childs
+        'title' => '<i class="icon logout"></i> ' . '<span class="text">' .  trans('global.log_out') . '</span>',
+        'route' => 'logout',
+        'childs' => '',
+        'class' => 'nav-logout',
     ];
 
     return parseNavigation($items, $currentRoute);

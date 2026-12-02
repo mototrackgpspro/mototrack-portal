@@ -151,9 +151,12 @@ class Kernel extends ConsoleKernel {
             ->command('subscriptions:check')
             ->hourly();
 
+        // MotoTrack: devices expire at 12:00 PM Bangladesh time on their expiry date (Device::isExpired()). The hourly
+        // run at 12:00 (BD) writes the "expired" events right then.
         $schedule
             ->command('devices_expiration:check')
-            ->hourly();
+            ->hourly()
+            ->timezone('Asia/Dhaka');
 
         $schedule
             ->command('users_expiration:check')
@@ -179,10 +182,12 @@ class Kernel extends ConsoleKernel {
             ->withoutOverlapping(5)
             ->runInBackground();
 
-        // hourly: SMS on the last 3 days, deactivation at 12 PM, "expired" SMS right after
+        // hourly: SMS on the last 3 days (not after 12 PM on the expiry day); the device expires at 12:00 PM (BD) and the
+        // 12:00 run sends the "expired" SMS
         $schedule
             ->command('devices:expiry_supervisor')
             ->hourly()
+            ->timezone('Asia/Dhaka')
             ->withoutOverlapping();
 
         // DGePay safety net: activate paid orders whose callback/IPN was missed

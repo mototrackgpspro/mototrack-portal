@@ -50,6 +50,12 @@ class CheckDevicesExpirationCommand extends Command
         echo "DONE\n";
     }
 
+    /**
+     * MotoTrack: SQL for the moment a device really expires: 12:00 PM on its expiry date (see Device::expiredBefore()).
+     * Event log times are app (BD) time, like expiration_date.
+     */
+    const EXPIRES_AT_SQL = 'DATE_ADD(DATE(`devices`.`expiration_date`), INTERVAL ' . Device::EXPIRY_HOUR . ' HOUR)';
+
     private function handleByExpirationDate()
     {
         if (settings('main_settings.expire_notification.active_before')) {
@@ -60,8 +66,8 @@ class CheckDevicesExpirationCommand extends Command
                 ->whereDoesntHave('eventsLog', function ($query) use ($days_before) {
                     $query
                         ->where('type', Event::TYPE_EXPIRING_DEVICE)
-                        ->whereRaw('`events_log`.`time` <= `devices`.`expiration_date`')
-                        ->whereRaw('`events_log`.`time` >= DATE_SUB(`devices`.`expiration_date`, INTERVAL ' . $days_before . ' DAY)');
+                        ->whereRaw('`events_log`.`time` <= ' . self::EXPIRES_AT_SQL)
+                        ->whereRaw('`events_log`.`time` >= DATE_SUB(' . self::EXPIRES_AT_SQL . ', INTERVAL ' . (int) $days_before . ' DAY)');
                 })->get();
 
             $this->createEvents(Event::TYPE_EXPIRING_DEVICE, $expiring);
@@ -75,7 +81,7 @@ class CheckDevicesExpirationCommand extends Command
                 ->whereDoesntHave('eventsLog', function ($query) {
                     $query
                         ->where('type', Event::TYPE_EXPIRED_DEVICE)
-                        ->whereRaw('`events_log`.`time` >= `devices`.`expiration_date`');
+                        ->whereRaw('`events_log`.`time` >= ' . self::EXPIRES_AT_SQL);
                 })->get();
 
             $this->createEvents(Event::TYPE_EXPIRED_DEVICE, $expired);
@@ -86,7 +92,7 @@ class CheckDevicesExpirationCommand extends Command
             ->whereDoesntHave('eventsLog', function ($query) {
                 $query
                     ->where('type', Event::TYPE_DEVICE_SUBSCRIPTION_EXPIRED)
-                    ->whereRaw('`events_log`.`time` >= `devices`.`expiration_date`');
+                    ->whereRaw('`events_log`.`time` >= ' . self::EXPIRES_AT_SQL);
             })->get();
 
         $this->dispatchEvents($expired, Event::TYPE_DEVICE_SUBSCRIPTION_EXPIRED);

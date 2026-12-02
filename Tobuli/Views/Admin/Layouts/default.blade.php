@@ -128,6 +128,7 @@
       }
       /* menu items, then the bell, then the account - all packed to the right */
       body.admin-layout .top-nav .main-nav.has-bell > li.nav-bell{ order:1 !important; margin-left:0 !important; }
+      body.admin-layout .top-nav .main-nav.has-bell > li.nav-restart,
       body.admin-layout .top-nav .main-nav.has-bell > li:last-child{ order:2 !important; margin-left:0 !important; }
       .main-nav > li{
         display:flex;
@@ -167,34 +168,9 @@
       .main-nav > li > a > i[class=""],
       .main-nav > li > a > i.selected{ display:none; }
 
-      /* account menu on the far right */
-      .main-nav > li:last-child{
-        margin-left:0;
-        padding:0;
-      }
-      .main-nav > li:last-child > a{
-        display:block;
-        line-height:var(--topnav-h);
-        max-width:230px;
-        padding:0 40px 0 20px;
-        overflow:hidden;
-        text-overflow:ellipsis;
-        font-weight:700;
-        font-size:var(--ui-font);
-        color:#fff;
-      }
-      .main-nav > li:last-child > a .caret{ display:none; }
-      .main-nav > li:last-child::after{
-        content:"";
-        position:absolute;
-        right:20px;
-        top:50%;
-        margin-top:-3px;
-        border-left:7px solid transparent;
-        border-right:7px solid transparent;
-        border-top:8px solid #fff;
-        pointer-events:none;
-      }
+      /* restart tracking service: icon only, label shown as tooltip */
+      .main-nav > li.nav-restart > a > .text{ display:none; }
+      .main-nav > li.nav-logout > a{ font-weight:600; }
       .main-nav > li:last-child > ul.dropdown-menu{ left:auto; right:0; }
       .main-nav > li > ul.dropdown-menu{
         top:100%;
@@ -576,24 +552,29 @@
 
       /* ============ RESPONSIVE ============ */
       /* placed LAST so these overrides actually win on small screens */
-      @media (max-width: 1500px){
+      /* the menu must fit on laptops (1280-1600px) without running into the logo */
+      @media (max-width: 1799px){
         :root{ --brand-w:220px; }
         .brand-block{ padding:0 12px; }
         .main-nav > li > a{ padding:0 14px; }
-        .main-nav > li:last-child > a{ max-width:200px; padding-right:36px; }
+      }
+      @media (max-width: 1599px){
+        :root{ --brand-w:200px; --ui-font:13px; }
+        .main-nav > li > a{ padding:0 9px; gap:5px; }
+      }
+      /* small laptops: icons only (label stays as a hover tooltip), Log out keeps its text */
+      @media (min-width: 768px) and (max-width: 1365px){
+        .main-nav > li:not(.nav-logout) > a > .text{ display:none; }
       }
       @media (max-width: 1199px){
         :root{ --topnav-h:58px; --brand-w:190px; --ui-font:13px; --ui-icon:16px; }
         .brand-block{ margin:0 8px 0 0; padding:0 12px; }
         .main-nav > li > a{ padding:0 10px; gap:6px; }
-        .main-nav > li:last-child > a{ max-width:160px; padding-right:32px; }
-        .main-nav > li:last-child::after{ right:14px; }
       }
       @media (max-width: 991px){
         :root{ --brand-w:160px; --ui-font:12.5px; --ui-icon:15px; }
         .brand-block{ padding:0 12px; }
         .main-nav > li > a{ padding:0 8px; }
-        .main-nav > li:last-child > a{ max-width:130px; }
       }
       @media (max-width: 767px){
         .nav-toggle{ display:block !important; }
@@ -648,8 +629,7 @@
           padding:0 !important;
           border-left:none !important;
         }
-        .main-nav > li:last-child > a{ display:flex !important; line-height:normal !important; max-width:none !important; flex-direction:row !important; justify-content:flex-start !important; }
-        .main-nav > li:last-child::after{ display:none !important; }
+        .main-nav > li.nav-restart > a > .text{ display:inline !important; }
         .main-nav > li{ flex-direction:column !important; }
         .main-nav > li > a{ font-size:14px !important; height:auto !important; }
         .main-nav > li > ul.dropdown-menu,
@@ -774,6 +754,13 @@
         {!! getNavigation() !!}
         @endif
     </ul>
+    <script>
+        // labels are hidden on laptop widths, so keep them as hover tooltips
+        document.querySelectorAll('.top-nav .main-nav > li > a').forEach(function (a) {
+            var t = a.querySelector('.text');
+            if (t && !a.title) a.title = t.textContent.trim();
+        });
+    </script>
 </div>
 
 <script>

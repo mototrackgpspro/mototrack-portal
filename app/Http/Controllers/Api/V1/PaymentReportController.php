@@ -67,7 +67,8 @@ class PaymentReportController extends Controller
             // MotoTrack: "0000-00-00 ..." means no expiry (unlimited), not "expired"
             $hasExpiration  = $row->expiration_date && strpos((string) $row->expiration_date, '0000-00-00') !== 0;
             $expirationDate = $hasExpiration ? Carbon::parse($row->expiration_date) : null;
-            $isExpired      = $expirationDate && $expirationDate->lt($now);
+            // MotoTrack: a device expires at 12 PM (BD) on its expiry date
+            $isExpired      = $expirationDate && \Tobuli\Entities\Device::expiryMoment($row->expiration_date)->lte($now);
             $isExpiringSoon = $expirationDate && !$isExpired && $expirationDate->diffInDays($now) <= 30;
             $isPaid         = !is_null($row->paid_at);
 

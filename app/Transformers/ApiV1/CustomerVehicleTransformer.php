@@ -129,7 +129,7 @@ class CustomerVehicleTransformer extends BaseTransformer {
             try {
                 $position = $device->traccar
                     ? $device->positions()
-                        ->where('time', '<=', $device->expiration_date)
+                        ->where('time', '<=', $device->expiresAt()->utc()->format('Y-m-d H:i:s')) // 12 PM BD, positions are UTC
                         ->where('latitude', '!=', 0)
                         ->orderBy('time', 'desc')
                         ->first(['latitude', 'longitude'])

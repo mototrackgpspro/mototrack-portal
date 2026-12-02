@@ -452,7 +452,7 @@ class DeviceUpdateHandler
 
         if ($data['status'] === 'inactive') {
             $fields['active'] = false;
-        } elseif ($data['status'] === 'active' && (! $device->expiration_date || strtotime($device->expiration_date) > time())) {
+        } elseif ($data['status'] === 'active' && (! $device->expiration_date || ! $device->isExpiredWithoutExtra())) {
             // never re-enable an expired device: the renewal flow does that
             $fields['active'] = true;
         }

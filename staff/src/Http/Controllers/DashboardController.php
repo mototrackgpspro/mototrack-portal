@@ -15,14 +15,16 @@ class DashboardController extends BaseController
             ->whereIn('id', $deviceIds)
             ->whereNotNull('expiration_date')
             ->where('expiration_date', '!=', '0000-00-00 00:00:00')
-            ->whereBetween('expiration_date', [now()->format('Y-m-d H:i:s'), now()->addDays(7)->format('Y-m-d H:i:s')])
+            // 12 PM rule (Device::expiredBefore()): not expired yet, expires within 7 days
+            ->where('expiration_date', '>=', \Tobuli\Entities\Device::expiredBefore())
+            ->where('expiration_date', '<', \Tobuli\Entities\Device::expiredBefore(now()->addDays(7)))
             ->count() : 0;
 
         $expired = $deviceIds ? DB::table('devices')
             ->whereIn('id', $deviceIds)
             ->whereNotNull('expiration_date')
             ->where('expiration_date', '!=', '0000-00-00 00:00:00')
-            ->where('expiration_date', '<', now()->format('Y-m-d H:i:s'))
+            ->where('expiration_date', '<', \Tobuli\Entities\Device::expiredBefore())
             ->count() : 0;
 
         $collectedThisMonth = $deviceIds ? (float) DB::table('orders')

@@ -75,7 +75,7 @@ class DueReportController extends Controller
         // expired devices are never part of this report
         $devicesQuery->where(function ($q) use ($now) {
             $q->whereNull('devices.expiration_date')
-              ->orWhere('devices.expiration_date', '>=', $now);
+              ->orWhere('devices.expiration_date', '>=', \Tobuli\Entities\Device::expiredBefore($now)); // 12 PM rule
         });
 
         if ($search) {
@@ -105,7 +105,8 @@ class DueReportController extends Controller
         $soonAmount = 0;
 
         foreach ($allItems as $row) {
-            $expirationDate = $row->expiration_date ? Carbon::parse($row->expiration_date) : null;
+            // MotoTrack: a device expires at 12 PM (BD) on its expiry date
+            $expirationDate = $row->expiration_date ? \Tobuli\Entities\Device::expiryMoment($row->expiration_date) : null;
 
             if ($expirationDate && $expirationDate->lt($now))
                 continue; // expired
