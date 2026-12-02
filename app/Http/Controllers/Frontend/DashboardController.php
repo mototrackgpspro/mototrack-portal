@@ -279,7 +279,8 @@ class DashboardController extends Controller
         $statuses = [];
         $offlineIds = [];
         foreach ($devices as $device) {
-            if ($device->active) {
+            // MotoTrack: an expired vehicle counts only as Expired, never Online / Offline (same as the app's summary)
+            if ($device->active && !$device->isExpired()) {
                 $statuses[$device->id] = $this->liveStatus($device);
                 if ($statuses[$device->id] === Device::STATUS_OFFLINE || $statuses[$device->id] === Device::STATUS_BLOCKED) {
                     $offlineIds[] = $device->id;
@@ -322,7 +323,7 @@ class DashboardController extends Controller
                     }
                 }
 
-                $status = $statuses[$device->id];
+                $status = $statuses[$device->id] ?? null; // null = expired
                 if ($status === Device::STATUS_ONLINE || $status === Device::STATUS_ENGINE || $status === Device::STATUS_ACK) {
                     $online++;
                 } elseif ($status === Device::STATUS_OFFLINE || $status === Device::STATUS_BLOCKED) {
@@ -554,6 +555,7 @@ class DashboardController extends Controller
 
                 if ($device->isExpired()) {
                     $stats[$region]['expired']++;
+                    continue; // expired: not online / offline, like the stats cards and the app
                 }
 
                 $status = $device->getStatus();
