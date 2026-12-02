@@ -120,10 +120,11 @@ function unit_installed($unit)
 /**
  * MotoTrack: web traffic of this server, read from the end of the nginx access log (no nginx change needed).
  * Counts the last $window minutes: requests, status classes, busiest paths and, when the log line ends with
- * $request_time (see the Server Status page notes), response times. Also keeps a per-minute count in $historyFile
- * (last 24 h) for the traffic-share chart. Reads at most the last 40 MB of the log, so it stays fast.
+ * "host=$host rt=$request_time" (DEPLOY notes), only the portal's $hosts and response times. Static files and
+ * socket.io polling are not counted. Also keeps a per-minute count in $historyFile (last 24 h) for the chart.
+ * Reads at most the last 40 MB of the log, so it stays fast.
  */
-function traffic_scan($log, $now, $historyFile, $window = 5)
+function traffic_scan($log, $now, $historyFile, array $hosts = [], $window = 5)
 {
     if (!is_readable($log)) {
         return null;
@@ -137,8 +138,9 @@ function traffic_scan($log, $now, $historyFile, $window = 5)
     }
 
     $from = $now - $window * 60;
-    $t = ['requests' => 0, 's2xx' => 0, 's3xx' => 0, 's4xx' => 0, 's5xx' => 0, 'times' => [], 'paths' => [], 'minutes' => []];
-    $re = '/\[(\d{2}\/\w{3}\/\d{4}:\d{2}:\d{2}:\d{2} [+-]\d{4})\] "(?:[A-Z]+ )?([^ "?]*)[^"]*" (\d{3}) .*?(?:\s(?:rt=)?(\d+\.\d{3}))?\s*$/';
+    $t = ['requests' => 0, 's2xx' => 0, 's3xx' => 0, 's4xx' => 0, 's5xx' => 0, 'times' => [], 'paths' => [], 'minutes' => [], 'has_host' => false];
+    $re = '/\[(\d{2}\/\w{3}\/\d{4}:\d{2}:\d{2}:\d{2} [+-]\d{4})\] "(?:[A-Z]+ )?([^ "?]*)[^"]*" (\d{3}) .*?(?:\shost=(\S+))?(?:\s(?:rt=)?(\d+\.\d{3}))?\s*$/';
+    $static = '/(\.(css|js|map|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot)$)|^\/socket\.io\//i';
 
     while (($line = fgets($fh)) !== false) {
         if (!preg_match($re, $line, $m)) {
@@ -146,6 +148,15 @@ function traffic_scan($log, $now, $historyFile, $window = 5)
         }
         $d = DateTime::createFromFormat('d/M/Y:H:i:s O', $m[1]);
         if (!$d || ($ts = $d->getTimestamp()) < $from - 3600 || $ts > $now + 60) {
+            continue;
+        }
+        if (isset($m[4]) && $m[4] !== '') {
+            $t['has_host'] = true;
+            if ($hosts && !in_array(strtolower($m[4]), $hosts, true)) {
+                continue; // another site on this server (myteam, phpMyAdmin, ...)
+            }
+        }
+        if (preg_match($static, $m[2])) {
             continue;
         }
 
@@ -168,8 +179,8 @@ function traffic_scan($log, $now, $historyFile, $window = 5)
         if (isset($t[$class])) {
             $t[$class]++;
         }
-        if (isset($m[4]) && $m[4] !== '') {
-            $t['times'][] = (float) $m[4];
+        if (isset($m[5]) && $m[5] !== '') {
+            $t['times'][] = (float) $m[5];
         }
         $path = preg_replace('/\/\d+(?=\/|$)/', '/{id}', $m[2]); // group /devices/123 and /devices/456
         $t['paths'][$path] = ($t['paths'][$path] ?? 0) + 1;
@@ -202,6 +213,9 @@ function traffic_scan($log, $now, $historyFile, $window = 5)
     }
     $chart = [];
     foreach ($buckets as $b => $count) {
+        if ($b + 600 > $now) {
+            continue; // unfinished 10 minutes would read too low
+        }
         $chart[] = [(int) $b, round($count / 10, 1)];
     }
 
@@ -214,6 +228,8 @@ function traffic_scan($log, $now, $historyFile, $window = 5)
         'avg_ms'     => $n ? (int) round(array_sum($t['times']) / $n * 1000) : null,
         'p95_ms'     => $n ? (int) round($t['times'][max(0, (int) ceil($n * 0.95) - 1)] * 1000) : null,
         'top_paths'  => array_slice($t['paths'], 0, 5, true),
+        'has_host'   => $t['has_host'],
+        'hosts'      => $hosts,
         'history'    => $chart,
     ];
 }
@@ -582,7 +598,14 @@ try {
     }
     // ------------------------------------------------------------ 6. web traffic (load balancing)
     // MotoTrack: NGINX_ACCESS_LOG in .env when the site logs somewhere else
-    $traffic = traffic_scan(env_value($envFile, 'NGINX_ACCESS_LOG') ?: '/var/log/nginx/access.log', time(), $OUT_DIR . '/traffic-history.json');
+    // PORTAL_HOSTS in .env (comma list); default: the APP_URL host with and without www
+    $portalHosts = array_filter(array_map('trim', explode(',', strtolower((string) env_value($envFile, 'PORTAL_HOSTS')))));
+    if (!$portalHosts && ($appHost = strtolower((string) parse_url((string) env_value($envFile, 'APP_URL'), PHP_URL_HOST)))) {
+        $bare = preg_replace('/^www\./', '', $appHost);
+        $portalHosts = [$bare, 'www.' . $bare];
+    }
+    $traffic = traffic_scan(env_value($envFile, 'NGINX_ACCESS_LOG') ?: '/var/log/nginx/access.log', time(),
+        $OUT_DIR . '/traffic-history.json', array_values($portalHosts));
 
     if ($traffic === null) {
         add($groups, 'Web traffic', 'Nginx access log', 'warn', 'cannot read the access log',
@@ -598,9 +621,14 @@ try {
             $traffic['error_pct'] . '% of requests',
             $traffic['error_pct'] < 1 ? null : 'Users get error pages. Check storage/logs/laravel-' . date('Y-m-d') . '.log and /var/log/nginx/error.log.');
 
+        add($groups, 'Web traffic', 'Counted site', $traffic['has_host'] ? 'ok' : 'warn',
+            $traffic['has_host'] ? implode(', ', $traffic['hosts']) . ' (static files and socket.io not counted)'
+                : 'all sites in the log (the log has no host name)',
+            $traffic['has_host'] ? null : 'Other sites on this server are counted too. Add host=$host rt=$request_time to the nginx log format (lb-stats/DEPLOY.md).');
+
         if ($traffic['avg_ms'] === null) {
             add($groups, 'Web traffic', 'Response time', 'warn', 'not in the log',
-                'Add $request_time to the end of the nginx log format to see response times (Server Status notes).');
+                'Add host=$host rt=$request_time to the end of the nginx log format (lb-stats/DEPLOY.md).');
         } else {
             add($groups, 'Web traffic', 'Response time', $traffic['p95_ms'] < 2000 ? 'ok' : ($traffic['p95_ms'] < 5000 ? 'warn' : 'fail'),
                 'average ' . $traffic['avg_ms'] . ' ms, 95% under ' . $traffic['p95_ms'] . ' ms');

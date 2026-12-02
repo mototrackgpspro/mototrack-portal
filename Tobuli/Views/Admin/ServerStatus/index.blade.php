@@ -49,7 +49,7 @@
     #srvst .ss-cols .ss-row{flex-wrap:wrap;row-gap:2px;column-gap:8px}
     #srvst .ss-cols .ss-name{flex:0 0 calc(100% - 18px)}
     #srvst .ss-cols .ss-detail{flex:0 0 100%;padding-left:18px;overflow-wrap:anywhere}
-    /* MotoTrack: load balancing - traffic share bar and requests/min chart */
+    /* MotoTrack: web traffic by server - traffic share bar and requests/min chart */
     #srvst .ss-share{display:flex;height:22px;margin:10px 14px;border-radius:6px;overflow:hidden;background:#f3f4f6;font-size:11px;color:#fff;font-weight:600}
     #srvst .ss-share span{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
     #srvst .ss-chart{padding:4px 14px 10px}
@@ -233,13 +233,21 @@
     var SERIES = ['#2563eb', '#16a34a', '#d97706', '#9333ea', '#dc2626'];
 
     // MotoTrack: share bar (now) and requests per minute per server over the last 24 h (10-minute steps)
-    function renderTraffic(box, checks, chart) {
+    function renderTraffic(box, checks, chart, title) {
+        // same colour for a server / pool in the bar and the chart
+        var labels = chart.map(function (srv) { return srv.label; });
+        var colour = function (name) {
+            var i = labels.indexOf(name);
+            if (i < 0) { labels.push(name); i = labels.length - 1; }
+            return SERIES[i % SERIES.length];
+        };
         var bar = el('div', 'ss-share');
-        checks.forEach(function (c, i) {
+        checks.forEach(function (c) {
             if (c.share === undefined || !c.share) return;
-            var part = el('span', null, c.share >= 8 ? c.name.replace(/ - (up|down)$/, '') + ' ' + c.share + '%' : '');
+            var name = c.name.replace(/^Pool | - (up|down)$/g, '');
+            var part = el('span', null, c.share >= 8 ? name + ' ' + c.share + '%' : '');
             part.style.width = c.share + '%';
-            part.style.background = SERIES[i % SERIES.length];
+            part.style.background = colour(name);
             part.title = c.name + ': ' + c.share + '%';
             bar.appendChild(part);
         });
@@ -282,20 +290,20 @@
         chart.forEach(function (srv, i) {
             var line = document.createElementNS(NS, 'polyline');
             line.setAttribute('fill', 'none');
-            line.setAttribute('stroke', SERIES[i % SERIES.length]);
+            line.setAttribute('stroke', colour(srv.label));
             line.setAttribute('stroke-width', '2');
             line.setAttribute('vector-effect', 'non-scaling-stroke');
             line.setAttribute('points', srv.points.map(function (p) { return x(p[0]) + ',' + y(p[1]); }).join(' '));
             svg.appendChild(line);
             var item = el('span', null, srv.label);
             var sw = el('i');
-            sw.style.background = SERIES[i % SERIES.length];
+            sw.style.background = colour(srv.label);
             item.insertBefore(sw, item.firstChild);
             legend.appendChild(item);
         });
 
         var wrap = el('div', 'ss-chart');
-        wrap.appendChild(el('div', 'ss-muted', 'Requests per minute, last 24 hours'));
+        wrap.appendChild(el('div', 'ss-muted', title));
         wrap.appendChild(svg);
         wrap.appendChild(legend);
         box.appendChild(wrap);
@@ -359,8 +367,11 @@
                 box.appendChild(row);
             });
 
-            if (g.base === 'Load balancing' && s.traffic_chart) {
-                renderTraffic(box, g.checks, s.traffic_chart);
+            if (g.base === 'Web traffic by server' && s.traffic_chart) {
+                renderTraffic(box, g.checks, s.traffic_chart, 'Requests per minute in each server\'s nginx log, last 24 hours');
+            }
+            if (g.base === 'Load balancer (Cloudflare)' && s.lb_chart) {
+                renderTraffic(box, g.checks, s.lb_chart, 'Requests per minute Cloudflare sent to each pool, last 24 hours');
             }
 
             if (!g.server) {

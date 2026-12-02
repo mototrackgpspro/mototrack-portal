@@ -88,7 +88,7 @@ class ServerStatusController
     }
 
     /**
-     * MotoTrack: "Load balancing" section on top: how the web traffic is split over the servers (from the nginx log
+     * MotoTrack: "Web traffic by server" section on top: how the web traffic is split over the servers (from the nginx log
      * each collector reads), whether each server is up, plus the per-server requests/min of the last 24 h for the chart.
      * Nothing changes when no collector reports traffic yet.
      */
@@ -109,7 +109,7 @@ class ServerStatusController
         }
 
         if (!$rows) {
-            return $status;
+            return $this->withCloudflare($status, $servers);
         }
 
         $checks = [];
@@ -118,7 +118,7 @@ class ServerStatusController
         foreach ($rows as $r) {
             $t = $r['t'];
             $share = $r['up'] && $total > 0 ? round($t['per_min'] / $total * 100) : 0;
-            $detail = $share . '% of traffic, ' . $t['per_min'] . ' req/min, 5xx ' . $t['error_pct'] . '%'
+            $detail = $share . '% share, ' . $t['per_min'] . ' req/min, 5xx ' . $t['error_pct'] . '%'
                 . ($t['avg_ms'] !== null ? ', avg ' . $t['avg_ms'] . ' ms, p95 ' . $t['p95_ms'] . ' ms' : '');
 
             $checks[] = [
@@ -131,11 +131,12 @@ class ServerStatusController
             $chart[] = ['label' => $r['label'], 'points' => $t['history'] ?? []];
         }
 
+        $top = max(array_column($checks, 'share'));
         $checks[] = [
             'name'   => 'All servers',
             'status' => 'ok',
-            'detail' => round($total, 1) . ' req/min in total (last ' . ($rows[0]['t']['window_min'] ?? 5) . ' min)',
-            'hint'   => count($rows) < 2 ? 'Only one server serves web traffic, so nothing is balanced yet.' : null,
+            'detail' => round($total, 1) . ' req/min in total (last ' . ($rows[0]['t']['window_min'] ?? 5) . ' min, pages and API calls only)',
+            'hint'   => $total > 0 && $top >= 95 ? 'Practically all traffic goes to one server: nothing is balancing it.' : null,
         ];
 
         foreach ($checks as $c) {
@@ -144,8 +145,105 @@ class ServerStatusController
             }
         }
 
-        array_unshift($status['groups'], ['name' => 'Load balancing', 'base' => 'Load balancing', 'checks' => $checks]);
+        array_unshift($status['groups'], ['name' => 'Web traffic by server', 'base' => 'Web traffic by server', 'checks' => $checks]);
         $status['traffic_chart'] = $chart;
+
+        return $this->withCloudflare($status, $servers);
+    }
+
+    /**
+     * MotoTrack: "Load balancer (Cloudflare)" section on top, from the server whose collector has the Cloudflare
+     * token (CLOUDFLARE_API_TOKEN): each load balancer, each pool with its server's health as Cloudflare's regions
+     * see it, and the requests Cloudflare sent to each pool (last hour and a 24 h chart).
+     */
+    private function withCloudflare(array $status, array $servers): array
+    {
+        $cf = null;
+        $from = null;
+        $age = null;
+        foreach ($servers as $srv) {
+            if (is_array($srv['cloudflare'] ?? null) && ($age === null || $srv['age'] < $age)) {
+                $cf = $srv['cloudflare'];
+                $from = $srv['label'] ?? ($srv['host'] ?? 'server');
+                $age = $srv['age'];
+            }
+        }
+        if ($cf === null) {
+            return $status;
+        }
+
+        $checks = [];
+        $poolNames = array_column($cf['pools'] ?? [], 'name', 'id');
+
+        foreach ($cf['load_balancers'] ?? [] as $lb) {
+            $pools = array_map(function ($id) use ($poolNames) { return $poolNames[$id] ?? $id; }, $lb['pools']);
+            $checks[] = [
+                'name'   => 'Load balancer ' . $lb['name'],
+                'status' => $lb['enabled'] ? 'ok' : 'warn',
+                'detail' => ($lb['enabled'] ? 'on' : 'OFF') . ', steering: ' . $lb['steering'] . ', pools: ' . implode(', ', $pools)
+                    . ($lb['fallback'] ? ' (fallback ' . ($poolNames[$lb['fallback']] ?? $lb['fallback']) . ')' : '')
+                    . ($lb['description'] !== '' ? ' - ' . $lb['description'] : ''),
+                'hint'   => $lb['enabled'] ? null : 'This load balancer is turned off in Cloudflare.',
+            ];
+        }
+
+        $lastHour = $cf['requests']['last_hour'] ?? [];
+        $total = array_sum($lastHour);
+
+        foreach ($cf['pools'] ?? [] as $pool) {
+            $parts = [];
+            $state = $pool['enabled'] ? 'ok' : 'warn';
+
+            foreach ($pool['origins'] as $o) {
+                if ($o['regions'] === 0) {
+                    $health = 'health unknown';
+                    $state = $state === 'fail' ? 'fail' : 'warn';
+                } elseif ($o['healthy_regions'] === $o['regions']) {
+                    $health = 'healthy';
+                } else {
+                    $health = ($o['healthy_regions'] ? 'unhealthy in ' . ($o['regions'] - $o['healthy_regions']) . ' of ' . $o['regions'] . ' regions' : 'DOWN')
+                        . ($o['failure'] ? ' (' . $o['failure'] . ')' : '');
+                    $state = $o['healthy_regions'] ? ($state === 'fail' ? 'fail' : 'warn') : 'fail';
+                }
+                $parts[] = trim($o['name'] . ' ' . $o['address']) . ': ' . $health
+                    . ($o['rtt_ms'] !== null ? ', ' . $o['rtt_ms'] . ' ms from Cloudflare' : '')
+                    . ($o['code'] ? ', HTTP ' . $o['code'] : '');
+            }
+
+            $count = $lastHour[$pool['name']] ?? 0;
+            $share = $total > 0 ? (int) round($count / $total * 100) : 0;
+            $checks[] = [
+                'name'   => 'Pool ' . $pool['name'],
+                'status' => $state,
+                'detail' => ($cf['requests'] !== null ? $share . '% share, ' . $count . ' requests in the last hour. ' : '')
+                    . ($pool['enabled'] ? '' : 'Pool is OFF. ') . implode('; ', $parts)
+                    . ($pool['health_error'] ? ' (health: ' . $pool['health_error'] . ')' : ''),
+                'hint'   => $state === 'fail' ? 'Cloudflare cannot reach this server: it sends its traffic to the other pool.' : null,
+                'share'  => $share,
+            ];
+        }
+
+        $checks[] = [
+            'name'   => 'Read from Cloudflare',
+            'status' => $cf['errors'] ? 'warn' : ($age > self::STALE_AFTER ? 'fail' : 'ok'),
+            'detail' => ($cf['errors'] ? implode('; ', $cf['errors']) : 'OK') . ' (by ' . $from . ', ' . self::ago((int) $age) . ' ago'
+                . ($cf['requests'] !== null ? ', ' . $total . ' requests in the last hour, uncached only' : '') . ')',
+            'hint'   => $cf['errors'] ? 'Check the token permissions and CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_ZONE_ID in that server\'s .env (lb-stats/DEPLOY.md). Request analytics need a Pro plan or higher.' : null,
+        ];
+
+        foreach ($checks as $c) {
+            if (isset($status['summary'][$c['status']])) {
+                $status['summary'][$c['status']]++;
+            }
+        }
+
+        $chart = [];
+        foreach (($cf['requests']['series'] ?? []) as $pool => $points) {
+            $chart[] = ['label' => $pool, 'points' => $points];
+        }
+
+        array_unshift($status['groups'], ['name' => 'Load balancer (Cloudflare)', 'base' => 'Load balancer (Cloudflare)', 'checks' => $checks]);
+        $status['lb_chart'] = $chart;
 
         return $status;
     }
@@ -184,6 +282,7 @@ class ServerStatusController
                 'generated_at' => $ok ? ($data['generated_at'] ?? null) : null,
                 'groups'       => $ok ? $data['groups'] : [],
                 'traffic'      => $ok ? ($data['traffic'] ?? null) : null,
+                'cloudflare'   => $ok ? ($data['cloudflare'] ?? null) : null,
             ];
         }
 
@@ -230,6 +329,7 @@ class ServerStatusController
             'summary'      => $data['summary'] ?? ['ok' => 0, 'warn' => 0, 'fail' => 0],
             'groups'       => $data['groups'],
             'traffic'      => $data['traffic'] ?? null,
+            'cloudflare'   => $data['cloudflare'] ?? null,
             'schedule'     => $this->schedule(),
         ];
     }
