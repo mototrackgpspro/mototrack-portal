@@ -89,7 +89,10 @@ class DeviceUpdateHandler
             $simChanged = $data['sim'] !== '' && $data['sim'] !== $simBefore;
 
             [$user, $userCreated] = $this->findOrCreateUser($data);
-            $moved = $this->moveDevice($device, $user, $admin);
+            // A shared device (more than one non-admin user) keeps ALL its users on a normal update;
+            // only a transfer (event device.transferred) moves it to the new customer.
+            $isTransfer = ($payload['event'] ?? '') === 'device.transferred';
+            $moved = $this->moveDevice($device, $user, $admin, $isTransfer);
             $planStatus = $this->applyFields($device, $user, $data);
             $regionStatus = $this->applyRegion($user, $data);
             $expiryStatus = $this->applyExpiry($device, $data);
@@ -397,9 +400,25 @@ class DeviceUpdateHandler
         return [$user->fresh(), true];
     }
 
-    /** Detach the device from every non-admin owner except the new user, then attach the new user. */
-    private function moveDevice(Device $device, User $user, User $admin): bool
+    /**
+     * Detach the device from every non-admin owner except the new user, then attach the new user.
+     * Exception: on a normal update (not a transfer) a device that has more than one non-admin user is shared,
+     * so its users are left exactly as they are (nobody is removed, nobody is added).
+     */
+    private function moveDevice(Device $device, User $user, User $admin, bool $isTransfer = false): bool
     {
+        if (! $isTransfer) {
+            $ownerCount = $device->users()
+                ->where('users.group_id', '!=', PermissionService::GROUP_ADMIN)
+                ->count();
+
+            if ($ownerCount > 1) {
+                Log::info('AmarTeam device has several users, users not changed', ['imei' => $device->imei, 'users' => $ownerCount]);
+
+                return false;
+            }
+        }
+
         $oldIds = $device->users()
             ->where('users.group_id', '!=', PermissionService::GROUP_ADMIN)
             ->where('users.id', '!=', $user->id)
