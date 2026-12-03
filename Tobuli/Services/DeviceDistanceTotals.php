@@ -15,6 +15,35 @@ class DeviceDistanceTotals
     // Everything before today's start changes rarely, so it is cached; only today is read live.
     const BEFORE_TODAY_TTL = 3600;
 
+    /**
+     * Km travelled today (from 00:00 report time), counting valid GPS fixes only. Invalid fixes (valid = 0) jump
+     * away and back, and summing them made "today" several times too large. Used by the daily report and by the
+     * app's today_travel (GET /vehicle-details), so both always show the same number.
+     */
+    public function todayKm(Device $device): float
+    {
+        if (!$device->traccar) {
+            return 0.0;
+        }
+
+        try {
+            return round((float) $device->positions()
+                ->where('valid', '>', 0)
+                ->where('time', '>=', $this->todayStart())
+                ->sum('distance'), 2);
+        } catch (\Exception $e) {
+            return 0.0;
+        }
+    }
+
+    /** Start of today (00:00 in report time), as stored position time. */
+    protected function todayStart(): string
+    {
+        return \App\Support\ReportTime::from(
+            \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'Y-m-d') . ' 00:00:00'
+        );
+    }
+
     public function forDevice(Device $device): array
     {
         $result = ['today_km' => 0.0, 'total_km' => 0.0, 'total_since' => null, 'total_source' => 'none'];
@@ -23,9 +52,7 @@ class DeviceDistanceTotals
             return $result;
         }
 
-        $todayStart = \App\Support\ReportTime::from(
-            \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'Y-m-d') . ' 00:00:00'
-        );
+        $todayStart = $this->todayStart();
 
         $install = $this->installationDate($device);
         $since   = $install ? \App\Support\ReportTime::from($install . ' 00:00:00') : null;

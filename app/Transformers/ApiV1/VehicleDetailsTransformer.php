@@ -66,7 +66,8 @@ class VehicleDetailsTransformer extends BaseTransformer {
             'signal_rssi'         => $this->parameterNumber($device, 'rssi'),
 
             // travel
-            'today_travel'        => Formatter::distance()->format($device->getSumDistance($this->getTodayFrom())),
+            // MotoTrack: valid GPS fixes only, the same number as the daily distance report (see DeviceDistanceTotals)
+            'today_travel'        => Formatter::distance()->format(app(\Tobuli\Services\DeviceDistanceTotals::class)->todayKm($device)),
             'today_travel_unit'   => Formatter::distance()->unit(),
             'total_distance'      => $device->getTotalDistance(),
 
@@ -118,17 +119,5 @@ class VehicleDetailsTransformer extends BaseTransformer {
         }
 
         return is_numeric($value) ? round((float) $value, 2) : null;
-    }
-
-    /**
-     * Start of the current day in the user's timezone, converted to system time.
-     *
-     * @return string
-     */
-    protected function getTodayFrom()
-    {
-        $localDate = Formatter::time()->convert(date('Y-m-d H:i:s'), 'Y-m-d');
-
-        return Formatter::time()->reverse($localDate . ' 00:00:00');
     }
 }
