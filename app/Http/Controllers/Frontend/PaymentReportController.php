@@ -32,6 +32,7 @@ class PaymentReportController extends Controller
         // ---- date range (Today / Yesterday / Last 7 Days / Custom); "all" = no date filter ----
         $range      = request('range', 'today'); // MotoTrack default: today
         $customerId = (int) request('customer_id', 0);
+        $source     = trim((string) request('source', '')); // '' = all sources
 
         if (!in_array($range, ['all', 'today', 'yesterday', 'last7', 'custom']))
             $range = 'all';
@@ -146,11 +147,9 @@ class PaymentReportController extends Controller
         $query->orderBy('orders.paid_at', 'desc')->orderBy('orders.id', 'desc');
 
         $rows = [];
-        $totalPaidAmount = 0;
 
         foreach ($query->get() as $row) {
             $amount = (float) $row->price;
-            $totalPaidAmount += $amount;
 
             $validUntil = $row->valid_until ?: $row->device_expiration;
 
@@ -174,15 +173,36 @@ class PaymentReportController extends Controller
                 'received_by'   => $direct ? ($row->receiver_name ?: ($row->receiver_email ?: ($row->receiver_phone ?: 'Admin'))) : '-',
                 'transaction'   => $row->gateway_id ?: '-',
                 'amount'        => number_format($amount, 2),
+                'amount_raw'    => $amount,
             ];
         }
 
         // payments taken in MyTeam (Amar Team): same filters, listed with the portal's own payments
         foreach ($this->myTeamPayments($search, $range, $rangeFrom, $rangeTo, $ownerId) as $row) {
-            $totalPaidAmount += (float) $row['amount_raw'];
-            unset($row['amount_raw']);
             $rows[] = $row;
         }
+
+        // Source dropdown: the usual sources plus any other source found in this date range / customer / search
+        $sources = collect(['MotoTrack app / web', 'Mobile_ipn', 'Portal (admin)', 'MyTeam'])
+            ->merge(array_column($rows, 'source'))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($source !== '' && !in_array($source, $sources, true)) {
+            $sources[] = $source;
+        }
+
+        // Source filter
+        if ($source !== '') {
+            $rows = array_values(array_filter($rows, function ($row) use ($source) {
+                return $row['source'] === $source;
+            }));
+        }
+
+        // totals of the filtered payments (all pages)
+        $totalPaidAmount = array_sum(array_column($rows, 'amount_raw'));
 
         // newest first, whatever the source
         usort($rows, function ($a, $b) {
@@ -234,6 +254,7 @@ class PaymentReportController extends Controller
         $filter = [
             'range'       => $range,
             'customer_id' => $customerId,
+            'source'      => $source,
             'from_day'    => $fromDate->format('d'),
             'from_month'  => $fromDate->format('m'),
             'from_year'   => $fromDate->format('Y'),
@@ -250,7 +271,7 @@ class PaymentReportController extends Controller
 
         return view('admin::Reports.payment_report')->with(compact(
             'items', 'search', 'totalPaidAmount', 'paymentsCount',
-            'customers', 'filter', 'currency', 'generatedAt', 'isAdmin'
+            'customers', 'filter', 'currency', 'generatedAt', 'isAdmin', 'sources'
         ));
     }
 

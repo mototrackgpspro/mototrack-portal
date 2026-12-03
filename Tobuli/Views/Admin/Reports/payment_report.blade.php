@@ -113,6 +113,8 @@
     #payrep table.pr-table tbody tr:hover td{ background:#fcfcfd; }
     #payrep table.pr-table .num{ text-align:right; white-space:nowrap; }
     #payrep table.pr-table tfoot td{ padding:9px 12px; font-weight:800; border-top:2px solid var(--pr-line); }
+    #payrep table.pr-table tfoot tr.pr-page-total td{ font-weight:700; color:var(--pr-muted); background:#fafafa; }
+    #payrep table.pr-table tfoot tr.pr-grand-total td{ background:var(--pr-green-soft); color:var(--pr-green); font-size:14px; border-top:2px solid #bbf7d0; }
     #payrep table.pr-table td.no-data{ text-align:center; padding:28px; color:var(--pr-muted); }
     #payrep .status-badge{ display:inline-block; min-width:48px; text-align:center; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:700; color:#fff; }
     #payrep .status-paid{ background:var(--pr-green); }
@@ -232,6 +234,18 @@
                     <input type="text" name="search_phrase" value="{{ $search }}" placeholder="Device, plate, phone, email or transaction">
                 </div>
             </div>
+            <div class="pr-field">
+                <label>Source</label>
+                <div class="pr-input">
+                    <i class="fa fa-filter"></i>
+                    <select name="source" id="prSource">
+                        <option value="">All Sources</option>
+                        @foreach ($sources as $src)
+                            <option value="{{ $src }}" {{ $filter['source'] === $src ? 'selected' : '' }}>{{ $src }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
             <div class="pr-btns">
                 <button type="button" class="pr-abtn print" id="prPrint"><i class="fa fa-print"></i> Print</button>
                 <div class="pr-dd dropdown">
@@ -320,8 +334,15 @@
                 </tbody>
 
                 <tfoot>
-                <tr>
-                    <td colspan="11">Total Paid Amount ({{ number_format($paymentsCount) }} payments)</td>
+                @if ($items->lastPage() > 1)
+                    @php $pageTotal = 0; foreach ($items as $r) { $pageTotal += (float) ($r['amount_raw'] ?? 0); } @endphp
+                    <tr class="pr-page-total">
+                        <td colspan="11">This Page Total ({{ number_format($items->count()) }} payments)</td>
+                        <td class="num" style="white-space:nowrap">{{ $currency }} {{ number_format($pageTotal, 2) }}</td>
+                    </tr>
+                @endif
+                <tr class="pr-grand-total">
+                    <td colspan="11">Total Paid Amount ({{ number_format($paymentsCount) }} payments{{ $filter['source'] !== '' ? ' - ' . $filter['source'] : '' }})</td>
                     <td class="num" style="white-space:nowrap">{{ $currency }} {{ number_format($totalPaidAmount, 2) }}</td>
                 </tr>
                 </tfoot>
@@ -378,6 +399,9 @@
         $('#prRange').val('custom');
         $('#prRangeBox').removeClass('is-disabled');
     });
+
+    // picking a source reloads the report straight away
+    $('#prSource').on('change', function () { $form.trigger('submit'); });
 
     // ---- print / download / export (current table) ----
     function cellText($c) { return $c.text().replace(/\s+/g, ' ').trim(); }
