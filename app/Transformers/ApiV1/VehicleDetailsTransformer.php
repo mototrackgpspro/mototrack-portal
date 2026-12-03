@@ -66,7 +66,7 @@ class VehicleDetailsTransformer extends BaseTransformer {
             'signal_rssi'         => $this->parameterNumber($device, 'rssi'),
 
             // travel
-            // MotoTrack: valid GPS fixes only, the same number as the daily distance report (see DeviceDistanceTotals)
+            // MotoTrack: measured from today's coordinates like the trip report (see DeviceDistanceTotals::todayKm)
             'today_travel'        => Formatter::distance()->format(app(\Tobuli\Services\DeviceDistanceTotals::class)->todayKm($device)),
             'today_travel_unit'   => Formatter::distance()->unit(),
             'total_distance'      => $device->getTotalDistance(),
