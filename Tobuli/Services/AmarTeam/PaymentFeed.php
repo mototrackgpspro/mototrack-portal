@@ -70,7 +70,7 @@ class PaymentFeed
 
         $devices = DB::table('devices')
             ->whereIn('id', $deviceIds)
-            ->get(['id', 'imei', 'name', 'plate_number', 'expiration_date'])
+            ->get(['id', 'imei', 'name', 'plate_number', 'expiration_date', 'device_model', 'sim_number', 'icon_id'])
             ->keyBy('id');
 
         // the customer = the non-admin user the device belongs to (the payer can be an admin)
@@ -120,7 +120,11 @@ class PaymentFeed
                     'name'            => $device->name,
                     'plate_number'    => $device->plate_number,
                     'expiration_date' => $this->validDate($device->expiration_date), // now, after the renewal
-                ] : ['id' => (int) $order->entity_id, 'imei' => null, 'name' => null, 'plate_number' => null, 'expiration_date' => null],
+                    // so Amar Team can fill a device it makes from this payment
+                    'model'           => $device->device_model,
+                    'sim_number'      => $device->sim_number,
+                    'icon_id'         => $device->icon_id ? (int) $device->icon_id : null,
+                ] : ['id' => (int) $order->entity_id, 'imei' => null, 'name' => null, 'plate_number' => null, 'expiration_date' => null, 'model' => null, 'sim_number' => null, 'icon_id' => null],
                 'customer'       => $owner ? [
                     'user_id'  => (int) $owner->id,
                     'username' => $owner->username,                     // = Amar Team customer code (lower case)
