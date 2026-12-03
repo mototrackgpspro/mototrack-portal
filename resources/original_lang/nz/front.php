@@ -55,7 +55,7 @@ return array(
     'valid' => 'Valid',
     'failed_to_recover_events' => 'Failed to recover events.',
     'no_events' => 'No events.',
-    'objects' => 'Objects',
+    'objects' => 'Devices',
     'events' => 'Events',
     'history' => 'History',
     'address' => 'Address',

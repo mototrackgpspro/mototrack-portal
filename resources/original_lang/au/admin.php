@@ -29,7 +29,7 @@ return array(
     'confirm' => 'Confirm',
     'total_devices' => 'Total devices',
     'online_devices' => 'Online devices',
-    'objects' => 'Objects',
+    'objects' => 'Devices',
     'group_3' => 'Manager',
     'select' => 'Select',
     'subusers' => 'Sub. acc',
