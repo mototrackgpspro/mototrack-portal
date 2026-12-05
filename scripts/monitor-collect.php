@@ -346,10 +346,21 @@ try {
         }
 
         // The newest position written on THIS copy (not on the main database): compare it with "Newest position saved" below
-        $copyNewest = sh('mysql -N -B ' . escapeshellarg(env_value($APP . '/.env', 'DB_DATABASE') ?: 'gpswox_web')
+        // The copy may name the database differently from the main server (replication rewrites it, e.g. mototrack_portal ->
+        // gpswox_web): the name is taken from "Replicate_Rewrite_DB" of the replication settings.
+        $copyDb = env_value($APP . '/.env', 'DB_DATABASE') ?: 'gpswox_web';
+        $rewrites = preg_match('/Replicate_Rewrite_DB:\s*(.*)/', $rep, $m) ? $m[1] : '';
+        if (preg_match_all('/\((\w+),(\w+)\)/', $rewrites, $maps, PREG_SET_ORDER)) {
+            foreach ($maps as $map) {
+                if ($map[1] === $copyDb) {
+                    $copyDb = $map[2];
+                }
+            }
+        }
+        $copyNewest = sh('mysql -N -B ' . escapeshellarg($copyDb)
             . ' -e ' . escapeshellarg('SELECT IFNULL(TIMESTAMPDIFF(SECOND, MAX(server_time), NOW()), -1) FROM traccar_devices'), 10);
         if ($copyNewest === '' || !is_numeric($copyNewest) || (int) $copyNewest < 0) {
-            add($groups, 'Services', 'MySQL copy: newest position', 'warn', 'could not read it from the copy');
+            add($groups, 'Services', 'MySQL copy: newest position', 'warn', 'could not read it from the copy (database ' . $copyDb . ')');
         } else {
             $newest = (int) $copyNewest;
             add($groups, 'Services', 'MySQL copy: newest position', $newest <= 180 ? 'ok' : ($newest <= 600 ? 'warn' : 'fail'),

@@ -204,6 +204,8 @@ class CustomerVehicleTransformer extends BaseTransformer {
             'last_position_time'  => $positionTime,
             // Traccar time is UTC: see utcStamp()
             'last_position_stamp' => self::utcStamp($positionTime),
+            // unix seconds the tracker last contacted the server (the portal's "Time"): moves on every heartbeat, even parked
+            'last_connection_stamp' => self::utcStamp($device->traccar ? $device->traccar->server_time : null),
             // unix seconds of the last engine on / off change: how long it has been Engine Off or Idling
             'engine_changed_stamp' => self::engineChangedStamp($device),
             // unix seconds of the last time the vehicle's location changed (it moved); null when it never moved
