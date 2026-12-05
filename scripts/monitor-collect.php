@@ -314,7 +314,7 @@ try {
             $detail = 'no copy found (MySQL not answering, or replication is not set up)';
         } elseif ($io === 'Yes' && $sqlRun === 'Yes' && is_numeric($behind)) {
             $status = $behind <= 60 ? 'ok' : ($behind <= 600 ? 'warn' : 'fail');
-            $detail = 'running, ' . human_age((int) $behind) . ' behind';
+            $detail = 'running (IO ' . $io . ', SQL ' . $sqlRun . '), ' . human_age((int) $behind) . ' behind';
         } else {
             $status = 'fail';
             $detail = 'IO ' . ($io ?: '?') . ', SQL ' . ($sqlRun ?: '?') . ($err !== '' ? ' - ' . mb_substr($err, 0, 160) : '');
@@ -322,6 +322,40 @@ try {
 
         add($groups, 'Services', 'MySQL copy (this server)', $status, $detail,
             $status === 'ok' ? null : 'This server shows old data until the copy catches up. Check: mysql -e "SHOW REPLICA STATUS\G"');
+
+        // Is the copy really receiving changes? The place it has read up to (log file + position) must keep moving, because
+        // the main database is written all the time. Compared with the previous run (one minute ago), kept in a small file.
+        $copyFile = preg_match('/^\s*Source_Log_File:\s*(\S+)/m', $rep, $m) ? $m[1] : '';
+        $copyPos = preg_match('/Exec_Source_Log_Pos:\s*(\d+)/', $rep, $m) ? $m[1] : '';
+        $stateFile = $OUT_DIR . '/copy_state.json';
+        $prev = is_file($stateFile) ? json_decode((string) @file_get_contents($stateFile), true) : null;
+        $movedAt = time();
+        if (is_array($prev) && ($prev['file'] ?? '') === $copyFile && ($prev['pos'] ?? '') === $copyPos) {
+            $movedAt = (int) ($prev['moved_at'] ?? time());
+        }
+        if ($copyFile !== '' && is_dir($OUT_DIR)) {
+            @file_put_contents($stateFile, json_encode(['file' => $copyFile, 'pos' => $copyPos, 'moved_at' => $movedAt]));
+        }
+        $still = time() - $movedAt;
+        if ($copyFile === '') {
+            add($groups, 'Services', 'MySQL copy is receiving changes', 'fail', 'no replication position found');
+        } else {
+            add($groups, 'Services', 'MySQL copy is receiving changes', $still <= 300 ? 'ok' : ($still <= 900 ? 'warn' : 'fail'),
+                $copyFile . ' @ ' . $copyPos . ', last moved ' . ($still < 90 ? 'just now' : human_age($still) . ' ago'),
+                $still <= 300 ? null : 'The copy has stopped receiving changes from the main database. Check the link to it and: mysql -e "SHOW REPLICA STATUS\G"');
+        }
+
+        // The newest position written on THIS copy (not on the main database): compare it with "Newest position saved" below
+        $copyNewest = sh('mysql -N -B ' . escapeshellarg(env_value($APP . '/.env', 'DB_DATABASE') ?: 'gpswox_web')
+            . ' -e ' . escapeshellarg('SELECT IFNULL(TIMESTAMPDIFF(SECOND, MAX(server_time), NOW()), -1) FROM traccar_devices'), 10);
+        if ($copyNewest === '' || !is_numeric($copyNewest) || (int) $copyNewest < 0) {
+            add($groups, 'Services', 'MySQL copy: newest position', 'warn', 'could not read it from the copy');
+        } else {
+            $newest = (int) $copyNewest;
+            add($groups, 'Services', 'MySQL copy: newest position', $newest <= 180 ? 'ok' : ($newest <= 600 ? 'warn' : 'fail'),
+                'written on this copy ' . human_age($newest) . ' ago',
+                $newest <= 180 ? null : 'The copy holds no recent positions. Compare with "Newest position saved" on the main server.');
+        }
     }
 
     // MotoTrack: the cache Redis on this server (REDIS_CACHE_HOST local)

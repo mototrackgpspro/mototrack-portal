@@ -281,7 +281,9 @@ class ScheduleMonitor
 
         $skips = DB::table(self::TASKS)->whereIn('task', $keys)->get()->keyBy('task');
         $monitorSince = DB::table(self::RUNS)->whereIn('task', $keys)->min('started_at');
-        $lastActivity = DB::table(self::RUNS)->max('started_at');
+        // MotoTrack: "Scheduled jobs stopped" is checked on the MAIN database (Server 1), not on a server's local
+        // MySQL copy: when the copy is behind (Node 3), the copy's newest run is old and the alert fired falsely.
+        $lastActivity = DB::table(self::RUNS)->useWritePdo()->max('started_at');
 
         $tasks = [];
 

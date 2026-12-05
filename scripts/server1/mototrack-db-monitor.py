@@ -47,10 +47,16 @@ try:
         'listening' if listening not in ('', '0') else 'not listening',
         None if listening not in ('', '0') else 'Devices cannot connect. Check Traccar: systemctl status traccar')
 
-    replicas = sh("mysql -N -e 'SHOW REPLICAS' | wc -l")
-    add('Services', 'Copy server connected (Node C)', 'ok' if replicas not in ('', '0') else 'fail',
-        f'{replicas or 0} copy server(s) connected',
-        None if replicas not in ('', '0') else 'Node C is not copying the database. On Node C: mysql -e "SHOW REPLICA STATUS\\G"')
+    # A copy server that is reading from this one shows up as a "Binlog Dump" connection in the process list. (SHOW REPLICAS
+    # is not used: it stays empty when the copy does not register its address, which gave a false "0 connected".)
+    dumps = []
+    for line in sh("mysql -N -B -e 'SHOW PROCESSLIST'").splitlines():
+        cols = line.split('\t')
+        if len(cols) >= 7 and cols[4].startswith('Binlog Dump'):
+            dumps.append(f'{cols[2].split(":")[0]} connected {age(cols[5])}, {cols[6] or "waiting"}')
+    add('Services', 'Copy server connected (Node C)', 'ok' if dumps else 'fail',
+        f'{len(dumps)} copy server(s) connected' + (': ' + '; '.join(dumps) if dumps else ''),
+        None if dumps else 'Node C is not copying the database. On Node C: mysql -e "SHOW REPLICA STATUS\\G"')
 
     # ---------------------------------------------------------- live data
     devices = sh("ss -tn state established '( sport = :6023 )' | tail -n +2 | wc -l")
