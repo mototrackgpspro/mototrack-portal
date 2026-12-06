@@ -116,6 +116,97 @@ class SaleApprovedHandler
         ];
     }
 
+    /**
+     * Amar Team "customer.saved": a customer was added or edited in Amar Team (no device needed).
+     * A customer not in the portal gets an account (username = phone, password mt123456); one already here is brought
+     * up to date (name, address, type; phone / e-mail only when empty; username and password never change) and put in
+     * his region. When the phone number was changed in Amar Team, customer.previous_phone finds the account by the old
+     * number and gives it the new one (so no second account is made).
+     */
+    public function handleCustomer(array $payload): array
+    {
+        if (! is_array($payload['customer'] ?? null)) {
+            throw new WebhookException('The request has no customer.');
+        }
+
+        $customer = $this->customerData($payload['customer']);
+        $previousPhone = $this->normalizePhone($payload['customer']['previous_phone'] ?? '');
+        $this->actions = ['create_user' => true, 'create_device' => false, 'send_activation_command' => false];
+
+        setActingUser($this->actingAdmin());
+
+        $keys = array_values(array_filter([
+            $customer['code'] !== '' ? 'amar-team:customer:' . strtolower($customer['code']) : null,
+            'amar-team:phone:' . substr($customer['phone'], -10),
+            $customer['zone'] !== '' ? 'amar-team:regions' : null,
+        ]));
+
+        [$user, $created] = $this->withLocks($keys, function () use ($customer, $previousPhone) {
+            beginTransaction();
+
+            try {
+                $user = $this->userOfOldPhone($customer, $previousPhone);
+                $created = false;
+
+                if (! $user) {
+                    [$user, $created] = $this->findOrCreateUser($customer);
+                }
+
+                if (! $created) {
+                    app(CustomerDevicesSentHandler::class)->updateUser($user, $customer);
+                }
+
+                $user = $this->applyRegion($user, $customer);
+
+                commitTransaction();
+            } catch (\Throwable $e) {
+                rollbackTransaction();
+
+                throw $e;
+            }
+
+            return [$user, $created];
+        });
+
+        return [
+            'user_id'       => (string) $user->id,
+            'customer'      => [
+                'status'           => $created ? 'created' : 'updated',
+                'user_id'          => (string) $user->id,
+                'username'         => $user->username,
+                // only a NEW account has the default password
+                'default_password' => $created ? 'mt123456' : null,
+            ],
+            'region_id'     => $user->region_id ? (string) $user->region_id : null,
+            'sub_region_id' => $user->sub_region_id ? (string) $user->sub_region_id : null,
+        ];
+    }
+
+    /**
+     * The account of a customer whose phone number was changed in Amar Team: found by the OLD number and given the
+     * new one. Null when the number did not change, the new number is already known here, or the old one is not.
+     */
+    private function userOfOldPhone(array $customer, ?string $previousPhone): ?User
+    {
+        if ($previousPhone === null || $previousPhone === $customer['phone']) {
+            return null;
+        }
+
+        if ($this->usernameTaken($customer['phone']) || $this->usersByPhone($customer['phone'])->isNotEmpty()) {
+            return null;
+        }
+
+        $user = User::where('username', $previousPhone)->lockForUpdate()->first()
+            ?: $this->usersByPhone($previousPhone)->first();
+
+        if ($user) {
+            $user->phone_number = $customer['phone'];
+            $user->save();
+        }
+
+        return $user;
+    }
+
     /* ------------------------------------------------------------------ validation */
 
     private function validate(array $payload): array
@@ -128,11 +219,7 @@ class SaleApprovedHandler
             throw new WebhookException('The sale has no customer or no device.');
         }
 
-        $phone = $this->normalizePhone($customer['phone'] ?? '');
-
-        if ($phone === null) {
-            throw new WebhookException('Customer phone number is missing or invalid: "' . ($customer['phone'] ?? '') . '".');
-        }
+        $customerData = $this->customerData($customer);
 
         $imei = preg_replace('/\s+/', '', (string) ($device['imei'] ?? ''));
 
@@ -156,23 +243,8 @@ class SaleApprovedHandler
         $planId = $device['plan_id'] ?? null;
         $planId = is_numeric($planId) && (int) $planId > 0 ? (int) $planId : null;
 
-        $customerType = strtolower(trim((string) ($customer['customer_type'] ?? '')));
-
         return [
-            'customer' => [
-                'code'          => trim((string) ($customer['customer_code'] ?? '')),
-                'name'          => trim((string) ($customer['name'] ?? '')),
-                'company_name'  => trim((string) ($customer['company_name'] ?? '')),
-                'phone'         => $phone,
-                'email'         => strtolower(trim((string) ($customer['email'] ?? ''))),
-                'address'       => trim((string) ($customer['address'] ?? '')),
-                'customer_type' => in_array($customerType, ['individual', 'corporate'], true) ? $customerType : null,
-                // portal ids when the Amar Team zone is linked to a portal region (GET .../regions), else the names
-                'region_id'     => $this->positiveId($customer['portal_region_id'] ?? null),
-                'sub_region_id' => $this->positiveId($customer['portal_sub_region_id'] ?? null),
-                'zone'          => $this->title($customer['zone'] ?? ''),
-                'sub_zone'      => $this->title($customer['sub_zone'] ?? ''),
-            ],
+            'customer' => $customerData,
             'device' => [
                 'plan_id'         => $planId,
                 'imei'            => $imei,
@@ -195,6 +267,33 @@ class SaleApprovedHandler
                 'create_device'           => (bool) ($actions['create_device'] ?? true),
                 'send_activation_command' => (bool) ($actions['send_activation_command'] ?? true),
             ],
+        ];
+    }
+
+    /** the customer part of a sale / customer.saved request, checked and cleaned */
+    private function customerData(array $customer): array
+    {
+        $phone = $this->normalizePhone($customer['phone'] ?? '');
+
+        if ($phone === null) {
+            throw new WebhookException('Customer phone number is missing or invalid: "' . ($customer['phone'] ?? '') . '".');
+        }
+
+        $customerType = strtolower(trim((string) ($customer['customer_type'] ?? '')));
+
+        return [
+            'code'          => trim((string) ($customer['customer_code'] ?? '')),
+            'name'          => trim((string) ($customer['name'] ?? '')),
+            'company_name'  => trim((string) ($customer['company_name'] ?? '')),
+            'phone'         => $phone,
+            'email'         => strtolower(trim((string) ($customer['email'] ?? ''))),
+            'address'       => trim((string) ($customer['address'] ?? '')),
+            'customer_type' => in_array($customerType, ['individual', 'corporate'], true) ? $customerType : null,
+            // portal ids when the Amar Team zone is linked to a portal region (GET .../regions), else the names
+            'region_id'     => $this->positiveId($customer['portal_region_id'] ?? null),
+            'sub_region_id' => $this->positiveId($customer['portal_sub_region_id'] ?? null),
+            'zone'          => $this->title($customer['zone'] ?? ''),
+            'sub_zone'      => $this->title($customer['sub_zone'] ?? ''),
         ];
     }
 

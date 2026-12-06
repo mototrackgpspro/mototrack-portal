@@ -227,7 +227,7 @@ class CustomerDevicesSentHandler
      * the portal has none (an e-mail another account uses is skipped). Username, password, plans and region set by a
      * portal admin are not touched here (the region follows the sale rules).
      */
-    private function updateUser(User $user, array $customer): void
+    public function updateUser(User $user, array $customer): void
     {
         DB::transaction(function () use ($user, $customer) {
             $user = User::query()->lockForUpdate()->findOrFail($user->id);

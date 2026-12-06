@@ -26,6 +26,8 @@ use Tobuli\Services\AmarTeam\WebhookException;
  *                          device.renewed  (a device's bills were paid in Amar Team: new expiry + plan, activate)
  *                          device.updated / device.transferred  (POST api/webhooks/amar-team/device-update: plan, icon,
  *                                          vehicle, status; transferred = the device moves to another customer)
+ *                          customer.saved  (a customer was added / edited in Amar Team: the portal user is made or updated,
+ *                                          no device needed; SaleApprovedHandler::handleCustomer)
  *                          customer.devices_sent (MyTeam "Send to MotoTrack Portal": one customer + up to 100 of
  *                                          his devices, with an expiry date and a plan; CustomerDevicesSentHandler)
  *   X-Mototrack-Delivery:  <uuid, same on every retry>
@@ -93,7 +95,7 @@ class AmarTeamWebhookController extends Controller
 
         $event = (string) ($request->header('X-Mototrack-Event') ?: ($payload['event'] ?? ''));
 
-        if (! in_array($event, ['sale.approved', 'device.renewed', 'device.updated', 'device.transferred', 'customer.devices_sent', 'device_plan.saved'], true)) {
+        if (! in_array($event, ['sale.approved', 'device.renewed', 'device.updated', 'device.transferred', 'customer.devices_sent', 'customer.saved', 'device_plan.saved'], true)) {
             return $this->fail("Unsupported event \"{$event}\".", 422);
         }
 
@@ -148,6 +150,8 @@ class AmarTeamWebhookController extends Controller
                 $result = app(\Tobuli\Services\AmarTeam\DevicePlanHandler::class)->handle($payload);
             } elseif ($event === 'customer.devices_sent') {
                 $result = $devicesSentHandler->handle($payload);
+            } elseif ($event === 'customer.saved') {
+                $result = $handler->handleCustomer($payload);
             } elseif ($event === 'device.renewed') {
                 $result = $renewedHandler->handle($payload, $deliveryId);
             } elseif ($event === 'device.updated' || $event === 'device.transferred') {
