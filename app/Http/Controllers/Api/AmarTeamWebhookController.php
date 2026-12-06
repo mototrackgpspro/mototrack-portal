@@ -28,6 +28,10 @@ use Tobuli\Services\AmarTeam\WebhookException;
  *                                          vehicle, status; transferred = the device moves to another customer)
  *                          customer.saved  (a customer was added / edited in Amar Team: the portal user is made or updated,
  *                                          no device needed; SaleApprovedHandler::handleCustomer)
+ *                          device.shared (devices that belong to one customer are also attached to another, or taken
+ *                                          away again with mode = unshare; SaleApprovedHandler::handleDeviceShare)
+ *                          customer.password_reset (a new password for a customer's existing portal account, in
+ *                                          account.password; nothing is created; SaleApprovedHandler::handlePasswordReset)
  *                          customer.devices_sent (MyTeam "Send to MotoTrack Portal": one customer + up to 100 of
  *                                          his devices, with an expiry date and a plan; CustomerDevicesSentHandler)
  *   X-Mototrack-Delivery:  <uuid, same on every retry>
@@ -95,7 +99,7 @@ class AmarTeamWebhookController extends Controller
 
         $event = (string) ($request->header('X-Mototrack-Event') ?: ($payload['event'] ?? ''));
 
-        if (! in_array($event, ['sale.approved', 'device.renewed', 'device.updated', 'device.transferred', 'customer.devices_sent', 'customer.saved', 'device_plan.saved'], true)) {
+        if (! in_array($event, ['sale.approved', 'device.renewed', 'device.updated', 'device.transferred', 'customer.devices_sent', 'customer.saved', 'customer.password_reset', 'device.shared', 'device_plan.saved'], true)) {
             return $this->fail("Unsupported event \"{$event}\".", 422);
         }
 
@@ -152,6 +156,10 @@ class AmarTeamWebhookController extends Controller
                 $result = $devicesSentHandler->handle($payload);
             } elseif ($event === 'customer.saved') {
                 $result = $handler->handleCustomer($payload);
+            } elseif ($event === 'customer.password_reset') {
+                $result = $handler->handlePasswordReset($payload);
+            } elseif ($event === 'device.shared') {
+                $result = $handler->handleDeviceShare($payload);
             } elseif ($event === 'device.renewed') {
                 $result = $renewedHandler->handle($payload, $deliveryId);
             } elseif ($event === 'device.updated' || $event === 'device.transferred') {

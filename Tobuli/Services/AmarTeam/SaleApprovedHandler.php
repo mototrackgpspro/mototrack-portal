@@ -183,6 +183,157 @@ class SaleApprovedHandler
     }
 
     /**
+     * Amar Team "device.shared": give ANOTHER customer a view of devices that already belong to someone else, or take
+     * that view away again (mode = unshare). The device is only attached to / detached from the customer in
+     * user_device_pivot: the first owner keeps it, and plan, expiry and owner are not touched.
+     * The customer is found like customer.saved; he is made when he has no portal account (share only).
+     * Every device is a line of its own (shared | removed | already | failed), so one bad IMEI never stops the others.
+     * shortcut: unshare does not remove alerts the customer set on the device, clean up when it matters.
+     */
+    public function handleDeviceShare(array $payload): array
+    {
+        if (! is_array($payload['customer'] ?? null)) {
+            throw new WebhookException('The request has no customer.');
+        }
+
+        $rows = $payload['devices'] ?? null;
+
+        if (! is_array($rows) || $rows === []) {
+            throw new WebhookException('Choose at least one device.');
+        }
+
+        if (count($rows) > 100) {
+            throw new WebhookException('At most 100 devices can be shared at once.');
+        }
+
+        $unshare = ($payload['mode'] ?? 'share') === 'unshare';
+        $customer = $this->customerData($payload['customer']);
+        $this->actions = ['create_user' => ! $unshare, 'create_device' => false, 'send_activation_command' => false];
+
+        setActingUser($this->actingAdmin());
+
+        return $this->withLocks(['amar-team:phone:' . substr($customer['phone'], -10)], function () use ($customer, $rows, $unshare) {
+            beginTransaction();
+
+            try {
+                [$user, $created] = $this->findOrCreateUser($customer);
+
+                if ($created) {
+                    $user = $this->applyRegion($user, $customer);
+                }
+
+                $lines = [];
+
+                foreach ($rows as $row) {
+                    $lines[] = $this->shareLine($user, preg_replace('/\s+/', '', (string) ($row['imei'] ?? '')), $unshare);
+                }
+
+                commitTransaction();
+            } catch (\Throwable $e) {
+                rollbackTransaction();
+
+                throw $e;
+            }
+
+            return [
+                'user_id'  => (string) $user->id,
+                'customer' => ['status' => $created ? 'created' : 'found', 'user_id' => (string) $user->id, 'username' => $user->username],
+                'devices'  => $lines,
+            ];
+        });
+    }
+
+    /**
+     * One device of device.shared.
+     *
+     * @return array{imei: string, status: string, message: string|null}
+     */
+    private function shareLine(User $user, string $imei, bool $unshare): array
+    {
+        $device = Device::where('imei', $imei)->lockForUpdate()->first();
+
+        if (! $device) {
+            return ['imei' => $imei, 'status' => 'failed', 'message' => "No portal device with IMEI {$imei}."];
+        }
+
+        $has = $device->users()->where('user_id', $user->id)->exists();
+
+        if (! $unshare) {
+            if (! $has) {
+                $device->users()->attach($user->id);
+                $this->deviceUsersService->syncAlerts($device, $user->id);
+            }
+
+            return ['imei' => $imei, 'status' => $has ? 'already' : 'shared', 'message' => null];
+        }
+
+        if (! $has) {
+            return ['imei' => $imei, 'status' => 'already', 'message' => null];
+        }
+
+        // never leave a device without a customer: another non-admin owner must stay
+        $otherOwner = $device->users()
+            ->where('users.group_id', '!=', PermissionService::GROUP_ADMIN)
+            ->where('users.id', '!=', $user->id)
+            ->exists();
+
+        if (! $otherOwner) {
+            return ['imei' => $imei, 'status' => 'failed', 'message' => 'He is the only owner of this device in the portal, so it cannot be removed from him.'];
+        }
+
+        $device->users()->detach($user->id);
+
+        return ['imei' => $imei, 'status' => 'removed', 'message' => null];
+    }
+
+    /**
+     * Amar Team "customer.password_reset": a new password for a customer's EXISTING portal account (found the same way
+     * as for customer.saved: username = customer code or phone, else phone number). Nothing is created: no account =
+     * 404. The password comes in account.password (masked in the webhook log) and is hashed by the User model.
+     */
+    public function handlePasswordReset(array $payload): array
+    {
+        if (! is_array($payload['customer'] ?? null)) {
+            throw new WebhookException('The request has no customer.');
+        }
+
+        $password = (string) ($payload['account']['password'] ?? '');
+
+        if (mb_strlen($password) < 6 || mb_strlen($password) > 100) {
+            throw new WebhookException('The new password must be 6 to 100 characters.', 422);
+        }
+
+        $customer = $this->customerData($payload['customer']);
+        $this->actions = ['create_user' => false, 'create_device' => false, 'send_activation_command' => false];
+
+        setActingUser($this->actingAdmin());
+
+        $user = $this->withLocks(['amar-team:phone:' . substr($customer['phone'], -10)], function () use ($customer, $password) {
+            beginTransaction();
+
+            try {
+                [$user] = $this->findOrCreateUser($customer);
+
+                $user->password = $password;
+                $user->save();
+
+                commitTransaction();
+            } catch (\Throwable $e) {
+                rollbackTransaction();
+
+                throw $e;
+            }
+
+            return $user;
+        });
+
+        return [
+            'user_id'  => (string) $user->id,
+            'customer' => ['status' => 'password_reset', 'user_id' => (string) $user->id, 'username' => $user->username],
+        ];
+    }
+
+    /**
      * The account of a customer whose phone number was changed in Amar Team: found by the OLD number and given the
      * new one. Null when the number did not change, the new number is already known here, or the old one is not.
      */
