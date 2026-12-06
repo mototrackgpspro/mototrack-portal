@@ -223,19 +223,15 @@ class DashboardController extends Controller
         foreach ($devices->where('active', true)->take(10) as $device) {
             if (!$device->traccar) continue;
 
-            $positions = $device->positions()
-                ->where('valid', '>', 0)
-                ->where('time', '>=', $monthStart)
-                ->where('time', '<=', $monthEnd)
-                ->selectRaw('DATE(time) AS d, SUM(distance) AS km')
-                ->groupBy('d')
-                ->orderBy('d')
-                ->get();
+            // MotoTrack: km by the same rules as Playback and the reports (Tobuli\Services\DeviceDistance)
+            $kmByDay = \Tobuli\Services\DeviceDistance::instance()->daily(
+                $device, $monthStart->format('Y-m-d H:i:s'), $monthEnd->format('Y-m-d H:i:s')
+            );
 
-            foreach ($positions as $pos) {
-                $dailyData[$pos->d][] = [
+            foreach ($kmByDay as $day => $d) {
+                $dailyData[$day][] = [
                     'device' => $device->name,
-                    'km'     => round((float) $pos->km, 2),
+                    'km'     => $d['km'],
                 ];
             }
         }

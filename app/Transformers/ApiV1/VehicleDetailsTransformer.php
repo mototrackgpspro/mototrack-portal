@@ -66,10 +66,11 @@ class VehicleDetailsTransformer extends BaseTransformer {
             'signal_rssi'         => $this->parameterNumber($device, 'rssi'),
 
             // travel
-            // MotoTrack: measured from today's coordinates like the trip report (see DeviceDistanceTotals::todayKm)
+            // MotoTrack: both by the shared calculation (Tobuli\Services\DeviceDistance, same km as Playback and the reports).
+            // total_distance = GPS odometer: km since the tracker was installed (not the vehicle's own dashboard odometer).
             'today_travel'        => Formatter::distance()->format(app(\Tobuli\Services\DeviceDistanceTotals::class)->todayKm($device)),
             'today_travel_unit'   => Formatter::distance()->unit(),
-            'total_distance'      => $device->getTotalDistance(),
+            'total_distance'      => Formatter::distance()->format(app(\Tobuli\Services\DeviceDistanceTotals::class)->odometerKm($device)),
 
             // driver
             'driver_name'         => $driver ? $driver->name : null,

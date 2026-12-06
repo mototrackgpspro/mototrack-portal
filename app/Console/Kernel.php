@@ -112,6 +112,7 @@ class Kernel extends ConsoleKernel {
         'App\Console\Commands\RecordAppPaymentCommand',
         'App\Console\Commands\RecoverAppPaymentsCommand',
         'App\Console\Commands\PlaybackCheckCommand',
+        'App\Console\Commands\DistanceHoursCommand',
     ];
 
     /**
@@ -246,6 +247,16 @@ class Kernel extends ConsoleKernel {
             ->command('payments:recover-app --days=3')
             ->everyTenMinutes()
             ->withoutOverlapping(30);
+
+        // MotoTrack: km per vehicle per hour, by the same rules as Playback (device_distance_hours). Every report, the
+        // app and the odometer read it, so they all show the same km. Only reads positions; no SMS / payments.
+        // Vehicles seen for the first time are set up 20 per run (about 6-8 hours for the whole fleet after the update);
+        // until then their km are calculated live. By hand: php artisan distance:hours --device=ID
+        $schedule
+            ->command('distance:hours')
+            ->everyFiveMinutes()
+            ->withoutOverlapping(60)
+            ->runInBackground();
 
         // MotoTrack: several servers (load balancer) - no job may ever run twice.
         //  - onOneServer: when more than one server runs the scheduler on the same Redis cache, only the first

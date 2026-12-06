@@ -139,12 +139,15 @@ class DistanceReportController extends Controller
             // The report still works if Redis is unavailable.
         }
 
+        // MotoTrack: km by the same rules as Playback (Tobuli\Services\DeviceDistance), not SUM(positions.distance)
+        \Tobuli\Services\DeviceDistance::instance()->preload($list->pluck('id')->all(), $utcFrom, $utcTo);
+
         foreach ($list as $device) {
             $dayKm = [];
 
             if ($device->traccar) {
                 // Cache raw UTC aggregates; local dates and totals are still calculated below.
-                $cacheKey = 'distance-report:monthly:v1:' . $this->user->id . ':' . $device->id . ':'
+                $cacheKey = 'distance-report:monthly:v2:' . $this->user->id . ':' . $device->id . ':'
                     . sha1(json_encode([$device->traccar_device_id, $utcFrom, $utcTo]));
                 $rows = null;
                 if ($monthlyCache) {
@@ -156,13 +159,7 @@ class DistanceReportController extends Controller
                 }
                 if ($rows === null) {
                     try {
-                        $rows = $device->positions()
-                            ->where('valid', '>', 0)
-                            ->where('time', '>=', $utcFrom)
-                            ->where('time', '<=', $utcTo)
-                            ->selectRaw('DATE_FORMAT(time, "%Y-%m-%d %H:00:00") AS h, SUM(distance) AS km')
-                            ->groupBy('h')
-                            ->pluck('km', 'h')->all();
+                        $rows = \Tobuli\Services\DeviceDistance::instance()->hourlyKm($device, $utcFrom, $utcTo);
                     } catch (\Exception $e) {
                         // Do not cache a failed database query as an empty report.
                         $rows = null;
@@ -320,22 +317,45 @@ class DistanceReportController extends Controller
         // hour key (user's local time "Y-m-d H:00:00") => km / max / min, summed over the vehicles
         $hours = [];
 
+        // MotoTrack: the stored km hours of every listed vehicle in one query (Tobuli\Services\DeviceDistance)
+        \Tobuli\Services\DeviceDistance::instance()->preload($devicesList->pluck('id')->all(), $utcFrom, $utcTo);
+
         foreach ($devicesList as $device) {
             if (!$device->traccar)
                 continue;
 
             try {
-                $cacheKey = 'distance-report:hourly:v1:' . $this->user->id . ':' . $device->id . ':'
+                $cacheKey = 'distance-report:hourly:v2:' . $this->user->id . ':' . $device->id . ':'
                     . sha1(json_encode([$device->traccar_device_id, $utcFrom, $utcTo]));
                 $rows = $this->rememberReportData($cacheKey, 60, function () use ($device, $utcFrom, $utcTo) {
-                    return $device->positions()
+                    // MotoTrack: km by the same rules as Playback (Tobuli\Services\DeviceDistance); speeds from the positions
+                    $kmByHour = \Tobuli\Services\DeviceDistance::instance()->hourlyKm($device, $utcFrom, $utcTo);
+
+                    $rows = $device->positions()
                     ->where('valid', '>', 0)
                     ->where('time', '>=', $utcFrom)
                     ->where('time', '<=', $utcTo)
-                    ->selectRaw('DATE_FORMAT(time, "%Y-%m-%d %H:00:00") AS h, SUM(distance) AS km, MAX(speed) AS mx, MIN(speed) AS mn')
+                    ->selectRaw('DATE_FORMAT(time, "%Y-%m-%d %H:00:00") AS h, MAX(speed) AS mx, MIN(speed) AS mn')
                     ->groupBy('h')
                     ->orderBy('h')
                     ->toBase()->get()->all();
+
+                    $seen = [];
+                    foreach ($rows as $row) {
+                        $row->km = $kmByHour[$row->h] ?? 0;
+                        $seen[$row->h] = true;
+                    }
+
+                    // an hour with km but no valid point of its own (same km as the Monthly report and Playback)
+                    foreach ($kmByHour as $h => $km) {
+                        if (!isset($seen[$h]) && $km > 0) {
+                            $rows[] = (object) ['h' => $h, 'mx' => 0, 'mn' => 0, 'km' => $km];
+                        }
+                    }
+
+                    usort($rows, function ($a, $b) { return strcmp($a->h, $b->h); });
+
+                    return $rows;
                 });
             } catch (\Exception $e) {
                 $rows = collect();
@@ -344,7 +364,8 @@ class DistanceReportController extends Controller
             foreach ($rows as $row) {
                 $mx = round((float) $row->mx, 2);
                 $mn = round((float) $row->mn, 2);
-                if ($mx == 0 && $mn == 0) continue;
+                // an hour without speed still counts when the vehicle moved while the tracker was offline
+                if ($mx == 0 && $mn == 0 && (float) $row->km <= 0) continue;
 
                 $key  = \App\Support\ReportTime::show($row->h, 'Y-m-d H:00:00');
                 $hour = (int) substr($key, 11, 2);
@@ -486,6 +507,9 @@ class DistanceReportController extends Controller
         $rows = [];
         $summary = ['vehicles' => $devicesList->count(), 'distance' => 0, 'speed_sum' => 0, 'speed_n' => 0, 'max_speed' => 0];
 
+        // MotoTrack: the stored km hours of every listed vehicle in one query (Tobuli\Services\DeviceDistance)
+        \Tobuli\Services\DeviceDistance::instance()->preload($devicesList->pluck('id')->all(), $utcFrom, $utcTo);
+
         foreach ($devicesList as $device) {
             if (!$device->traccar)
                 continue;
@@ -500,7 +524,7 @@ class DistanceReportController extends Controller
                         SUBSTRING_INDEX(GROUP_CONCAT(latitude ORDER BY time), ",", 1) AS lat,
                         SUBSTRING_INDEX(GROUP_CONCAT(longitude ORDER BY time), ",", 1) AS lng,
                         SUBSTRING_INDEX(GROUP_CONCAT(speed ORDER BY time), ",", 1) AS first_speed,
-                        MAX(speed) AS mx, SUM(distance) AS km,
+                        MAX(speed) AS mx,
                         SUM(CASE WHEN speed > 0 THEN speed ELSE 0 END) AS moving_sum,
                         SUM(CASE WHEN speed > 0 THEN 1 ELSE 0 END) AS moving_n')
                     ->groupBy('b')
@@ -510,6 +534,9 @@ class DistanceReportController extends Controller
                 $groups = collect();
             }
 
+            // MotoTrack: km by the same rules as Playback (Tobuli\Services\DeviceDistance), inside the time window of each day
+            $summary['distance'] += \Tobuli\Services\DeviceDistance::instance()->windowKm($device, $date, $toDate, $winFrom, $winTo);
+
             foreach ($groups as $g) {
                 $localStart = \App\Support\ReportTime::show($g->t_start, 'Y-m-d H:i:s');
                 $localEnd   = \App\Support\ReportTime::show($g->t_end, 'Y-m-d H:i:s');
@@ -517,7 +544,6 @@ class DistanceReportController extends Controller
                 $minuteOfDay = (int) substr($localStart, 11, 2) * 60 + (int) substr($localStart, 14, 2);
                 if ($minuteOfDay < $winFromMin || $minuteOfDay > $winToMin) continue;
 
-                $summary['distance']  += (float) $g->km;
                 $summary['speed_sum'] += (float) $g->moving_sum;
                 $summary['speed_n']   += (int) $g->moving_n;
                 $summary['max_speed']  = max($summary['max_speed'], (float) $g->mx);
@@ -866,19 +892,22 @@ class DistanceReportController extends Controller
         $rows = [];
 
         if ($selectedDevice && $selectedDevice->traccar) {
-            // hourly groups -> local days (so a day follows the user's time zone)
+            // hourly groups -> local days (so a day follows the user's time zone); first / last time per day
             try {
                 $hours = $selectedDevice->positions()
                     ->where('valid', '>', 0)
                     ->where('time', '>=', $utcFrom)
                     ->where('time', '<=', $utcTo)
-                    ->selectRaw('DATE_FORMAT(time, "%Y-%m-%d %H:00:00") AS h, SUM(distance) AS km, MIN(time) AS start_time, MAX(time) AS end_time')
+                    ->selectRaw('DATE_FORMAT(time, "%Y-%m-%d %H:00:00") AS h, MIN(time) AS start_time, MAX(time) AS end_time')
                     ->groupBy('h')
                     ->orderBy('h')
                     ->get();
             } catch (\Exception $e) {
                 $hours = collect();
             }
+
+            // MotoTrack: km by the same rules as Playback (Tobuli\Services\DeviceDistance), not SUM(positions.distance)
+            $kmByDay = \Tobuli\Services\DeviceDistance::instance()->daily($selectedDevice, $utcFrom, $utcTo);
 
             $byDay = [];
             foreach ($hours as $h) {
@@ -887,11 +916,22 @@ class DistanceReportController extends Controller
                 $day   = substr($start, 0, 10);
 
                 if (!isset($byDay[$day])) {
-                    $byDay[$day] = ['km' => 0, 'start' => $start, 'end' => $end];
+                    $byDay[$day] = [
+                        'km'     => $kmByDay[$day]['km'] ?? 0,
+                        'gap_km' => $kmByDay[$day]['gap_km'] ?? 0,
+                        'start'  => $start,
+                        'end'    => $end,
+                    ];
                 }
-                $byDay[$day]['km']   += (float) $h->km;
                 $byDay[$day]['start'] = min($byDay[$day]['start'], $start);
                 $byDay[$day]['end']   = max($byDay[$day]['end'], $end);
+            }
+
+            // a day with km but no valid point of its own (same km as the Monthly report and Playback)
+            foreach ($kmByDay as $day => $d) {
+                if (!isset($byDay[$day]) && $d['km'] > 0) {
+                    $byDay[$day] = ['km' => $d['km'], 'gap_km' => $d['gap_km'], 'start' => $day . ' 00:00:00', 'end' => $day . ' 00:00:00'];
+                }
             }
 
             ksort($byDay);
@@ -904,6 +944,7 @@ class DistanceReportController extends Controller
                 $rows[] = [
                     'date'       => Carbon::parse($day),
                     'km'         => round($d['km'], 2),
+                    'gap_km'     => round($d['gap_km'], 2),   // part of km driven while the tracker sent nothing
                     'start_time' => $start,
                     'end_time'   => $end,
                     'duration'   => $end->timestamp - $start->timestamp,
@@ -921,6 +962,7 @@ class DistanceReportController extends Controller
         );
 
         $totalKm     = round(array_sum(array_column($rows, 'km')), 2);
+        $totalGapKm  = round(array_sum(array_column($rows, 'gap_km')), 2);
         $periodDays  = Carbon::parse($startDate)->diffInDays(Carbon::parse($endDate)) + 1;
         $month       = substr($startDate, 0, 7);
         $months      = [];
@@ -929,7 +971,7 @@ class DistanceReportController extends Controller
 
         return view('admin::Reports.daily')->with(compact(
             'items', 'month', 'months', 'devicesList', 'selectedDevice', 'allDevices', 'search',
-            'startDate', 'endDate', 'startTime', 'endTime', 'today', 'periodDays', 'totalKm', 'generatedAt',
+            'startDate', 'endDate', 'startTime', 'endTime', 'today', 'periodDays', 'totalKm', 'totalGapKm', 'generatedAt',
             'distanceTotals'
         ));
     }
@@ -1889,6 +1931,9 @@ class DistanceReportController extends Controller
             $rows = [];
             $summary = ['vehicles' => 0, 'trips' => 0, 'distance' => 0, 'operating_seconds' => 0];
 
+            // MotoTrack: the stored km hours of every listed vehicle in one query (Tobuli\Services\DeviceDistance)
+            \Tobuli\Services\DeviceDistance::instance()->preload($devicesList->pluck('id')->all(), $utcFrom, $utcTo);
+
             foreach ($devicesList as $device) {
                 $summary['vehicles']++;
 
@@ -1933,7 +1978,6 @@ class DistanceReportController extends Controller
                         $g['last_lat'] = $pos->latitude;
                         $g['last_lng'] = $pos->longitude;
                         $g['last_other'] = $other;
-                        $g['distance'] += (float) $pos->distance;
                         $g['max_speed'] = max($g['max_speed'], $speed);
 
                         if ($speed > $minMoveSpeed) {
@@ -1958,6 +2002,13 @@ class DistanceReportController extends Controller
                     }
                 } catch (\Exception $e) {
                     $days = [];
+                }
+
+                // MotoTrack: km by the same rules as Playback (Tobuli\Services\DeviceDistance), not SUM(positions.distance)
+                foreach (\Tobuli\Services\DeviceDistance::instance()->daily($device, $utcFrom, $utcTo) as $kmDay => $kmRow) {
+                    if (isset($days[$kmDay])) {
+                        $days[$kmDay]['distance'] = $kmRow['km'];
+                    }
                 }
 
                 // a single vehicle lists every day of the range (like before); "All Vehicles" lists days with data

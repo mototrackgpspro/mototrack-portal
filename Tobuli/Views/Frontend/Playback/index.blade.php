@@ -522,6 +522,7 @@
 
     var map, baseLayers = {}, routeLine, doneLine, gapLines = [], carMarker, markers = [];
     var P = [], SEGS = [], EVENTS = [], ADDR = {}, tzOffset = 0, deviceName = '';
+    var PREV = null;   // MotoTrack: the last point before the period (its step to the first point counts, as in the reports)
     var t = 0, tStart = 0, tEnd = 0, playing = false, lastFrame = null, rafId = null;
     var heading = 0, doneIdx = -1, lastDoneUpdate = 0, chart = null, chartIdx = [], chartCur = -1, lastChartDraw = 0;
 
@@ -601,7 +602,7 @@
         pause();
         [routeLine, doneLine, carMarker].concat(gapLines, markers).forEach(function (l) { if (l) map.removeLayer(l); });
         routeLine = doneLine = carMarker = null; gapLines = []; markers = [];
-        P = []; SEGS = []; EVENTS = []; ADDR = {}; doneIdx = -1; addrRun++;
+        P = []; SEGS = []; EVENTS = []; ADDR = {}; doneIdx = -1; addrRun++; PREV = null;
         if (chart) { chart.destroy(); chart = null; }
         $('#pbSlider, #pbPlay, #pbBack, #pbFwd, #pbPrint, #pbPdf, #pbCsv, #pbVideoBtn, #pbVidStart').prop('disabled', true);
         $('#pbScaleBar, #pbTicks, #pbLogBody').empty();
@@ -642,6 +643,10 @@
     function build(res, from, to) {
         deviceName = res.device ? res.device.name : '';
         var fromTs = localToTs(from.date, from.time, 0), toTs = localToTs(to.date, to.time, 59);
+        PREV = null;
+        if (res.previous && res.previous.timestamp && !isNaN(parseFloat(res.previous.lat)) && !isNaN(parseFloat(res.previous.lng))) {
+            PREV = { ts: +res.previous.timestamp, lat: parseFloat(res.previous.lat), lng: parseFloat(res.previous.lng), speed: +res.previous.speed || 0 };
+        }
         tzOffset = TZ_OFFSET;
 
         P = [];
@@ -724,6 +729,16 @@
             else if (s.type === 'park') park += len;
             else { gap += len; gapDist += s.dist; }
         });
+
+        // MotoTrack: the first point is measured from the last point before the period, the same as the reports
+        // and the app (Tobuli\Services\TrackDistance): a drive while the tracker was offline counts on the day it came back
+        if (PREV && P.length && PREV.ts < P[0].ts) {
+            var pa = PREV, pb = P[0], pdt = pb.ts - pa.ts, ph = hav(pa, pb);
+            if (!(pdt > 0 && ph / (pdt / 3600) > MAX_KMH)) {
+                if (pdt > GAP_SEC) { if (ph >= GAP_MOVE_KM) gapDist += ph; }
+                else if (pa.speed > MOVE_SPEED || pb.speed > MOVE_SPEED) dist += ph;
+            }
+        }
 
         $('#stDist').text(km(dist + gapDist));
         $('#stDistNote').text(PB_HIDE_GAPS ? 'Total distance' : (gapDist > 0 ? 'Incl. ' + km(gapDist) + ' in GPS gaps' : 'Includes GPS gaps'));

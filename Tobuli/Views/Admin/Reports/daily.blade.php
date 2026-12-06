@@ -200,7 +200,7 @@
     <div class="dl-card dl-chips">
         <div class="dl-chip c1"><i class="fa fa-car"></i><div><small>Vehicle:</small><b>{{ $selectedDevice ? $selectedDevice->name : '-' }}</b></div></div>
         <div class="dl-chip c2"><i class="fa fa-calendar"></i><div><small>Report period:</small><b>{{ $periodDays }} {{ $periodDays == 1 ? 'day' : 'days' }}</b></div></div>
-        <div class="dl-chip c3"><i class="fa fa-road"></i><div><small>Total KM (selected period):</small><b>{{ number_format($totalKm, 2) }} km</b></div></div>
+        <div class="dl-chip c3"><i class="fa fa-road"></i><div><small>Total KM (selected period):</small><b>{{ number_format($totalKm, 2) }} km</b>@if (!empty($totalGapKm) && $totalGapKm > 0)<small style="display:block;font-weight:400" title="The vehicle moved while the tracker sent no data (no network / power): measured in a straight line from where it stopped sending to where it started again.">incl. {{ number_format($totalGapKm, 2) }} km while GPS offline</small>@endif</div></div>
         @if ($distanceTotals)
             <div class="dl-chip c1"><i class="fa fa-sun-o"></i><div><small>Today's KM:</small><b>{{ number_format($distanceTotals['today_km'], 2) }} km</b></div></div>
             <div class="dl-chip c2"><i class="fa fa-tachometer"></i><div>
@@ -240,7 +240,7 @@
                     <tr>
                         <td>{{ $si++ }}</td>
                         <td>{{ $row['date']->format('d M, Y') }}</td>
-                        <td class="dl-km">{{ number_format($row['km'], 2) }}</td>
+                        <td class="dl-km">{{ number_format($row['km'], 2) }}@if (!empty($row['gap_km']) && $row['gap_km'] > 0)<br><small class="dl-offline" style="color:#6b7280;font-weight:400" title="Moved while the tracker sent no data (straight line)">incl. {{ number_format($row['gap_km'], 2) }} offline</small>@endif</td>
                         <td>{{ $row['start_time']->format('h:i:s A') }}</td>
                         <td>{{ $row['end_time']->format('h:i:s A') }}</td>
                         <td><span class="dl-dur">{{ $dur }}</span></td>
@@ -294,7 +294,8 @@
         $('.dl-qbtn[data-range=custom]').addClass('active');
     });
 
-    function cellText($c) { return $c.text().replace(/\s+/g, ' ').trim(); }
+    // the CSV keeps plain numbers: the "incl. ... offline" line under a km value is left out
+    function cellText($c) { var $x = $c.clone(); $x.find(".dl-offline").remove(); return $x.text().replace(/\s+/g, ' ').trim(); }
 
     $('#dlCsv').on('click', function () {
         var rows = [];

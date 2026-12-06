@@ -30,24 +30,37 @@ class DeviceDistanceTotals
      */
     public function todayKm(Device $device): float
     {
-        if (!$device->traccar) {
-            return 0.0;
-        }
+        // MotoTrack: the shared calculation (Tobuli\Services\DeviceDistance), so the app, Playback and the reports agree
+        return $this->cached('device-today-km:v2:' . $device->id . ':' . date('Y-m-d'), function () use ($device) {
+            return DeviceDistance::instance()->todayKm($device);
+        });
+    }
 
-        $todayStart = $this->todayStart();
-        $key = 'device-today-km:v1:' . $device->id . ':' . $todayStart;
+    /** GPS odometer: km since the tracker was installed (see DeviceDistance::odometerKm). Used by the app. */
+    public function odometerKm(Device $device): float
+    {
+        return $this->cached('device-odometer-km:v1:' . $device->id, function () use ($device) {
+            return DeviceDistance::instance()->odometerKm($device);
+        });
+    }
 
+    /** the app asks often: keep a value for TODAY_TTL seconds; works without the cache too */
+    protected function cached(string $key, callable $compute): float
+    {
         try {
-            return Cache::remember($key, self::TODAY_TTL, function () use ($device, $todayStart) {
-                $positions = $device->positions()
-                    ->where('time', '>=', $todayStart)
-                    ->orderBy('time')
-                    ->get(['time', 'speed', 'latitude', 'longitude']);
-
-                return round($this->kmFromPoints($positions), 2);
+            return (float) Cache::remember($key, self::TODAY_TTL, function () use ($compute) {
+                try {
+                    return $compute();
+                } catch (\Exception $e) {
+                    return 0.0;
+                }
             });
         } catch (\Exception $e) {
-            return 0.0;
+            try {
+                return (float) $compute();
+            } catch (\Exception $e) {
+                return 0.0;
+            }
         }
     }
 
@@ -120,6 +133,11 @@ class DeviceDistanceTotals
         );
     }
 
+    /**
+     * today_km: km since 00:00 today; total_km: the GPS odometer (km since the tracker was installed), both by the
+     * shared calculation (Tobuli\Services\DeviceDistance, same as Playback). The old SUM(positions.distance) was
+     * too high for trackers that upload saved points late, and only covered the last 90 days.
+     */
     public function forDevice(Device $device): array
     {
         $result = ['today_km' => 0.0, 'total_km' => 0.0, 'total_since' => null, 'total_source' => 'none'];
@@ -128,48 +146,35 @@ class DeviceDistanceTotals
             return $result;
         }
 
-        $todayStart = $this->todayStart();
-
-        $install = $this->installationDate($device);
-        $since   = $install ? \App\Support\ReportTime::from($install . ' 00:00:00') : null;
-
         try {
-            $today = (float) $device->positions()
-                ->where('valid', '>', 0)
-                ->where('time', '>=', $todayStart)
-                ->sum('distance');
+            $service = DeviceDistance::instance();
 
-            $key = 'device-distance-before-today:v1:' . $device->id . ':' . ($install ?: 'all') . ':' . $todayStart;
-
-            $before = Cache::remember($key, self::BEFORE_TODAY_TTL, function () use ($device, $since, $todayStart) {
-                $query = $device->positions()
-                    ->where('valid', '>', 0)
-                    ->where('time', '<', $todayStart);
-
-                if ($since) {
-                    $query->where('time', '>=', $since);
-                }
-
-                $row = $query->selectRaw('SUM(distance) AS km, MIN(time) AS first_time')->first();
-
-                return [
-                    'km'    => $row ? (float) $row->km : 0.0,
-                    'first' => $row ? $row->first_time : null,
-                ];
-            });
+            $result['today_km'] = $service->todayKm($device);
+            $result['total_km'] = $service->odometerKm($device);
         } catch (\Exception $e) {
             return $result;
         }
 
-        $result['today_km'] = round($today, 2);
-        $result['total_km'] = round($before['km'] + $today, 2);
+        $install = $this->installationDate($device);
 
         if ($install) {
             $result['total_since']  = $install;
             $result['total_source'] = 'installation_date';
-        } elseif ($before['first']) {
-            $result['total_since']  = \App\Support\ReportTime::show($before['first'], 'Y-m-d');
-            $result['total_source'] = 'first_position';
+        } else {
+            $first = null;
+
+            try {
+                $first = $device->traccar->positions()->min('time');
+            } catch (\Exception $e) {
+                // optional
+            }
+
+            $since = DeviceDistance::instance()->countingSince($device) ?: ($first ? substr($first, 0, 10) : null);
+
+            if ($since) {
+                $result['total_since']  = \App\Support\ReportTime::show($since . ' 00:00:00', 'Y-m-d');
+                $result['total_source'] = 'first_position';
+            }
         }
 
         return $result;

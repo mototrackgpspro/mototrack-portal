@@ -150,6 +150,28 @@ class PlaybackModalHelper extends ModalHelper
             });
         }
 
+        // MotoTrack: the last point before the range - the Playback page measures the first point from it, the same as
+        // the reports and the app (Tobuli\Services\TrackDistance), so a drive while the tracker was offline is counted
+        $previous = null;
+
+        if ($aheadSeconds <= 0) {
+            try {
+                $prev = \Tobuli\Services\DeviceDistance::previousPoint($device, $utcFrom);
+
+                if ($prev) {
+                    $previous = [
+                        'lat'       => (float) $prev->latitude,
+                        'lng'       => (float) $prev->longitude,
+                        'timestamp' => strtotime($prev->time),
+                        'speed'     => (int) round((float) $prev->speed),
+                        'time'      => Formatter::time()->human($prev->time),
+                    ];
+                }
+            } catch (\Throwable $e) {
+                $previous = null;
+            }
+        }
+
         $count = count($points);
 
         $first = $count ? $points[0]['timestamp'] : null;
@@ -179,6 +201,7 @@ class PlaybackModalHelper extends ModalHelper
             'speed_factor' => $count > 1 ? round($duration / ($count - 1), 2) : 0,
             // > 0 when the tracker's clock runs ahead (its times were corrected by this many seconds)
             'clock_ahead_seconds' => $aheadSeconds,
+            'previous'    => $previous,
             'points'      => $points,
         ];
     }
