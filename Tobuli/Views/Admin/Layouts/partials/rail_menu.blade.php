@@ -127,4 +127,5 @@
 @endif
 @if ($__railUser->isAdmin())
     <a class="rail-item {{ request()->routeIs('admin.server_status.*') ? 'active' : '' }}" href="{{ route('admin.server_status.index') }}" title="Server Status"><i class="fa fa-heartbeat"></i><span class="rail-label">Server Status</span></a>
+    <a class="rail-item {{ request()->routeIs('admin.device_postmortem.*') ? 'active' : '' }}" href="{{ route('admin.device_postmortem.index') }}" title="Device Postmortem"><i class="fa fa-stethoscope"></i><span class="rail-label">Device Postmortem</span></a>
 @endif

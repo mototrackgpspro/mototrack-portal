@@ -331,8 +331,10 @@ class IpnController extends Controller
             }
         }
 
+        // MotoTrack: ONE payment SMS for the whole payment - the total amount of every vehicle renewed with this
+        // transaction, never one SMS (or one vehicle's share) per vehicle
         if ($firstSubscription) {
-            $this->sendPaymentSms($firstSubscription, $transactionId);
+            $this->sendPaymentSms($firstSubscription, $transactionId, count($results));
         }
 
         // single device request: keep the original response format
@@ -699,8 +701,13 @@ class IpnController extends Controller
         ];
     }
 
-    private function sendPaymentSms($subscription, $txnId)
+    private function sendPaymentSms($subscription, $txnId, int $renewedNow = 1)
     {
+        // only one payment SMS per transaction, also when the request is repeated (retry / payments:record-app)
+        if (!\Cache::add('payment_sms_sent_' . $txnId, 1, now()->addDays(7))) {
+            return;
+        }
+
         try {
             // MotoTrack: SMS only to the device's customers - never to admin / manager accounts
             $recipients = \Tobuli\Helpers\SMS\CustomerSmsRecipients::forDevice(optional($subscription->order)->entity);
@@ -713,13 +720,26 @@ class IpnController extends Controller
                 return;
             }
 
-            $order = $subscription->order;
-            $plan = $order->plan;
-            $planName = $plan ? $plan->title : 'Plan';
-            $amount = $order->price;
+            // total of the whole payment: every paid order of this transaction (all vehicles), not one vehicle's share
+            $paidOrders = Order::where('entity_type', 'device')
+                ->whereNotNull('paid_at')
+                ->whereHas('subscription', function ($q) use ($txnId) {
+                    $q->where('gateway_id', $txnId);
+                })
+                ->get(['id', 'price', 'entity_id']);
+
+            $amount   = round((float) $paidOrders->sum('price'), 2);
+            $vehicles = max($renewedNow, $paidOrders->pluck('entity_id')->unique()->count());
+
+            if ($amount <= 0) {
+                $amount = (float) optional($subscription->order)->price;
+            }
+
+            $amountText = rtrim(rtrim(number_format($amount, 2, '.', ''), '0'), '.');
 
             $body = "Payment successful!\n"
-                . "Amount: {$amount}\n"
+                . "Amount: {$amountText}\n"
+                . ($vehicles > 1 ? "Vehicles renewed: {$vehicles}\n" : '')
                 . "Transaction ID: {$txnId}\n"
                 . "Thank you for your payment.";
 
