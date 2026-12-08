@@ -21,6 +21,12 @@ use Illuminate\Support\Facades\Schema;
  */
 class PaymentReportController extends Controller
 {
+    /**
+     * MotoTrack: MyTeam payments received by these accounts are shown as "By System" in the Received By column
+     * (names compared without case and extra spaces).
+     */
+    const SYSTEM_RECEIVERS = ['Asadur Rahman'];
+
     public function index()
     {
         $search = trim(request('search_phrase', ''));
@@ -330,7 +336,7 @@ class PaymentReportController extends Controller
                 'paid_at'       => $row->paid_at ? Carbon::parse($row->paid_at)->format('Y-m-d h:i A') : '-',
                 'valid_until'   => $this->dateOrDash($row->valid_until),
                 'method'        => $row->method ?: 'MyTeam',
-                'received_by'   => $row->received_by ?: '-',
+                'received_by'   => $this->receiverName($row->received_by),
                 'transaction'   => $row->reference ?: '-',
                 'amount'        => number_format((float) $row->amount, 2),
                 'amount_raw'    => (float) $row->amount,
@@ -338,6 +344,26 @@ class PaymentReportController extends Controller
         }
 
         return $rows;
+    }
+
+    /** Received By of a MyTeam payment: "By System" for the accounts in SYSTEM_RECEIVERS, "-" when empty. */
+    private function receiverName($name): string
+    {
+        $name = trim((string) $name);
+
+        if ($name === '') {
+            return '-';
+        }
+
+        $key = mb_strtolower(preg_replace('/\s+/u', ' ', $name));
+
+        foreach (self::SYSTEM_RECEIVERS as $system) {
+            if ($key === mb_strtolower($system)) {
+                return 'By System';
+            }
+        }
+
+        return $name;
     }
 
     private function dateOrDash($value): string
