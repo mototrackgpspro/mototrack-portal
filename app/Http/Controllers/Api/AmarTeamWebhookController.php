@@ -7,6 +7,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
+use Tobuli\Entities\Device;
 use Tobuli\Entities\DeviceIcon;
 use Tobuli\Entities\DevicePlan;
 use Tobuli\Entities\Region;
@@ -306,6 +307,73 @@ class AmarTeamWebhookController extends Controller
             return response()->json(['success' => true, 'data' => $icons], 200);
         } catch (\Throwable $e) {
             Log::error('AmarTeam device icons: ' . $e->getMessage(), ['exception' => $e]);
+
+            return $this->fail('Portal error: ' . strip_tags($e->getMessage()), 500);
+        }
+    }
+
+    /**
+     * POST api/webhooks/amar-team/device-expiry   body: {"imeis": ["862292057181166", ...]}  (1 to 100)
+     *
+     * The portal's expiry date of each device, for the dealer app's "My devices" list (MyTeam asks for one page).
+     * Signed like the webhook (timestamp + "." + raw body). Read only.
+     *   found: false       the IMEI is not in the portal
+     *   expires_at         when the subscription really ends (12:00 PM BD on the expiry date), ISO 8601; null = no expiry
+     *   is_expired         past the expiry (with the portal's extra time), the same rule the map / app use
+     *   active             false = the device is disabled in the portal
+     */
+    public function deviceExpiry(Request $request)
+    {
+        try {
+            if ($blocked = $this->guard($request)) {
+                return $blocked;
+            }
+
+            $secret = (string) config('services.amar_team.webhook_secret');
+
+            if ($secret === '') {
+                return $this->fail('Amar Team webhook is not configured on the portal (AMAR_TEAM_WEBHOOK_SECRET is empty).', 503);
+            }
+
+            if (! $this->signatureIsValid($request, $request->getContent(), $secret)) {
+                $this->noteBadSignature($request);
+
+                return $this->fail('Bad signature', 401);
+            }
+
+            $imeis = json_decode($request->getContent(), true)['imeis'] ?? null;
+            if (! is_array($imeis) || count($imeis) === 0 || count($imeis) > 100) {
+                return $this->fail('Send "imeis": a list of 1 to 100 IMEIs.', 422);
+            }
+
+            $imeis = array_values(array_unique(array_filter(array_map(function ($imei) {
+                return is_scalar($imei) ? trim((string) $imei) : '';
+            }, $imeis))));
+
+            $devices = Device::query()->whereIn('imei', $imeis)->get()->keyBy('imei');
+
+            $rows = array_map(function (string $imei) use ($devices) {
+                /** @var Device|null $device */
+                $device = $devices->get($imei);
+
+                if (! $device) {
+                    return ['imei' => $imei, 'found' => false, 'active' => null, 'expires_at' => null, 'is_expired' => null];
+                }
+
+                $expiresAt = $device->expiresAt();
+
+                return [
+                    'imei'       => $imei,
+                    'found'      => true,
+                    'active'     => (bool) $device->active,
+                    'expires_at' => $expiresAt ? $expiresAt->toIso8601String() : null,
+                    'is_expired' => $device->isExpired(),
+                ];
+            }, $imeis);
+
+            return response()->json(['success' => true, 'data' => $rows], 200);
+        } catch (\Throwable $e) {
+            Log::error('AmarTeam device expiry: ' . $e->getMessage(), ['exception' => $e]);
 
             return $this->fail('Portal error: ' . strip_tags($e->getMessage()), 500);
         }
