@@ -346,24 +346,29 @@ class PaymentReportController extends Controller
         return $rows;
     }
 
-    /** Received By of a MyTeam payment: "By System" for the accounts in SYSTEM_RECEIVERS, "-" when empty. */
-    private function receiverName($name): string
+    /**
+     * Received By of a MyTeam payment, "-" when empty. Every name in SYSTEM_RECEIVERS becomes "By System", also inside
+     * a list ("Asadur Rahman, Rahim" -> "By System, Rahim") when one MyTeam payment covered several bills.
+     */
+    private function receiverName($names): string
     {
-        $name = trim((string) $name);
+        $system = array_map(function ($n) {
+            return mb_strtolower(preg_replace('/\s+/u', ' ', trim($n)));
+        }, self::SYSTEM_RECEIVERS);
 
-        if ($name === '') {
-            return '-';
-        }
+        $out = [];
 
-        $key = mb_strtolower(preg_replace('/\s+/u', ' ', $name));
+        foreach (explode(',', (string) $names) as $name) {
+            $name = trim(preg_replace('/\s+/u', ' ', $name));
 
-        foreach (self::SYSTEM_RECEIVERS as $system) {
-            if ($key === mb_strtolower($system)) {
-                return 'By System';
+            if ($name === '') {
+                continue;
             }
+
+            $out[] = in_array(mb_strtolower($name), $system, true) ? 'By System' : $name;
         }
 
-        return $name;
+        return $out ? implode(', ', array_values(array_unique($out))) : '-';
     }
 
     private function dateOrDash($value): string
