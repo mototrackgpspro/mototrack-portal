@@ -370,7 +370,9 @@
                     <div id="pbMap"></div>
                     <div class="pb-map-top">
                         <div class="pb-seg" id="pbLayer">
-                            <button type="button" class="active" data-layer="map">Map</button>
+                            <button type="button" class="active" data-layer="map">OpenStreetMap</button>
+                            <button type="button" data-layer="google">Google</button>
+                            <button type="button" data-layer="hybrid">Google Hybrid</button>
                             <button type="button" data-layer="sat">Satellite</button>
                         </div>
                         <div class="pb-legend">
@@ -587,6 +589,9 @@
         map = L.map('pbMap', { zoomControl: true }).setView([23.8103, 90.4125], 11);
         map.zoomControl.setPosition('bottomleft');
         baseLayers.map = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+        // unofficial Google tiles (same URLs as the main map's "Google ... B" layers): Google can block them
+        baseLayers.google = L.tileLayer('https://mt0.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { maxZoom: 19, attribution: '&copy; Google' });
+        baseLayers.hybrid = L.tileLayer('https://mt0.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', { maxZoom: 19, attribution: '&copy; Google' });
         baseLayers.sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles &copy; Esri' });
         $(window).on('resize', function () { setTimeout(function () { map.invalidateSize(); }, 260); });
     }
@@ -1316,7 +1321,7 @@
         $('#pbLayer button').on('click', function () {
             var l = $(this).data('layer');
             $('#pbLayer button').removeClass('active'); $(this).addClass('active');
-            map.removeLayer(baseLayers.map); map.removeLayer(baseLayers.sat);
+            $.each(baseLayers, function (k, layer) { map.removeLayer(layer); });
             baseLayers[l].addTo(map);
         });
 
