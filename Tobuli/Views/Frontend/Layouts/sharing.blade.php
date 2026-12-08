@@ -66,6 +66,8 @@
 
 @yield('self-scripts')
 
+@include('Frontend.Layouts.partials.mt_tint_icon')
+
 <script src="{{ asset_resource('assets/js/core.js') }}" type="text/javascript"></script>
 <script src="{{ asset_resource('assets/js/app.js') }}" type="text/javascript"></script>
 
@@ -78,6 +80,7 @@
 
 <script type="text/javascript">
     $(window).on("load", function() {
+        app.settings.map_id = 51; // Google Normal B; falls back if the user's maps don't include it
         app.sharingInit({!! json_encode($devices) !!});
     });
 </script>
