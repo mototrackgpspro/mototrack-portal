@@ -240,16 +240,16 @@ class DistanceHoursCommand extends Command
                 ->orderBy('time')
                 ->orderBy('id')
                 ->toBase()
-                ->get(['time', 'latitude', 'longitude', 'speed']);
+                ->get(['time', 'latitude', 'longitude', 'speed', 'valid']);
 
             if ($rows->count()) {
                 foreach (TrackDistance::hourly($rows, $previous) as $hour => $v) {
                     $hours[$hour] = $v;
                 }
 
-                // the last point with coordinates of the day starts the next day
+                // the last point with a GPS fix of the day starts the next day
                 for ($i = $rows->count() - 1; $i >= 0; $i--) {
-                    if (TrackDistance::point($rows[$i])) {
+                    if (TrackDistance::usable($rows[$i])) {
                         $previous = $rows[$i];
                         break;
                     }

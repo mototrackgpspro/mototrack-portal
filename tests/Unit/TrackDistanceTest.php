@@ -1,0 +1,126 @@
+<?php
+
+namespace Tests\Unit;
+
+use PHPUnit\Framework\TestCase;
+use Tobuli\Services\TrackDistance;
+
+/**
+ * MotoTrack: the distance rules used by every report, the app, the odometer and the Playback total. Pure PHP.
+ * ~0.009 degrees of latitude = ~1 km.
+ */
+class TrackDistanceTest extends TestCase
+{
+    private function row(string $time, float $lat, float $lng, float $speed, $valid = 1): array
+    {
+        return ['time' => $time, 'latitude' => $lat, 'longitude' => $lng, 'speed' => $speed, 'valid' => $valid];
+    }
+
+    private function total(array $hours): float
+    {
+        $km = 0.0;
+        foreach ($hours as $h) {
+            $km += $h['drive'] + $h['gap'];
+        }
+
+        return $km;
+    }
+
+    public function test_driving_is_counted()
+    {
+        $hours = TrackDistance::hourly([
+            $this->row('2026-12-06 10:00:00', 23.800, 90.400, 40),
+            $this->row('2026-12-06 10:01:30', 23.809, 90.400, 40),
+            $this->row('2026-12-06 10:03:00', 23.818, 90.400, 40),
+        ]);
+
+        $this->assertEqualsWithDelta(2.0, $this->total($hours), 0.05);
+    }
+
+    public function test_points_without_gps_fix_are_not_measured()
+    {
+        // a "no GPS" point 2 km off the road (mobile-tower location) in the middle of a drive
+        $hours = TrackDistance::hourly([
+            $this->row('2026-12-06 10:00:00', 23.800, 90.400, 40),
+            $this->row('2026-12-06 10:01:00', 23.800, 90.420, 0, 0),
+            $this->row('2026-12-06 10:03:00', 23.818, 90.400, 40),
+        ]);
+
+        $this->assertEqualsWithDelta(2.0, $this->total($hours), 0.05);
+        $this->assertSame(3, $hours['2026-12-06 10:00:00']['points']);   // still listed
+    }
+
+    public function test_rows_without_a_valid_column_count_as_gps_points()
+    {
+        $hours = TrackDistance::hourly([
+            ['time' => '2026-12-06 10:00:00', 'latitude' => 23.800, 'longitude' => 90.400, 'speed' => 40],
+            ['time' => '2026-12-06 10:01:30', 'latitude' => 23.809, 'longitude' => 90.400, 'speed' => 40],
+        ]);
+
+        $this->assertEqualsWithDelta(1.0, $this->total($hours), 0.05);
+    }
+
+    public function test_way_back_from_a_gps_jump_is_not_counted()
+    {
+        // one wrong point 30 km away for one second: neither the jump nor the way back is driving
+        $hours = TrackDistance::hourly([
+            $this->row('2026-12-06 10:00:00', 23.800, 90.400, 40),
+            $this->row('2026-12-06 10:00:10', 24.070, 90.400, 40),
+            $this->row('2026-12-06 10:30:00', 23.809, 90.400, 40),   // 30 min later, back on the road
+            $this->row('2026-12-06 10:31:30', 23.818, 90.400, 40),
+        ]);
+
+        // before: the way back (30 km in 30 min = 60 km/h) was counted as a 30 km "gap"
+        $this->assertLessThan(2.5, $this->total($hours));
+        $this->assertEqualsWithDelta(2.0, $this->total($hours), 0.3);
+    }
+
+    public function test_a_different_place_at_the_same_second_is_a_jump()
+    {
+        $hours = TrackDistance::hourly([
+            $this->row('2026-12-06 10:00:00', 23.800, 90.400, 40),
+            $this->row('2026-12-06 10:00:00', 23.850, 90.400, 40),
+            $this->row('2026-12-06 10:01:30', 23.809, 90.400, 40),
+        ]);
+
+        $this->assertEqualsWithDelta(1.0, $this->total($hours), 0.05);
+    }
+
+    public function test_measuring_starts_again_when_the_last_good_point_was_the_wrong_one()
+    {
+        // the point before the period is wrong (30 km away); the real track must still be counted
+        $previous = $this->row('2026-12-06 09:59:50', 24.070, 90.400, 40);
+
+        $rows = [];
+        for ($i = 0; $i <= 10; $i++) {
+            $rows[] = $this->row(sprintf('2026-12-06 10:%02d:00', $i), 23.800 + $i * 0.009, 90.400, 40);
+        }
+
+        $total = $this->total(TrackDistance::hourly($rows, $previous));
+
+        // 10 km driven; the first steps until the restart (3 points) are lost, never the whole drive
+        $this->assertGreaterThan(7.5, $total);
+        $this->assertLessThan(10.2, $total);
+    }
+
+    public function test_drive_while_offline_counts_as_gap()
+    {
+        $hours = TrackDistance::hourly([
+            $this->row('2026-12-06 10:00:00', 23.800, 90.400, 40),
+            $this->row('2026-12-06 11:00:00', 23.890, 90.400, 40),   // 10 km later, an hour later
+        ]);
+
+        $this->assertEqualsWithDelta(10.0, $hours['2026-12-06 11:00:00']['gap'], 0.1);
+    }
+
+    public function test_parked_noise_is_not_counted()
+    {
+        $hours = TrackDistance::hourly([
+            $this->row('2026-12-06 10:00:00', 23.8000, 90.4000, 0),
+            $this->row('2026-12-06 10:01:00', 23.8003, 90.4002, 1),
+            $this->row('2026-12-06 10:02:00', 23.7998, 90.3999, 0),
+        ]);
+
+        $this->assertSame(0.0, $this->total($hours));
+    }
+}

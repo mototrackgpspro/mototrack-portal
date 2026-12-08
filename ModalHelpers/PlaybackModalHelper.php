@@ -172,6 +172,20 @@ class PlaybackModalHelper extends ModalHelper
             }
         }
 
+        // MotoTrack: the period's km from EVERY point, by the same rules and the same numbers as the reports and the app
+        // (Tobuli\Services\DeviceDistance). A long period sends Playback only every n-th point (see $stride), and the
+        // km measured between thinned-out points came out too low. Null when the tracker's clock runs ahead (the
+        // page then measures its own points, which are put back at their true time).
+        $distance = null;
+
+        if ($aheadSeconds <= 0) {
+            try {
+                $distance = \Tobuli\Services\DeviceDistance::instance()->total($device, $utcFrom, $utcTo);
+            } catch (\Throwable $e) {
+                $distance = null;
+            }
+        }
+
         $count = count($points);
 
         $first = $count ? $points[0]['timestamp'] : null;
@@ -202,6 +216,8 @@ class PlaybackModalHelper extends ModalHelper
             // > 0 when the tracker's clock runs ahead (its times were corrected by this many seconds)
             'clock_ahead_seconds' => $aheadSeconds,
             'previous'    => $previous,
+            // ['km' => total, 'gap_km' => part of it while the GPS was offline], or null (see above)
+            'distance'    => $distance,
             'points'      => $points,
         ];
     }

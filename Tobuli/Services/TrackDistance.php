@@ -1,16 +1,22 @@
 <?php namespace Tobuli\Services;
 
 /**
- * MotoTrack: THE distance rules, used by every report, the app, the odometer and (in JavaScript, same numbers)
- * the Playback page, so all of them show the same km for the same vehicle and period.
+ * MotoTrack: THE distance rules, used by every report, the app, the odometer and the Playback page total, so all of
+ * them show the same km for the same vehicle and period.
  *
  *  - Points are taken in TIME order. The stored positions.distance is NOT used: when a tracker uploads saved
  *    points late (no network), they arrive mixed with live points and that column is measured from the wrong
  *    previous point, so adding it up counted the same road again (397 km instead of 127 km on 5 Dec 2026).
+ *  - Only points WITH a GPS fix (positions.valid > 0) are measured. A "no GPS" point is a guess (the last fix or a
+ *    mobile-tower location, often kilometres off): measuring to it and back added km that were never driven.
+ *    (Same as the "Real distance" of the Device Postmortem page.) A row without a `valid` value counts as a fix.
  *  - A step of at most 5 min where either end is faster than 3 km/h is driving: its straight-line km count.
  *  - A step longer than 5 min is a GPS gap: its straight-line km count when the vehicle moved 0.2 km or more
  *    (the vehicle drove while the tracker sent nothing). Shown as "in GPS gaps".
- *  - A step that would need more than 150 km/h is a GPS jump and is ignored.
+ *  - A step that would need more than 150 km/h (or a different place at the same second) is a GPS jump: it is
+ *    ignored AND the next step is measured from the last good point, not from the jump (before, the way back from a
+ *    wrong point was counted as driving). After 3 points in a row that agree with each other but not with the last
+ *    good point, that last good point was the wrong one: measuring starts again from the new place.
  *  - A step belongs to the hour (and day) of the point it ends at. The first point of a period is measured from
  *    the last point before the period, so a drive while the tracker was offline counts on the day it came back.
  */
@@ -21,9 +27,15 @@ class TrackDistance
     const GAP_MOVE_KM = 0.2;
     const MAX_KMH     = 150;
 
+    /** two points at the same second further apart than this are a jump (closer = the same place, GPS noise) */
+    const SAME_TIME_KM = 0.05;
+
+    /** points in a row that agree with each other but not with the last good point: start again from them */
+    const REANCHOR_POINTS = 3;
+
     /**
-     * A position row (object or array with time, latitude, longitude, speed) as a point, or null when it has
-     * no coordinates (0,0 or empty), like the Playback page.
+     * A position row (object or array with time, latitude, longitude, speed and optionally valid) as a point, or
+     * null when it has no coordinates (0,0 or empty). 'valid' = it has a GPS fix (true when the row has no value).
      */
     public static function point($row): ?array
     {
@@ -43,24 +55,48 @@ class TrackDistance
             return null;
         }
 
+        $valid = !array_key_exists('valid', $row) || $row['valid'] === null || $row['valid'] === '' || (int) $row['valid'] > 0;
+
         return [
             'time'  => $time,
             'ts'    => $ts,
             'lat'   => (float) $lat,
             'lng'   => (float) $lng,
             'speed' => (float) ($row['speed'] ?? 0),
+            'valid' => $valid,
         ];
     }
 
-    /** [driving km, gap km] of the step from point $a to point $b */
-    public static function step(array $a, array $b): array
+    /** A point with coordinates AND a GPS fix (the only points that are measured), or null. */
+    public static function usable($row): ?array
+    {
+        $p = self::point($row);
+
+        return ($p && $p['valid']) ? $p : null;
+    }
+
+    /** true when going from $a to $b is impossible: a GPS jump, not real movement */
+    public static function isJump(array $a, array $b): bool
     {
         $dt = $b['ts'] - $a['ts'];
         $km = self::haversine($a['lat'], $a['lng'], $b['lat'], $b['lng']);
 
-        if ($dt > 0 && $km / ($dt / 3600) > self::MAX_KMH) {
-            return [0.0, 0.0];   // GPS jump
+        if ($dt <= 0) {
+            return $km > self::SAME_TIME_KM;
         }
+
+        return $km / ($dt / 3600) > self::MAX_KMH;
+    }
+
+    /** [driving km, gap km] of the step from point $a to point $b ([0, 0] for a GPS jump) */
+    public static function step(array $a, array $b): array
+    {
+        if (self::isJump($a, $b)) {
+            return [0.0, 0.0];
+        }
+
+        $dt = $b['ts'] - $a['ts'];
+        $km = self::haversine($a['lat'], $a['lng'], $b['lat'], $b['lng']);
 
         if ($dt > self::GAP_SECONDS) {
             return [0.0, $km >= self::GAP_MOVE_KM ? $km : 0.0];
@@ -76,11 +112,15 @@ class TrackDistance
     /**
      * Km per hour of the points (already in time order). $previous = the last point before them (or null).
      * Returns ['Y-m-d H:00:00' => ['drive' => km, 'gap' => km, 'points' => n], ...] in stored (Bangladesh) time.
+     * 'points' counts every point with coordinates (also the ones without a GPS fix), so hours that only have
+     * "no GPS" points are still listed (with 0 km).
      */
     public static function hourly(iterable $rows, $previous = null): array
     {
         $hours = [];
-        $prev = $previous ? self::point($previous) : null;
+        $prev = $previous ? self::usable($previous) : null;   // the last good point: the next step starts here
+        $pending = null;                                       // the last point refused as a jump
+        $pendingRun = 0;                                       // refused points in a row that agree with each other
 
         foreach ($rows as $row) {
             $p = self::point($row);
@@ -97,13 +137,36 @@ class TrackDistance
 
             $hours[$hour]['points']++;
 
-            if ($prev) {
-                list($drive, $gap) = self::step($prev, $p);
-                $hours[$hour]['drive'] += $drive;
-                $hours[$hour]['gap']   += $gap;
+            if (!$p['valid']) {
+                continue;   // no GPS fix: not measured
             }
 
+            if (!$prev) {
+                $prev = $p;
+                continue;
+            }
+
+            if (self::isJump($prev, $p)) {
+                $pendingRun = ($pending && !self::isJump($pending, $p)) ? $pendingRun + 1 : 1;
+                $pending = $p;
+
+                if ($pendingRun >= self::REANCHOR_POINTS) {
+                    // the points agree with each other: the last good point was the wrong one
+                    $prev = $p;
+                    $pending = null;
+                    $pendingRun = 0;
+                }
+
+                continue;
+            }
+
+            list($drive, $gap) = self::step($prev, $p);
+            $hours[$hour]['drive'] += $drive;
+            $hours[$hour]['gap']   += $gap;
+
             $prev = $p;
+            $pending = null;
+            $pendingRun = 0;
         }
 
         return $hours;

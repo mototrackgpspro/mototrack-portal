@@ -523,6 +523,7 @@
     var map, baseLayers = {}, routeLine, doneLine, gapLines = [], carMarker, markers = [];
     var P = [], SEGS = [], EVENTS = [], ADDR = {}, tzOffset = 0, deviceName = '';
     var PREV = null;   // MotoTrack: the last point before the period (its step to the first point counts, as in the reports)
+    var SERVER_DIST = null;   // MotoTrack: the period's km from the server, measured over EVERY point (same as the reports)
     var t = 0, tStart = 0, tEnd = 0, playing = false, lastFrame = null, rafId = null;
     var heading = 0, doneIdx = -1, lastDoneUpdate = 0, chart = null, chartIdx = [], chartCur = -1, lastChartDraw = 0;
 
@@ -602,7 +603,7 @@
         pause();
         [routeLine, doneLine, carMarker].concat(gapLines, markers).forEach(function (l) { if (l) map.removeLayer(l); });
         routeLine = doneLine = carMarker = null; gapLines = []; markers = [];
-        P = []; SEGS = []; EVENTS = []; ADDR = {}; doneIdx = -1; addrRun++; PREV = null;
+        P = []; SEGS = []; EVENTS = []; ADDR = {}; doneIdx = -1; addrRun++; PREV = null; SERVER_DIST = null;
         if (chart) { chart.destroy(); chart = null; }
         $('#pbSlider, #pbPlay, #pbBack, #pbFwd, #pbPrint, #pbPdf, #pbCsv, #pbVideoBtn, #pbVidStart').prop('disabled', true);
         $('#pbScaleBar, #pbTicks, #pbLogBody').empty();
@@ -644,6 +645,8 @@
         deviceName = res.device ? res.device.name : '';
         var fromTs = localToTs(from.date, from.time, 0), toTs = localToTs(to.date, to.time, 59);
         PREV = null;
+        // a long period comes as every n-th point only, so the total km is taken from the server (all points)
+        SERVER_DIST = (res.distance && isFinite(parseFloat(res.distance.km))) ? { km: parseFloat(res.distance.km), gap: parseFloat(res.distance.gap_km) || 0 } : null;
         if (res.previous && res.previous.timestamp && !isNaN(parseFloat(res.previous.lat)) && !isNaN(parseFloat(res.previous.lng))) {
             PREV = { ts: +res.previous.timestamp, lat: parseFloat(res.previous.lat), lng: parseFloat(res.previous.lng), speed: +res.previous.speed || 0 };
         }
@@ -739,6 +742,9 @@
                 else if (pa.speed > MOVE_SPEED || pb.speed > MOVE_SPEED) dist += ph;
             }
         }
+
+        // MotoTrack: the server's km (every point, the same number as the reports and the app) when it sent one
+        if (SERVER_DIST) { dist = Math.max(0, SERVER_DIST.km - SERVER_DIST.gap); gapDist = SERVER_DIST.gap; }
 
         $('#stDist').text(km(dist + gapDist));
         $('#stDistNote').text(PB_HIDE_GAPS ? 'Total distance' : (gapDist > 0 ? 'Incl. ' + km(gapDist) + ' in GPS gaps' : 'Includes GPS gaps'));

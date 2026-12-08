@@ -335,7 +335,7 @@ class DeviceDistance
                 ->orderBy('time')
                 ->orderBy('id')
                 ->toBase()
-                ->get(['time', 'latitude', 'longitude', 'speed']);
+                ->get(['time', 'latitude', 'longitude', 'speed', 'valid']);
         } catch (\Throwable $e) {
             return [];
         }
@@ -373,15 +373,17 @@ class DeviceDistance
     /** the last point with coordinates before $time (the start of the first step of a period) */
     public static function previousPoint(Device $device, string $time)
     {
+        // MotoTrack: the last point WITH a GPS fix - distance is measured only between such points (TrackDistance)
         return $device->positions()
             ->where('time', '<', $time)
+            ->where('valid', '>', 0)
             ->whereNotNull('latitude')
             ->whereNotNull('longitude')
             ->whereRaw('NOT (latitude = 0 AND longitude = 0)')
             ->orderBy('time', 'desc')
             ->orderBy('id', 'desc')
             ->toBase()
-            ->first(['time', 'latitude', 'longitude', 'speed']);
+            ->first(['time', 'latitude', 'longitude', 'speed', 'valid']);
     }
 
     public static function floorHour(string $time): string
