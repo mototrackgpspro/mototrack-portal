@@ -2,9 +2,9 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tobuli\Entities\EmailTemplate;
-use Tobuli\Entities\User;
 
 class AlterUsersAddEmailVerified extends Migration
 {
@@ -23,7 +23,8 @@ class AlterUsersAddEmailVerified extends Migration
             $table->dateTime('email_verified_at')->nullable();
         });
 
-        User::query()->update(['email_verified_at' => date('Y-m-d H:i:s')]);
+        // Plain table query: the User model soft-deletes, and `deleted_at` is only added by a later migration.
+        DB::table('users')->update(['email_verified_at' => date('Y-m-d H:i:s')]);
 
         EmailTemplate::unguard();
 
