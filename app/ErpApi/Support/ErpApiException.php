@@ -18,4 +18,14 @@ class ErpApiException extends \Exception
         $this->status    = $status;
         $this->headers   = $headers;
     }
+
+    public function render()
+    {
+        return response()->json([
+            'error' => [
+                'code'    => $this->errorCode,
+                'message' => $this->getMessage(),
+            ],
+        ], $this->status, $this->headers);
+    }
 }

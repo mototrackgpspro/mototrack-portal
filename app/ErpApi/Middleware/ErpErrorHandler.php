@@ -53,6 +53,17 @@ class ErpErrorHandler
             return self::error('INTERNAL_ERROR', 'Unexpected server error.', 500);
         }
 
+        // Laravel's middleware pipeline catches controller exceptions and attaches them to $response->exception
+        if (!empty($response->exception)) {
+            $e = $response->exception;
+
+            if ($e instanceof ErpApiException) {
+                return self::error($e->errorCode, $e->getMessage(), $e->status, $e->headers);
+            }
+
+            return self::error('INTERNAL_ERROR', 'Unexpected server error.', 500);
+        }
+
         return $response;
     }
 

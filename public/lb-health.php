@@ -148,5 +148,49 @@ try {
     lb_fail();
 }
 
+// 3. Local MySQL replica (only when DB_READ_HOST is configured): fail if replication stopped or lag > max seconds.
+if ($readHost = lb_get($env, 'DB_READ_HOST')) {
+    try {
+        $maxLag = (int) lb_get($env, 'DB_READ_MAX_LAG_SEC', null, '30');
+        $readDsn = sprintf(
+            'mysql:host=%s;port=%s;dbname=%s',
+            $readHost,
+            lb_get($env, 'DB_READ_PORT', null, '3306'),
+            lb_get($env, 'web_read_database', null, 'gpswox_web')
+        );
+        $readPdo = new PDO(
+            $readDsn,
+            lb_get($env, 'DB_READ_USERNAME', null, 'root'),
+            lb_get($env, 'DB_READ_PASSWORD', null, ''),
+            [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_TIMEOUT => 3,
+            ]
+        );
+
+        try {
+            $status = $readPdo->query('SHOW REPLICA STATUS')->fetch(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            $status = $readPdo->query('SHOW SLAVE STATUS')->fetch(PDO::FETCH_ASSOC);
+        }
+
+        $readPdo = null;
+
+        if (!is_array($status)) {
+            lb_fail();
+        }
+
+        $io  = $status['Replica_IO_Running'] ?? $status['Slave_IO_Running'] ?? null;
+        $sql = $status['Replica_SQL_Running'] ?? $status['Slave_SQL_Running'] ?? null;
+        $lag = $status['Seconds_Behind_Source'] ?? $status['Seconds_Behind_Master'] ?? null;
+
+        if ($io !== 'Yes' || $sql !== 'Yes' || $lag === null || !is_numeric($lag) || (int) $lag > $maxLag) {
+            lb_fail();
+        }
+    } catch (Throwable $e) {
+        lb_fail();
+    }
+}
+
 http_response_code(200);
 echo 'OK';
