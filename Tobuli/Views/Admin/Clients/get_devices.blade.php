@@ -3,6 +3,9 @@
         <th style="width:70px;text-align:center">Icon</th>
         {!! tableHeader('validation.attributes.title') !!}
         {!! tableHeader('validation.attributes.imei') !!}
+        @if (Auth::user()->can('view', new \Tobuli\Entities\Device(), 'sim_number'))
+            {!! tableHeader('validation.attributes.sim_number') !!}
+        @endif
         {!! tableHeader('global.online', 'style="text-align:center"') !!}
         <th>Last update</th>
         <th>Last location</th>
@@ -27,6 +30,9 @@
             </td>
             <td>{{ $device->name }}</td>
             <td>{{ $device->imei }}</td>
+            @if (Auth::user()->can('view', $device, 'sim_number'))
+                <td>{{ $device->sim_number ?: '-' }}</td>
+            @endif
             <td style="text-align: center">
                 <span
                         class="device-status"
@@ -61,7 +67,7 @@
     @endforeach
 @else
     <tr>
-        <td class="no-data" colspan="8">
+        <td class="no-data" colspan="9">
             {{ trans('admin.no_data') }}
         </td>
     </tr>
