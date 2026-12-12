@@ -335,7 +335,7 @@ class DeviceDistance
                 ->orderBy('time')
                 ->orderBy('id')
                 ->toBase()
-                ->get(['time', 'latitude', 'longitude', 'speed', 'valid']);
+                ->get(['time', 'latitude', 'longitude', 'speed', 'valid', 'other']);
         } catch (\Throwable $e) {
             return [];
         }
@@ -383,7 +383,7 @@ class DeviceDistance
             ->orderBy('time', 'desc')
             ->orderBy('id', 'desc')
             ->toBase()
-            ->first(['time', 'latitude', 'longitude', 'speed', 'valid']);
+            ->first(['time', 'latitude', 'longitude', 'speed', 'valid', 'other']);
     }
 
     public static function floorHour(string $time): string

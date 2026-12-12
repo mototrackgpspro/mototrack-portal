@@ -621,7 +621,7 @@ class PositionsWriter
 
         if ( ! $this->isHistory())
         {
-            if ($this->position->isValid()) {
+            if ($this->position->isValid() && ! $this->isParkedDrift($this->position)) {
                 $this->setTraccarDevicePosition($this->position);
             }
 
@@ -884,6 +884,18 @@ class PositionsWriter
         }
 
         $this->device->traccar->latest_positions = implode(';', array_slice($latest_positions, 0, 15));
+    }
+
+    // MotoTrack: GPS drifts while a vehicle is parked, so keep the parking point still (history saves every point)
+    protected function isParkedDrift($position): bool
+    {
+        $traccar = $this->device->traccar;
+
+        return ! (empty($traccar->lastValidLatitude) && empty($traccar->lastValidLongitude))
+            && ! $this->getEngineStatus($position)
+            && ! $this->isDeviceMovingAtPosition($position)
+            && getDistance($position->latitude, $position->longitude,
+                $traccar->lastValidLatitude, $traccar->lastValidLongitude) < 0.05; // km
     }
 
     protected function setTraccarDeviceData($position)

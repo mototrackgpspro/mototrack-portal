@@ -56,7 +56,8 @@ class OfflineDeviceReport extends DeviceReport
         if ( ! is_null($engine_hours_sensor))
             $engine_hours = $engine_hours_sensor->getValue($device->other);
 
-        $distance = $device->getParameter('totaldistance') / 1000;
+        // MotoTrack: same odometer as the other reports, not Traccar's counter
+        $distance = \Tobuli\Services\DeviceDistance::instance()->odometerKm($device);
         $vEngineHours = $device->getParameter('enginehours');
 
         return [

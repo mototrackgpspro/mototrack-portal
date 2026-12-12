@@ -12,7 +12,8 @@
  *    (Same as the "Real distance" of the Device Postmortem page.) A row without a `valid` value counts as a fix.
  *  - A step of at most 5 min where either end is faster than 3 km/h is driving: its straight-line km count.
  *  - A step longer than 5 min is a GPS gap: its straight-line km count when the vehicle moved 0.2 km or more
- *    (the vehicle drove while the tracker sent nothing). Shown as "in GPS gaps".
+ *    (the vehicle drove while the tracker sent nothing). Shown as "in GPS gaps". The tracker's own odometer is used
+ *    instead of the straight line when both points have it and it is believable (1-3x the line, max 150 km/h).
  *  - A step that would need more than 150 km/h (or a different place at the same second) is a GPS jump: it is
  *    ignored AND the next step is measured from the last good point, not from the jump (before, the way back from a
  *    wrong point was counted as driving). After 3 points in a row that agree with each other but not with the last
@@ -26,6 +27,7 @@ class TrackDistance
     const GAP_SECONDS = 300;
     const GAP_MOVE_KM = 0.2;
     const MAX_KMH     = 150;
+    const GAP_ODO_MAX_FACTOR = 3;   // an odometer difference over 3x the straight line is not believed
 
     /** two points at the same second further apart than this are a jump (closer = the same place, GPS noise) */
     const SAME_TIME_KM = 0.05;
@@ -64,6 +66,8 @@ class TrackDistance
             'lng'   => (float) $lng,
             'speed' => (float) ($row['speed'] ?? 0),
             'valid' => $valid,
+            // tracker's hardware odometer (metres in positions.other) as km, or null
+            'odo'   => preg_match('/<odometer>\s*([0-9.]+)\s*</i', (string) ($row['other'] ?? ''), $m) ? $m[1] / 1000 : null,
         ];
     }
 
@@ -99,7 +103,20 @@ class TrackDistance
         $km = self::haversine($a['lat'], $a['lng'], $b['lat'], $b['lng']);
 
         if ($dt > self::GAP_SECONDS) {
-            return [0.0, $km >= self::GAP_MOVE_KM ? $km : 0.0];
+            if ($km < self::GAP_MOVE_KM) {
+                return [0.0, 0.0];
+            }
+
+            // the road is longer than the straight line: use the tracker's odometer when it is believable
+            if (isset($a['odo'], $b['odo'])) {
+                $odo = $b['odo'] - $a['odo'];
+
+                if ($odo >= $km && $odo <= $km * self::GAP_ODO_MAX_FACTOR && $odo / ($dt / 3600) <= self::MAX_KMH) {
+                    $km = $odo;
+                }
+            }
+
+            return [0.0, $km];
         }
 
         if (round($a['speed']) > self::MOVE_SPEED || round($b['speed']) > self::MOVE_SPEED) {

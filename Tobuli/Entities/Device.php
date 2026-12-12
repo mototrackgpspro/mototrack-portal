@@ -1031,12 +1031,18 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
     {
         $odometer = $this->getOdometerSensor();
 
-        $query = $this->positions()->where('time', '>=', $dateFrom)
-            ->where('time', '<=', $dateTo)->limit(1);
-
-        if ( ! is_null($odometer) && $odometer->shown_value_by != 'virtual_odometer') {
-            $query->where('sensors_values', 'like', '%'.$odometer->id.'%');
+        // MotoTrack: same km as reports and Playback. New instance: queue workers must not keep an old cached state
+        if (is_null($odometer) || $odometer->shown_value_by == 'virtual_odometer') {
+            return (new \Tobuli\Services\DeviceDistance())->total(
+                $this,
+                date('Y-m-d H:i:s', strtotime($dateFrom)),
+                date('Y-m-d H:i:s', strtotime($dateTo))
+            )['km'];
         }
+
+        $query = $this->positions()->where('time', '>=', $dateFrom)
+            ->where('time', '<=', $dateTo)->limit(1)
+            ->where('sensors_values', 'like', '%'.$odometer->id.'%');
 
         $first     = (clone $query)->orderBy('time', 'asc');
         $positions = (clone $query)->orderBy('time', 'desc')->union($first)->get();
@@ -1044,17 +1050,10 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
         if ($positions->count() < 2)
             return 0;
 
-        if ( ! is_null($odometer) && $odometer->shown_value_by != 'virtual_odometer') {
-            $to = (float)$odometer->getValuePosition($positions[0]);
-            $from = (float)$odometer->getValuePosition($positions[1]);
+        $to = (float)$odometer->getValuePosition($positions[0]);
+        $from = (float)$odometer->getValuePosition($positions[1]);
 
-            $distance = (empty($from) || empty($to)) ? 0 : $to - $from;
-        } else {
-            $distance = $positions[0]->getParameter('totaldistance') - $positions[1]->getParameter('totaldistance');
-
-            //from meters to kilometers
-            $distance = $distance / 1000;
-        }
+        $distance = (empty($from) || empty($to)) ? 0 : $to - $from;
 
         return ($distance > 0) ? $distance : 0;
     }

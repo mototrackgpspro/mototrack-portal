@@ -240,7 +240,7 @@ class DistanceHoursCommand extends Command
                 ->orderBy('time')
                 ->orderBy('id')
                 ->toBase()
-                ->get(['time', 'latitude', 'longitude', 'speed', 'valid']);
+                ->get(['time', 'latitude', 'longitude', 'speed', 'valid', 'other']);
 
             if ($rows->count()) {
                 foreach (TrackDistance::hourly($rows, $previous) as $hour => $v) {

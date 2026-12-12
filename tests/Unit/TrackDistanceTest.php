@@ -113,6 +113,26 @@ class TrackDistanceTest extends TestCase
         $this->assertEqualsWithDelta(10.0, $hours['2026-12-06 11:00:00']['gap'], 0.1);
     }
 
+    public function test_gap_uses_the_tracker_odometer_only_when_believable()
+    {
+        $gap = function ($odometerMetres) {
+            $rows = [
+                $this->row('2026-12-06 10:00:00', 23.800, 90.400, 40) + ['other' => '<info><odometer>1000000</odometer></info>'],
+                $this->row('2026-12-06 11:00:00', 23.890, 90.400, 40),   // 10 km straight line
+            ];
+            if ($odometerMetres !== null) {
+                $rows[1]['other'] = "<info><odometer>{$odometerMetres}</odometer></info>";
+            }
+
+            return TrackDistance::hourly($rows)['2026-12-06 11:00:00']['gap'];
+        };
+
+        $this->assertEqualsWithDelta(14.0, $gap(1014000), 0.01);   // 14 km by road
+        $this->assertEqualsWithDelta(10.0, $gap(null), 0.1);       // no odometer
+        $this->assertEqualsWithDelta(10.0, $gap(1005000), 0.1);    // less than the straight line
+        $this->assertEqualsWithDelta(10.0, $gap(1040000), 0.1);    // over 3x
+    }
+
     public function test_parked_noise_is_not_counted()
     {
         $hours = TrackDistance::hourly([
