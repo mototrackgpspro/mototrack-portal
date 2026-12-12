@@ -12,6 +12,9 @@ use Tobuli\Entities\Device;
 use Tobuli\Entities\DeviceConfig;
 use Tobuli\Exceptions\ValidationException;
 use Tobuli\Helpers\SMS\SMSGatewayManager;
+use Tobuli\Protocols\Commands;
+use Tobuli\Services\Commands\SendCommandService;
+use Tobuli\Services\DeviceActivationLog;
 use Tobuli\Services\DeviceConfigService;
 use Auth;
 
@@ -133,7 +136,7 @@ class DeviceConfigController extends Controller
     }
 
     /**
-     * MotoTrack: "SMS command" window opened from the Devices table Actions menu.
+     * MotoTrack: "Device command" window (GPRS free + SMS fallback) opened from the Devices table Actions menu.
      * The command list is in config/mt_sms_commands.php.
      */
     public function smsCommand($deviceId, $command = null)
@@ -142,9 +145,15 @@ class DeviceConfigController extends Controller
             throw new PermissionException(['id' => trans('front.dont_have_permission')]);
         }
 
-        $device = Device::find($deviceId);
+        $device = Device::with('traccar')->find($deviceId);
         $this->checkException('devices', 'show', $device);
-        $this->requireSimNumber($device);
+
+        $isOnline = $device->isConnected();
+        $hasSim   = trim((string) $device->sim_number) !== '';
+
+        if (! $isOnline && ! $hasSim) {
+            $this->requireSimNumber($device);
+        }
 
         $options = [];
         $map = [];
@@ -165,10 +174,13 @@ class DeviceConfigController extends Controller
         }
 
         return view('front::DeviceConfig.sms_command', [
-            'device'  => $device,
-            'options' => $options,
-            'map'     => $map,
-            'command' => $command,
+            'device'         => $device,
+            'options'        => $options,
+            'map'            => $map,
+            'command'        => $command,
+            'isOnline'       => $isOnline,
+            'hasSim'         => $hasSim,
+            'defaultChannel' => $isOnline ? 'gprs' : 'sms',
         ]);
     }
 
@@ -178,15 +190,22 @@ class DeviceConfigController extends Controller
             throw new PermissionException(['id' => trans('front.dont_have_permission')]);
         }
 
-        $device = Device::find($this->data['device_id'] ?? null);
+        $device = Device::with('traccar')->find($this->data['device_id'] ?? null);
         $this->checkException('devices', 'show', $device);
-        $this->requireSimNumber($device);
 
         $item = $this->findSmsCommand($this->data['command'] ?? null);
 
         if (! $item) {
             throw new ValidationException(['command' => 'Choose a command.']);
         }
+
+        $channel = ($this->data['channel'] ?? 'gprs') === 'sms' ? 'sms' : 'gprs';
+
+        if ($channel === 'gprs') {
+            return $this->sendGprsCommand($device, $item);
+        }
+
+        $this->requireSimNumber($device);
 
         try {
             $smsSenderService = $this->loadSmsSender();
@@ -205,12 +224,92 @@ class DeviceConfigController extends Controller
                 'source' => 'Devices list',
             ]);
 
-        return ['status' => 2, 'log_id' => $this->configService->getLastLogId()];
+        return ['status' => 2, 'log_id' => $this->configService->getLastLogId(), 'channel' => 'sms'];
     }
 
     /**
-     * MotoTrack: sending result of an SMS command (read by the SMS command window every 2 seconds).
-     * status: queued -> sending -> sent | partial | failed
+     * MotoTrack: send preset command(s) over GPRS (free) and log them so the modal can poll tracker replies.
+     */
+    private function sendGprsCommand(Device $device, array $item)
+    {
+        if (! $device->isConnected()) {
+            throw new ValidationException([
+                'command' => 'Device is offline. Switch to SMS to send commands while offline.',
+            ]);
+        }
+
+        $commands  = array_values($item['commands']);
+        $traccarId = (int) $device->traccar_device_id;
+        $afterPos  = $this->latestPositionId($traccarId);
+
+        $logId = DeviceActivationLog::start((string) $device->sim_number, $commands, [
+            'device' => $device,
+            'config' => (object) ['id' => null, 'brand' => 'GPRS command:', 'model' => $item['label']],
+            'user'   => Auth::user(),
+            'source' => 'Devices list (GPRS)',
+        ]);
+
+        $svc     = new SendCommandService(Auth::user());
+        $results = [];
+        $okCount = 0;
+
+        foreach ($commands as $idx => $cmd) {
+            if ($idx > 0) {
+                usleep(1200000);
+            }
+
+            try {
+                $res = $svc->gprs([$device], [
+                    Commands::KEY_TYPE => Commands::TYPE_CUSTOM,
+                    Commands::KEY_DATA => $cmd,
+                ], Auth::user())->first();
+
+                $ok = ! empty($res['status']);
+                $err = $ok ? null : ($res['error'] ?? $res['message'] ?? 'Failed to send over GPRS.');
+            } catch (\Throwable $e) {
+                $ok = false;
+                $err = $e->getMessage();
+            }
+
+            if ($ok) {
+                $okCount++;
+            }
+
+            $results[] = [
+                'command'           => $cmd,
+                'ok'                => $ok,
+                'error'             => $err,
+                'channel'           => 'gprs',
+                'traccar_device_id' => $traccarId,
+                'after_pos_id'      => $afterPos,
+                'reply'             => null,
+                'reply_at'          => null,
+            ];
+        }
+
+        $total = count($commands);
+        $state = $okCount === $total ? 'sent' : ($okCount > 0 ? 'partial' : 'failed');
+        $firstErr = null;
+        foreach ($results as $r) {
+            if (! $r['ok'] && $r['error']) {
+                $firstErr = $r['error'];
+                break;
+            }
+        }
+
+        DeviceActivationLog::update($logId, [
+            'status'  => $state,
+            'results' => json_encode($results, JSON_UNESCAPED_UNICODE),
+            'error'   => $firstErr ? substr((string) $firstErr, 0, 500) : null,
+            'sent_at' => date('Y-m-d H:i:s'),
+        ]);
+
+        return ['status' => 2, 'log_id' => $logId, 'channel' => 'gprs'];
+    }
+
+    /**
+     * MotoTrack: sending result of an SMS or GPRS command (polled by the modal).
+     * For GPRS commands, also reads tracker reply text (<result>...</result>) from traccar positions.
      */
     public function smsCommandStatus($logId)
     {
@@ -218,20 +317,127 @@ class DeviceConfigController extends Controller
             throw new PermissionException(['id' => trans('front.dont_have_permission')]);
         }
 
-        $log = \DB::table(\Tobuli\Services\DeviceActivationLog::TABLE)->find($logId);
+        $log = \DB::table(DeviceActivationLog::TABLE)->find($logId);
 
         if (! $log || (! $this->user->isAdmin() && (int) $log->user_id !== (int) $this->user->id)) {
             return response()->json(['status' => 0, 'error' => 'Not found'], 404);
         }
 
+        $results = json_decode((string) $log->results, true) ?: [];
+        $isGprs  = ! empty($results[0]['channel']) && $results[0]['channel'] === 'gprs';
+        $waitingReplies = false;
+
+        if ($isGprs) {
+            $traccarId = (int) ($results[0]['traccar_device_id'] ?? 0);
+            $afterPos  = (int) ($results[0]['after_pos_id'] ?? 0);
+            $missing   = false;
+
+            foreach ($results as $r) {
+                if (! empty($r['ok']) && ($r['reply'] === null || $r['reply'] === '')) {
+                    $missing = true;
+                    break;
+                }
+            }
+
+            if ($missing && $traccarId > 0) {
+                $replies = $this->fetchTrackerReplies($traccarId, $afterPos);
+                if (! empty($replies)) {
+                    $replyIdx = 0;
+                    $changed  = false;
+
+                    foreach ($results as $i => $r) {
+                        if (empty($r['ok'])) {
+                            continue;
+                        }
+                        if (isset($replies[$replyIdx])) {
+                            if (($results[$i]['reply'] ?? null) !== $replies[$replyIdx]['text']) {
+                                $results[$i]['reply']    = $replies[$replyIdx]['text'];
+                                $results[$i]['reply_at'] = $replies[$replyIdx]['time'];
+                                $changed = true;
+                            }
+                            $replyIdx++;
+                        }
+                    }
+
+                    if ($changed) {
+                        DeviceActivationLog::update($log->id, [
+                            'results' => json_encode($results, JSON_UNESCAPED_UNICODE),
+                        ]);
+                    }
+                }
+            }
+
+            $stillMissing = false;
+            foreach ($results as $r) {
+                if (! empty($r['ok']) && ($r['reply'] === null || $r['reply'] === '')) {
+                    $stillMissing = true;
+                    break;
+                }
+            }
+
+            $sentTs = $log->sent_at ? strtotime($log->sent_at) : time();
+            $waitingReplies = $stillMissing && (time() - $sentTs) < 25;
+        }
+
         return [
-            'status'   => 1,
-            'state'    => $log->status,
-            'commands' => json_decode($log->commands, true) ?: [],
-            'results'  => json_decode((string) $log->results, true) ?: [],
-            'error'    => $log->error,
-            'sent_at'  => $log->sent_at,
+            'status'          => 1,
+            'channel'         => $isGprs ? 'gprs' : 'sms',
+            'state'           => $log->status,
+            'commands'        => json_decode($log->commands, true) ?: [],
+            'results'         => $results,
+            'waiting_replies' => $waitingReplies,
+            'error'           => $log->error,
+            'sent_at'         => $log->sent_at,
         ];
+    }
+
+    private function latestPositionId(int $traccarId): int
+    {
+        if ($traccarId <= 0) {
+            return 0;
+        }
+
+        try {
+            return (int) \DB::connection('traccar_mysql')
+                ->table('positions_' . $traccarId)
+                ->useWritePdo()
+                ->max('id');
+        } catch (\Throwable $e) {
+            return 0;
+        }
+    }
+
+    private function fetchTrackerReplies(int $traccarId, int $afterPosId): array
+    {
+        try {
+            $rows = \DB::connection('traccar_mysql')
+                ->table('positions_' . $traccarId)
+                ->useWritePdo()
+                ->select(['id', 'server_time', 'other'])
+                ->where('id', '>', $afterPosId)
+                ->where('other', 'LIKE', '%<result>%')
+                ->orderBy('id', 'asc')
+                ->limit(20)
+                ->get();
+
+            $out = [];
+            foreach ($rows as $row) {
+                if (preg_match('/<result>(.*?)<\/result>/s', (string) $row->other, $m)) {
+                    $text = trim(html_entity_decode($m[1], ENT_QUOTES | ENT_XML1, 'UTF-8'));
+                    if ($text !== '') {
+                        $out[] = [
+                            'id'   => (int) $row->id,
+                            'text' => $text,
+                            'time' => (string) $row->server_time,
+                        ];
+                    }
+                }
+            }
+
+            return $out;
+        } catch (\Throwable $e) {
+            return [];
+        }
     }
 
     private function findSmsCommand($key)
