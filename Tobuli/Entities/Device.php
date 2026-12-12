@@ -689,7 +689,13 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
 
     public function getTotalDistance()
     {
-        $distance = $this->getParameter('totaldistance') / 1000;
+        $service = \Tobuli\Services\DeviceDistance::instance();
+
+        // MotoTrack: shared GPS odometer (same as reports/Playback). Bulk lists preload in 2 queries;
+        // single-device calls use the 60s cached total.
+        $distance = $service->hasPreloadedOdometer((int) $this->id)
+            ? $service->odometerKm($this, false)
+            : app(\Tobuli\Services\DeviceDistanceTotals::class)->odometerKm($this);
 
         return Formatter::distance()->format($distance);
     }

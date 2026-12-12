@@ -14,10 +14,12 @@ class LocationController extends BaseController
 {
     public function index(Request $request)
     {
-        $items = $this->devices($request)->orderBy('devices.id')->get()
-            ->map(function (Device $d) {
-                return $this->present($d);
-            })->values();
+        $devices = $this->devices($request)->orderBy('devices.id')->get();
+        \Tobuli\Services\DeviceDistance::instance()->preloadOdometer($devices->pluck('id')->all());
+
+        $items = $devices->map(function (Device $d) {
+            return $this->present($d);
+        })->values();
 
         return response()->json([
             'generated_at' => ErpTime::fromTimestamp(time()),
@@ -53,7 +55,7 @@ class LocationController extends BaseController
             'heading_deg'        => $t && $t->course !== null ? (int)round($t->course) % 360 : null,
             'ignition_on'        => $this->ignition($d, $p),
             'online'             => (bool)$online,
-            'odometer_km'        => DeviceData::odometerKm($p),
+            'odometer_km'        => $t ? \Tobuli\Services\DeviceDistance::instance()->odometerKm($d, false) : DeviceData::odometerKm($p),
             'satellites'         => DeviceData::satellites($p),
             'external_power_on'  => DeviceData::externalPower($p),
             'backup_battery_pct' => DeviceData::backupBatteryPct($p),

@@ -140,6 +140,10 @@ class ObjectsController extends Controller {
 
         $devices = $pagination;
 
+        if ($full) {
+            \Tobuli\Services\DeviceDistance::instance()->preloadOdometer($devices->pluck('id')->all());
+        }
+
         $transformer = $full ? DeviceMapFullTransformer::class : DeviceMapTransformer::class;
 
         return response()->json(

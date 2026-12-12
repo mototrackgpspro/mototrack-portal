@@ -36,6 +36,9 @@ class DeviceDistance
     protected $preloaded = [];
     protected $preloadRange = null;
 
+    /** device_id => total stored km (< computed_through), loaded in bulk by preloadOdometer() */
+    protected $preloadedOdometer = [];
+
     public static function instance(): self
     {
         static $instance = null;
@@ -100,6 +103,54 @@ class DeviceDistance
             $this->preloaded = [];
             $this->preloadRange = null;
         }
+    }
+
+    /**
+     * Loads the states and total stored km of many vehicles in two queries (bulk device lists / ERP API),
+     * so odometerKm($device, false) needs zero per-device queries.
+     */
+    public function preloadOdometer(array $deviceIds): void
+    {
+        $deviceIds = array_values(array_unique(array_map('intval', $deviceIds)));
+
+        if (!$deviceIds || !self::ready()) {
+            return;
+        }
+
+        try {
+            foreach (array_chunk($deviceIds, 1000) as $chunk) {
+                foreach (DB::table(self::STATE_TABLE)->whereIn('device_id', $chunk)->get() as $state) {
+                    $this->states[(int) $state->device_id] = $state;
+                }
+
+                foreach ($chunk as $id) {
+                    if (!isset($this->states[$id])) {
+                        $this->states[$id] = false;
+                    }
+                    $this->preloadedOdometer[$id] = 0.0;
+                }
+
+                $rows = DB::table(self::HOURS_TABLE . ' as h')
+                    ->join(self::STATE_TABLE . ' as s', 's.device_id', '=', 'h.device_id')
+                    ->whereIn('h.device_id', $chunk)
+                    ->whereNotNull('s.computed_through')
+                    ->whereColumn('h.hour', '<', 's.computed_through')
+                    ->groupBy('h.device_id')
+                    ->selectRaw('h.device_id, SUM(h.drive_km + h.gap_km) AS km')
+                    ->get();
+
+                foreach ($rows as $row) {
+                    $this->preloadedOdometer[(int) $row->device_id] = (float) $row->km;
+                }
+            }
+        } catch (\Throwable $e) {
+            // non-preloaded devices will fall back normally
+        }
+    }
+
+    public function hasPreloadedOdometer(int $deviceId): bool
+    {
+        return array_key_exists($deviceId, $this->preloadedOdometer);
     }
 
     /**
@@ -240,29 +291,37 @@ class DeviceDistance
      * counted (this also covers the history the 90-day clean-up already removed), plus every hour since, by the
      * rules above. Before the job has set the vehicle up, Traccar's counter.
      */
-    public function odometerKm(Device $device): float
+    public function odometerKm(Device $device, bool $includeLive = true): float
     {
         if (!$device->traccar) {
             return 0.0;
         }
 
-        $state = $this->state((int) $device->id);
+        $deviceId = (int) $device->id;
+        $state = $this->state($deviceId);
 
         if (!$state || !$state->computed_through || (int) $state->traccar_device_id !== (int) $device->traccar_device_id) {
             return round((float) $device->getParameter('totaldistance') / 1000, 2);
         }
 
-        try {
-            $stored = (float) DB::table(self::HOURS_TABLE)
-                ->where('device_id', $device->id)
-                ->where('hour', '<', $state->computed_through)
-                ->sum(DB::raw('drive_km + gap_km'));
-        } catch (\Throwable $e) {
-            return round((float) $device->getParameter('totaldistance') / 1000, 2);
+        if (array_key_exists($deviceId, $this->preloadedOdometer)) {
+            $stored = $this->preloadedOdometer[$deviceId];
+        } else {
+            try {
+                $stored = (float) DB::table(self::HOURS_TABLE)
+                    ->where('device_id', $deviceId)
+                    ->where('hour', '<', $state->computed_through)
+                    ->sum(DB::raw('drive_km + gap_km'));
+            } catch (\Throwable $e) {
+                return round((float) $device->getParameter('totaldistance') / 1000, 2);
+            }
         }
 
-        $now  = date('Y-m-d H:i:s');
-        $live = $state->computed_through <= $now ? $this->total($device, $state->computed_through, $now)['km'] : 0.0;
+        $live = 0.0;
+        if ($includeLive) {
+            $now  = date('Y-m-d H:i:s');
+            $live = $state->computed_through <= $now ? $this->total($device, $state->computed_through, $now)['km'] : 0.0;
+        }
 
         return round((float) $state->baseline_km + $stored + $live, 2);
     }

@@ -228,6 +228,7 @@ class ApiController extends Controller
     protected function groupDevices(&$grouped, $device_groups, $devices)
     {
         DeviceFullTransformer::loadRelations($devices);
+        \Tobuli\Services\DeviceDistance::instance()->preloadOdometer($devices->pluck('id')->all());
 
         foreach ($devices as $device) {
             $group_id = empty($device->pivot->group_id) ? 0 : $device->pivot->group_id;

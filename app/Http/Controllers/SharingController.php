@@ -47,6 +47,8 @@ class SharingController extends Controller
 
     public function index($hash)
     {
+        \Tobuli\Services\DeviceDistance::instance()->preloadOdometer($this->sharing->activeDevices->pluck('id')->all());
+
         $devices = $this->transformerService
             ->collection($this->sharing->activeDevices, DeviceMapFullTransformer::class)
             ->toArray();
@@ -68,7 +70,12 @@ class SharingController extends Controller
             })
             ->cursorPaginate(500);
 
-        $transformer = request()->get('full') ? DeviceMapFullTransformer::class : DeviceMapTransformer::class;
+        $full = (bool) request()->get('full');
+        if ($full) {
+            \Tobuli\Services\DeviceDistance::instance()->preloadOdometer($devices->pluck('id')->all());
+        }
+
+        $transformer = $full ? DeviceMapFullTransformer::class : DeviceMapTransformer::class;
 
         return response()->json(
             $this->transformerService->cursorPaginate($devices, $transformer)->toArray()
