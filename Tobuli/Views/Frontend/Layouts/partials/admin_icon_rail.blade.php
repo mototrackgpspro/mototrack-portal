@@ -171,7 +171,12 @@
 </style>
 
 <script>
-    try { if (localStorage.getItem('mt_rail_narrow') === '1') document.body.classList.add('rail-narrow'); } catch (e) {}
+    // map page: the menu rail starts collapsed (icons only) unless the user opened it in this browser
+    (function () {
+        var saved = null;
+        try { saved = localStorage.getItem('mt_rail_narrow'); } catch (e) {}
+        if (saved !== '0') document.body.classList.add('rail-narrow');
+    })();
 </script>
 
 <div id="adminRail">

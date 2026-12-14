@@ -109,6 +109,7 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::get('objects/change_alarm_status', ['as' => 'objects.change_alarm_status', 'uses' => 'ObjectsController@changeAlarmStatus']);
     Route::get('objects/alarm_position', ['as' => 'objects.alarm_position', 'uses' => 'ObjectsController@alarmPosition']);
     Route::get('objects/stop_time/{id?}', ['as' => 'objects.stop_time', 'uses' => 'DevicesController@stopTime']);
+    Route::get('objects/today_activity/{id}', ['as' => 'objects.today_activity', 'uses' => 'ObjectsController@todayActivity']);
     Route::resource('objects', 'ObjectsController', ['only' => ['index']]);
 
 

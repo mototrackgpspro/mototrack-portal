@@ -13,16 +13,20 @@ class CreateUnregisteredDevicesLogTable extends Migration {
 	 */
 	public function up()
 	{
-        if (Schema::connection('traccar_mysql')->hasTable('unregistered_devices_log')) { return; }
+		if (!Schema::connection('traccar_mysql')->hasTable('unregistered_devices_log')) {
+			Schema::connection('traccar_mysql')->create('unregistered_devices_log', function(Blueprint $table)
+			{
+				$table->string('imei', 50)->unique();
+				$table->integer('port')->nullable();
+				$table->string('ip', 50)->nullable();
+				$table->timestamp('date')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->index();
+				$table->integer('times')->unsigned()->default('1');
+			});
+		}
 
-		Schema::connection('traccar_mysql')->create('unregistered_devices_log', function(Blueprint $table)
-		{
-			$table->string('imei', 50)->unique();
-			$table->integer('port')->nullable();
-			$table->string('ip', 50)->nullable();
-			$table->timestamp('date')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->index();
-			$table->integer('times')->unsigned()->default('1');
-		});
+		if (Schema::connection('traccar_mysql')->hasTable('devices')) {
+			return;
+		}
 
 		DB::connection('traccar_mysql')->statement("
 			CREATE TABLE devices (

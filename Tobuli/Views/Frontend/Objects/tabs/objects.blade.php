@@ -1,4 +1,19 @@
-<div class="tab-pane-header">
+<div class="tab-pane-header mt-objects-header">
+    {{-- MotoTrack: status tiles (All / Running / Idling / Stopped / Inactive) - click one to filter the list --}}
+    <div id="mt-status-bar" class="mt-tiles-wrap" data-img-base="{{ asset('images/mt-vehicles') }}/">
+        <a href="javascript:" class="mt-tiles-arrow mt-left" data-dir="-1" title="Scroll">&lsaquo;</a>
+        <div class="mt-tiles">
+            <span class="mt-tile mt-t-all active" data-mode="all" title="All devices"><b id="mt-cnt-all">0</b><small>All</small></span>
+            <span class="mt-tile mt-t-running" data-mode="running" title="Moving"><b id="mt-cnt-running">0</b><small>Running</small></span>
+            <span class="mt-tile mt-t-idle" data-mode="idle" title="Engine on, standing"><b id="mt-cnt-idle">0</b><small>Idling</small></span>
+            <span class="mt-tile mt-t-stopped" data-mode="stopped" title="Stopped"><b id="mt-cnt-stopped">0</b><small>Stopped</small></span>
+            <span class="mt-tile mt-t-inactive" data-mode="inactive" title="Offline, expired or never connected"><b id="mt-cnt-inactive">0</b><small>Inactive</small></span>
+        </div>
+        <a href="javascript:" class="mt-tiles-arrow mt-right" data-dir="1" title="Scroll">&rsaquo;</a>
+    </div>
+
+    <div class="mt-search-row">
+    <label class="mt-search-label">{{ trans('global.device') }}</label>
     <div class="form">
         <div class="input-group">
             <div class="form-group search">
@@ -16,6 +31,8 @@
                 </button>
                 */ ?>
 
+                <a href="javascript:" class="btn btn-default mt-hbtn" id="mt-refresh" title="Refresh list"><i class="mt-ico mt-ico-refresh"></i></a>
+                <a href="javascript:" class="btn btn-default mt-hbtn" id="mt-fullscreen" title="Full screen"><i class="mt-ico mt-ico-expand"></i></a>
                 @if ( settings('plugins.object_listview.status') && Auth::User()->perm('devices', 'view') )
                     <a href="{{ route('objects.listview') }}" class="btn btn-primary" target="_blank">
                         <i class="icon list"></i>
@@ -75,65 +92,106 @@
             </span>
         </div>
     </div>
-    {{-- MotoTrack: device counters + online / offline filter --}}
-    <div id="mt-status-bar" class="mt-status-bar">
-        <span class="mt-chip" data-mode="all" title="All devices (online + offline)">All <b id="mt-cnt-all">0</b></span>
-        <span class="mt-chip mt-on active" data-mode="online" title="Online devices (moving, stopped, ignition on)"><i class="mt-dot"></i> Online <b id="mt-cnt-on">0</b></span>
-        <span class="mt-chip mt-off" data-mode="offline" title="Offline devices"><i class="mt-dot"></i> Offline <b id="mt-cnt-off">0</b></span>
-        <span class="mt-tools">
-            <a href="javascript:" id="mt-eye" title="Show / hide all devices on the map"><i class="fa fa-eye"></i></a>
-            <a href="javascript:" id="mt-sort" title="Sort A-Z"><i class="fa fa-sort-alpha-asc"></i></a>
-            <a href="javascript:" id="mt-refresh" title="Refresh list"><i class="fa fa-refresh"></i></a>
-        </span>
+    </div>{{-- .mt-search-row --}}
+
+    <div class="mt-list-tools">
+        <a href="javascript:" id="mt-eye" title="Show / hide all devices on the map"><i class="mt-ico mt-ico-eye"></i></a>
+        <a href="javascript:" id="mt-fit" title="Show all devices on the map"><i class="mt-ico mt-ico-target"></i></a>
+        <a href="javascript:" id="mt-sort" title="Sort A-Z">Devices <i class="mt-ico mt-ico-sort"></i></a>
     </div>
-    <style>
-        .mt-status-bar{display:flex;align-items:center;gap:6px;padding:6px 8px 2px;flex-wrap:nowrap}
-        .mt-status-bar .mt-chip{cursor:pointer;user-select:none;font-size:12px;line-height:1;padding:5px 8px;border-radius:6px;background:#f3f4f6;color:#374151;white-space:nowrap}
-        .mt-status-bar .mt-chip b{font-weight:600}
-        .mt-status-bar .mt-chip.active{background:#e7eef8;color:#0b4ca3;box-shadow:inset 0 0 0 1px #0b4ca3}
-        .mt-status-bar .mt-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:2px}
-        .mt-status-bar .mt-on .mt-dot{background:#16a34a}
-        .mt-status-bar .mt-off .mt-dot{background:#ee193d}
-        .mt-status-bar .mt-tools{margin-left:auto;display:flex;gap:10px;align-items:center}
-        .mt-status-bar .mt-tools a{color:#0b4ca3;font-size:15px;text-decoration:none}
-        .mt-status-bar .mt-tools a.on{color:#ee193d}
-    </style>
+
     <script>
     (function () {
-        var mode = 'online', sortOn = false, seq = 0, timer = null, counts = null, countsAt = 0;
+        var mode = 'all', sortOn = false, seq = 0, timer = null, counts = null, countsAt = 0;
+        var base = (document.getElementById('mt-status-bar') || {}).getAttribute ? document.getElementById('mt-status-bar').getAttribute('data-img-base') : '/images/mt-vehicles/';
 
-        // exact counters from the server (includes devices that never connected and expired devices, both counted offline)
+        // ---- shared helpers (the vehicle details panel uses them too) ----
+        function stateOf(o) {
+            if (!o || o.expired) return 'offline';
+            switch (o.online) {
+                case 'online': return 'running';
+                case 'engine': return 'idle';
+                case 'ack':    return 'stopped';
+                default:       return 'offline';   // offline, blocked, never connected
+            }
+        }
+        function typeOf(li, name) {
+            var g = '';
+            if (li) {
+                var head = $(li).closest('.group').find('.group-title').first();
+                g = ' ' + $.trim(head.text()).toUpperCase() + ' ';
+                if (/(BIKE|MOTOR|SCOOT)/.test(g)) return 'bike';
+                if (/(TRUCK|LORRY|PICKUP|VAN|BUS|COVERED)/.test(g)) return 'truck';
+                if (/(CAR|PRIVATE|SEDAN|JEEP|MICRO)/.test(g)) return 'car';
+                return li.getAttribute('data-mt-type') || 'car';
+            }
+            var t = ' ' + String(name || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ') + ' ';
+            if (/ (BIKE|MOTOR ?CYCLE|MOTORBIKE|SCOOTY|SCOOTER|HA|LA) /.test(t)) return 'bike';
+            if (/ (TRUCK|LORRY|PICKUP|PICK UP|COVERED VAN|VAN|BUS|TA|DA|NA|MA|THA|BA|JA|JHA) /.test(t)) return 'truck';
+            return 'car';
+        }
+        function imgOf(type, state) { return base + type + '_' + state + '.webp'; }
+        window.mtVehicle = { state: stateOf, type: typeOf, img: imgOf };
+
+        // exact counters from the server (includes devices that never connected and expired devices, both counted inactive)
         function fetchCounts() {
             if (!window.app || !app.urls || !app.urls.devicesSidebar) return;
             countsAt = Date.now();
             $.getJSON(app.urls.devicesSidebar.replace('objects/sidebar', 'objects/sidebar/counts'), function (r) {
                 counts = r;
-                showCounts();
             });
         }
 
         function showCounts(st) {
-            var c = counts || (st && {all: st.on + st.off, online: st.on, offline: st.off});
-            if (!c) return;
-            $('#mt-cnt-all').text(c.all);
-            $('#mt-cnt-on').text(c.online);
-            $('#mt-cnt-off').text(c.offline);
+            $('#mt-cnt-running').text(st.running);
+            $('#mt-cnt-idle').text(st.idle);
+            $('#mt-cnt-stopped').text(st.stopped);
+            $('#mt-cnt-all').text(counts ? counts.all : st.all);
+            $('#mt-cnt-inactive').text(counts ? counts.offline : st.offline);
         }
 
         function ready() { return window.jQuery && window.app && app.devices && app.devices.getItems && document.getElementById('ajax-items'); }
 
-        function isOffline(o) { return !o || o.online == null || o.online === 'offline' || o.online === 'blocked'; }
-
         function states() {
-            var r = {on: 0, off: 0, map: {}};
+            var r = {running: 0, idle: 0, stopped: 0, offline: 0, all: 0, map: {}, opts: {}};
             $.each(app.devices.getItems() || [], function (i, d) {
                 if (!d || !d.options) return;
-                var o = d.options();
-                var off = !!o.expired || isOffline(o);   // expired devices are listed as offline
-                r.map[o.id] = off;
-                off ? r.off++ : r.on++;
+                var o = d.options(), s = stateOf(o);
+                r.map[o.id] = s;
+                r.opts[o.id] = o;
+                r[s]++;
+                r.all++;
             });
             return r;
+        }
+
+        function cls($el, prefix, value) {
+            var c = prefix + value;
+            if (!$el.hasClass(c)) {
+                $el.removeClass(prefix + 'on ' + prefix + 'off ' + prefix + 'na').addClass(c);
+            }
+        }
+
+        // picture, dot, speed and IGN / GPS / PWR of one row from the live device data
+        function decorate(li, o, s) {
+            var type = typeOf(li), $li = $(li);
+            if (li.getAttribute('data-mt-state') !== s || li.getAttribute('data-mt-type-cur') !== type) {
+                li.setAttribute('data-mt-state', s);
+                li.setAttribute('data-mt-type-cur', type);
+                $li.find('.mt-veh img').attr('src', imgOf(type, s));
+                $li.find('.mt-dot').attr('class', 'mt-dot mt-st-' + s);
+            }
+            var speed = s === 'running' ? Math.round(parseFloat(o.speed) || 0) : 0;
+            var $b = $li.find('.mt-spd b');
+            if ($b.text() !== String(speed)) $b.text(speed);
+
+            var ign = s === 'offline' ? 'na' : (o.engine_status === true ? 'on' : (o.engine_status === false ? 'off' : 'na'));
+            var gps = s === 'offline' ? 'na' : 'on';
+            var pwr = s === 'offline' ? 'na' : (o.power_cut ? 'off' : 'on');
+            $li.find('.mt-flag').each(function () {
+                var $f = $(this), v = $f.hasClass('mt-ign') ? ign : ($f.hasClass('mt-gps') ? gps : pwr);
+                if (!$f.hasClass(v)) $f.removeClass('on off na').addClass(v);
+            });
         }
 
         function apply() {
@@ -144,8 +202,10 @@
             var $items = $('#ajax-items li[data-device-id]');
 
             $items.each(function () {
-                var id = $(this).attr('data-device-id'), off = st.map[id], show = true;
-                if (mode !== 'all') show = (mode === 'offline') === (off === undefined ? true : off);   // never connected = offline
+                var id = $(this).attr('data-device-id'), s = st.map[id], show = true;
+                if (s === undefined) s = 'offline';   // never connected = inactive
+                if (st.opts[id]) decorate(this, st.opts[id], s);
+                if (mode !== 'all') show = (mode === 'inactive' ? 'offline' : mode) === s;
                 this.style.display = show ? '' : 'none';
                 if (this.getAttribute('data-mt-i') === null) this.setAttribute('data-mt-i', ++seq);
             });
@@ -175,22 +235,46 @@
         function later() { clearTimeout(timer); timer = setTimeout(apply, 150); }
 
         function init() {
-            $('#mt-status-bar .mt-chip').on('click', function () {
+            $('#mt-status-bar .mt-tile').on('click', function () {
                 mode = $(this).data('mode');
-                $('#mt-status-bar .mt-chip').removeClass('active');
+                $('#mt-status-bar .mt-tile').removeClass('active');
                 $(this).addClass('active');
                 apply();
             });
 
+            $('#mt-status-bar .mt-tiles-arrow').on('click', function () {
+                var box = $('#mt-status-bar .mt-tiles')[0];
+                if (box) box.scrollBy({left: 120 * (+$(this).data('dir')), behavior: 'smooth'});
+            });
+
             $('#mt-sort').on('click', function () { sortOn = !sortOn; $(this).toggleClass('on', sortOn); apply(); });
 
-            $('#mt-refresh').on('click', function () { app.devices.list(function () { apply(); }); });
+            $('#mt-refresh').on('click', function () {
+                var $i = $(this).find('i').addClass('mt-spin');
+                countsAt = 0;
+                app.devices.list(function () { apply(); $i.removeClass('mt-spin'); });
+                setTimeout(function () { $i.removeClass('mt-spin'); }, 5000);
+            });
+
+            $('#mt-fullscreen').on('click', function () {
+                try {
+                    if (document.fullscreenElement) document.exitFullscreen();
+                    else document.documentElement.requestFullscreen();
+                } catch (e) {}
+            });
+
+            $('#mt-fit').on('click', function () {
+                try {
+                    if (app.devices.enableFitBounds) app.devices.enableFitBounds();
+                    if (app.devices.fitBounds) app.devices.fitBounds(true);
+                } catch (e) {}
+            });
 
             var hidden = false;
             $('#mt-eye').on('click', function () {
                 hidden = !hidden;
                 hidden ? app.devices.hide() : app.devices.show();
-                $(this).toggleClass('on', hidden).find('i').attr('class', hidden ? 'fa fa-eye-slash' : 'fa fa-eye');
+                $(this).toggleClass('on', hidden).find('i').toggleClass('mt-ico-eye', !hidden).toggleClass('mt-ico-eye-slash', hidden);
             });
 
             if (window.MutationObserver) {

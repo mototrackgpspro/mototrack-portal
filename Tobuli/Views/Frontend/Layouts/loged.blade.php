@@ -5,8 +5,8 @@
     @yield('styles')
 </head>
 
-{{-- the left menu rail is shown for every user; the Accounts (users) panel only when there are users to list --}}
-<body style="overflow: hidden;" class="adminrail-open{{ !empty($user_panel_users) ? ' userpanel-open' : '' }}">
+{{-- the left menu rail is shown for every user; the Accounts panel for everyone allowed to see it (admin / users permission), also while it has no accounts yet --}}
+<body style="overflow: hidden;" class="adminrail-open{{ isset($user_panel_users) ? ' userpanel-open' : '' }}">
 
 <style>
     /* front sidebar full height — like the admin panel sidebar */
@@ -25,10 +25,11 @@
 @include('Frontend.Layouts.partials.header')
 
 @include('Frontend.Layouts.partials.admin_icon_rail')
-@if(!empty($user_panel_users))
+@if(isset($user_panel_users))
     @include('Frontend.Layouts.partials.user_list_panel')
 @endif
 @include('Frontend.Layouts.partials.theme_red')
+@include('Frontend.Layouts.partials.mt_map_panels')
 
 {{-- Click a vehicle in the list: the map shows only that vehicle (live status / movement keep updating).
      Click it again (or the chip on the map) to show all vehicles. Display only: no data or tracking logic is touched,
@@ -99,9 +100,9 @@
                 <a href="#objects_tab" type="button" data-toggle="tab">Devices</a>
             </li>
             @if(Auth::user()->perm('events', 'view'))
-                {{-- Events tab removed from the tab list (kept hidden so events scripts keep working) --}}
-                <li role="presentation" class="hidden">
-                    <a href="#events_tab" type="button" data-toggle="tab">{!!trans('front.events')!!}</a>
+                {{-- MotoTrack: the events list is shown as "Notifications" --}}
+                <li role="presentation">
+                    <a href="#events_tab" type="button" data-toggle="tab">Notifications</a>
                 </li>
             @endif
             <li role="presentation">
@@ -109,7 +110,11 @@
             </li>
             {{-- hidden, import for correct tab work (shown, hidden evenets) --}}
             <li role="presentation" class="hidden"><a href="#alerts_tab" data-toggle="tab"></a></li>
-            <li role="presentation" class="hidden"><a href="#geofencing_tab" data-toggle="tab"></a></li>
+            @if(Auth::user()->perm('geofences', 'view'))
+                <li role="presentation"><a href="#geofencing_tab" type="button" data-toggle="tab">Geofence</a></li>
+            @else
+                <li role="presentation" class="hidden"><a href="#geofencing_tab" data-toggle="tab"></a></li>
+            @endif
             <li role="presentation" class="hidden"><a href="#geofencing_create" data-toggle="tab"></a></li>
             <li role="presentation" class="hidden"><a href="#geofencing_edit" data-toggle="tab"></a></li>
             <li role="presentation" class="hidden"><a href="#routes_tab" data-toggle="tab"></a></li>

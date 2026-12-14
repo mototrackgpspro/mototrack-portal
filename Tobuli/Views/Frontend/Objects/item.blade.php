@@ -1,12 +1,31 @@
-@php /** @var \Tobuli\Entities\Device $item */ @endphp
-<li id="list-device-{{ $item->id }}" data-device-id="{{ $item->id }}" data-expired="{{ $item->isExpired() ? 1 : 0 }}">
+@php
+    /** @var \Tobuli\Entities\Device $item */
+    // MotoTrack list look: vehicle picture by type (car / truck / bike) and status, speed, IGN / GPS / PWR.
+    // Only display values; the live updates of the list keep working through the hidden data-device spans below.
+    $__mtStatus = $item->isExpired() ? 'offline' : $item->getStatus();
+    $__mtState = ['online' => 'running', 'engine' => 'idle', 'ack' => 'stopped'][$__mtStatus] ?? 'offline';
+    $__mtText = ' ' . strtoupper(preg_replace('/[^A-Za-z0-9]+/', ' ', $item->name . ' ' . $item->plate_number)) . ' ';
+    if (preg_match('/ (BIKE|MOTOR ?CYCLE|MOTORBIKE|SCOOTY|SCOOTER|HA|LA) /', $__mtText)) {
+        $__mtType = 'bike';
+    } elseif (preg_match('/ (TRUCK|LORRY|PICKUP|PICK UP|COVERED VAN|VAN|BUS|TA|DA|NA|MA|THA|BA|JA|JHA) /', $__mtText)) {
+        $__mtType = 'truck';
+    } else {
+        $__mtType = 'car';
+    }
+    $__mtEngine = $__mtState === 'offline' ? null : $item->getEngineStatus();
+    $__mtPowerCut = $__mtState !== 'offline' && $item->isPowerCut();
+    $__mtSpeed = $__mtState === 'running' ? (int) round((float) $item->getSpeed()) : 0;
+@endphp
+<li id="list-device-{{ $item->id }}" data-device-id="{{ $item->id }}" data-expired="{{ $item->isExpired() ? 1 : 0 }}" data-mt-type="{{ $__mtType }}" data-mt-state="{{ $__mtState }}">
     <div class="checkbox">
         <input type="checkbox" name="items[{{ $item->id }}]" value="{{ $item->id }}" {{ !empty($item->pivot->active) ? 'checked="checked"' : '' }} onChange="app.devices.active('{{ $item->id }}', this.checked);"/>
         <label></label>
     </div>
     <div class="name" onClick="app.devices.select({{ $item->id }});">
+        <span class="mt-veh"><img src="{{ asset('images/mt-vehicles/' . $__mtType . '_' . $__mtState . '.webp') }}" alt="" loading="lazy"></span>
+        <span class="mt-txt">
         <span data-device="name">{{ $item->name }}</span>
-        <span data-device="time">
+        <span class="mt-time-row"><i class="mt-dot mt-st-{{ $__mtState }}"></i><span data-device="time">
             {{ $item->time }}
             @if($item->isExpiredWithoutExtra() && $item->isPlanAble())
                 @if (Auth::User()->perm('custom_device_add', 'view'))
@@ -29,9 +48,16 @@
                     </a>
                 @endif
             @endif
+        </span></span>
         </span>
     </div>
     <div class="details">
+        <span class="mt-spd"><b>{{ $__mtSpeed }}</b><small>kmph</small></span>
+        <span class="mt-flags">
+            <span class="mt-flag mt-ign {{ $__mtEngine === true ? 'on' : ($__mtEngine === false ? 'off' : 'na') }}" title="Ignition"><i></i>IGN</span>
+            <span class="mt-flag mt-gps {{ $__mtState === 'offline' ? 'na' : 'on' }}" title="GPS"><i></i>GPS</span>
+            <span class="mt-flag mt-pwr {{ $__mtState === 'offline' ? 'na' : ($__mtPowerCut ? 'off' : 'on') }}" title="Power"><i></i>PWR</span>
+        </span>
         <span data-device="speed">{{ Formatter::speed()->human($item->getSpeed()) }}</span>
         @if ( ! is_null($item->getEngineStatus()))
         <span data-device="detect_engine" class="{{ $item->getEngineStatus() ? 'on' : 'off' }}"><i class="icon detect_engine"></i></span>

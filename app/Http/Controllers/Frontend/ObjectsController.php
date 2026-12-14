@@ -263,6 +263,122 @@ class ObjectsController extends Controller {
     }
 
     /**
+     * MotoTrack: "Today Activity" of the vehicle details panel on the map (read only, cached 60 seconds).
+     * Same rules as the Engine report: a step while moving is Running, a step while standing (data still coming)
+     * is Idle, a gap longer than 5 minutes or no data is Stop. Engine hours = Running + Idle.
+     * Distance comes from DeviceDistance (the Playback / reports km).
+     */
+    public function todayActivity($id)
+    {
+        $id = (int) $id;
+
+        $device = $this->user->isAdmin()
+            ? \Tobuli\Entities\Device::with('traccar')->find($id)
+            : $this->user->accessibleDevices()->with('traccar')->where('devices.id', $id)->first();
+
+        if ( ! $device) {
+            return response()->json(['status' => 0], 404);
+        }
+
+        $today = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'Y-m-d');
+        $start = strtotime(\App\Support\ReportTime::from($today . ' 00:00:00'));
+        $end   = time();
+
+        $compute = function () use ($device, $start, $end) {
+            $result = [
+                'status'       => 1,
+                'distance'     => 0,
+                'running'      => 0,
+                'idle'         => 0,
+                'stop'         => 0,
+                'engine_hours' => 0,
+                'overspeeds'   => 0,
+                'avg_speed'    => 0,
+                'max_speed'    => 0,
+            ];
+
+            $running = 0;
+            $idle    = 0;
+            $max     = 0.0;
+            $minMove = 3;
+            $gapMax  = 300;   // a gap longer than 5 minutes counts as stop
+
+            if ($device->traccar) {
+                try {
+                    $prev = null;
+
+                    $rows = $device->positions()
+                        ->where('valid', '>', 0)
+                        ->where('time', '>=', date('Y-m-d H:i:s', $start))
+                        ->where('time', '<=', date('Y-m-d H:i:s', $end))
+                        ->orderBy('time')
+                        ->select(['time', 'speed'])
+                        ->cursor();
+
+                    foreach ($rows as $pos) {
+                        $ts    = strtotime((string) $pos->getAttributes()['time']);
+                        $speed = (float) $pos->speed;
+                        $max   = max($max, $speed);
+
+                        if ($prev) {
+                            $gap = $ts - $prev[0];
+
+                            if ($gap > 0 && $gap <= $gapMax) {
+                                if ($prev[1] > $minMove) {
+                                    $running += $gap;
+                                } else {
+                                    $idle += $gap;
+                                }
+                            }
+                        }
+
+                        $prev = [$ts, $speed];
+                    }
+                } catch (\Throwable $e) {
+                    // no position table yet: zero activity
+                }
+
+                try {
+                    $result['distance'] = round(\Tobuli\Services\DeviceDistance::instance()->todayKm($device), 2);
+                } catch (\Throwable $e) {
+                    $result['distance'] = 0;
+                }
+            }
+
+            try {
+                $result['overspeeds'] = (int) \Tobuli\Entities\Event::where('device_id', $device->id)
+                    ->where('type', \Tobuli\Entities\Event::TYPE_OVERSPEED)
+                    ->where('time', '>=', date('Y-m-d H:i:s', $start))
+                    ->distinct()
+                    ->count('time');
+            } catch (\Throwable $e) {
+                $result['overspeeds'] = 0;
+            }
+
+            $period = max(0, $end - $start);
+
+            $result['running']      = $running;
+            $result['idle']         = $idle;
+            $result['stop']         = max(0, $period - $running - $idle);
+            $result['engine_hours'] = $running + $idle;
+            $result['max_speed']    = (int) round($max);
+            $result['avg_speed']    = $running > 0 ? (int) round($result['distance'] / ($running / 3600)) : 0;
+
+            return $result;
+        };
+
+        $key = 'mt-today-activity:v1:' . $device->id . ':' . date('Y-m-d', $start) . ':' . intdiv($end, 60);
+
+        try {
+            $data = \Illuminate\Support\Facades\Cache::store('redis')->remember($key, 60, $compute);
+        } catch (\Throwable $e) {
+            $data = $compute();
+        }
+
+        return response()->json($data);
+    }
+
+    /**
      * MotoTrack: "All Accounts" count. Each device is counted once, even when it is attached to
      * several accounts (adding up the per-account counts counted shared devices twice).
      * Same devices as the "All Accounts" list: the accessible accounts' devices plus the viewer's own.

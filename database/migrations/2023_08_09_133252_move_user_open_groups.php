@@ -26,9 +26,11 @@ class MoveUserOpenGroups extends Migration
 
         $this->moveGroups(['geofence_groups', 'device_groups'], ['open_geofence_groups', 'open_device_groups']);
 
-        Schema::table('users', function (Blueprint $table) {
-            $table->text('ungrouped_open')->after('sms_gateway_params');
-        });
+        if (!Schema::hasColumn('users', 'ungrouped_open')) {
+            Schema::table('users', function (Blueprint $table) {
+                $table->text('ungrouped_open')->after('sms_gateway_params');
+            });
+        }
 
         DB::statement("UPDATE users SET ungrouped_open = CONCAT('{\"geofence_group\":', open_geofence_groups, ',\"device_group\":', open_device_groups, ',\"poi_group\":1}')");
 
@@ -43,9 +45,11 @@ class MoveUserOpenGroups extends Migration
         $ids = [];
 
         foreach ($dstTables as $dstTable) {
-            Schema::table($dstTable, function (Blueprint $table) {
-                $table->boolean('open')->default(false);
-            });
+            if (!Schema::hasColumn($dstTable, 'open')) {
+                Schema::table($dstTable, function (Blueprint $table) {
+                    $table->boolean('open')->default(false);
+                });
+            }
 
             $ids[$dstTable] = [];
         }
@@ -54,7 +58,7 @@ class MoveUserOpenGroups extends Migration
             $this->userIds[$userProperty] = ['open' => [], 'closed' => []];
         }
 
-        $users = User::select(['id', ...$userProperties])->cursor();
+        $users = DB::table('users')->select(['id', ...$userProperties])->cursor();
 
         foreach ($users as $user) {
             foreach ($userProperties as $key => $userProperty) {

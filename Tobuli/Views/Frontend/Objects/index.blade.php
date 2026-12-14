@@ -144,7 +144,10 @@
             map.options.maxBoundsViscosity = 1.0;
             map.options.worldCopyJump = false;
             applyLimits();
-            map.fitBounds(BD);
+            // start one step closer than "whole country": Bangladesh fills the map (the user can still zoom out)
+            var startZoom = map.getBoundsZoom(BD, false) + 1;
+            if (map.getMaxZoom && isFinite(map.getMaxZoom())) startZoom = Math.min(startZoom, map.getMaxZoom());
+            map.setView(BD.getCenter(), startZoom);
 
             var t;
             window.addEventListener('resize', function () {

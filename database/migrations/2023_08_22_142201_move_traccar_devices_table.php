@@ -16,9 +16,11 @@ class MoveTraccarDevicesTable  extends Migration
         if (Schema::hasTable('traccar_devices'))
             return;
 
-        DB::statement('CREATE TABLE `traccar_devices` LIKE `gpswox_traccar`.`devices`;');
-        DB::statement('INSERT INTO `traccar_devices` SELECT * FROM `gpswox_traccar`.`devices`;');
-        DB::statement('DROP TABLE `gpswox_traccar`.`devices`');
+        $traccarDb = config('database.connections.traccar_mysql.database', 'gpswox_traccar');
+
+        DB::statement("CREATE TABLE `traccar_devices` LIKE `{$traccarDb}`.`devices`;");
+        DB::statement("INSERT INTO `traccar_devices` SELECT * FROM `{$traccarDb}`.`devices`;");
+        DB::statement("DROP TABLE `{$traccarDb}`.`devices`");
     }
 
     /**
@@ -28,8 +30,10 @@ class MoveTraccarDevicesTable  extends Migration
      */
     public function down()
     {
-        DB::statement('CREATE TABLE `gpswox_traccar`.`devices` LIKE `traccar_devices`;');
-        DB::statement('INSERT INTO `gpswox_traccar`.`devices` SELECT * FROM `traccar_devices`;');
+        $traccarDb = config('database.connections.traccar_mysql.database', 'gpswox_traccar');
+
+        DB::statement("CREATE TABLE `{$traccarDb}`.`devices` LIKE `traccar_devices`;");
+        DB::statement("INSERT INTO `{$traccarDb}`.`devices` SELECT * FROM `traccar_devices`;");
         DB::statement('DROP TABLE `traccar_devices`');
     }
 }
