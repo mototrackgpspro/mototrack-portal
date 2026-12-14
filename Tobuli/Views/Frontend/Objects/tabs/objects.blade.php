@@ -139,13 +139,17 @@
             countsAt = Date.now();
             $.getJSON(app.urls.devicesSidebar.replace('objects/sidebar', 'objects/sidebar/counts'), function (r) {
                 counts = r;
+                showCounts(states());
             });
         }
 
+        // the numbers come from the server (exactly the devices of the chosen account); the map's own data is only
+        // used until the first answer arrives - in one account the map can also hold devices of other accounts
         function showCounts(st) {
-            $('#mt-cnt-running').text(st.running);
-            $('#mt-cnt-idle').text(st.idle);
-            $('#mt-cnt-stopped').text(st.stopped);
+            var c = counts && counts.running !== undefined ? counts : null;
+            $('#mt-cnt-running').text(c ? c.running : st.running);
+            $('#mt-cnt-idle').text(c ? c.idle : st.idle);
+            $('#mt-cnt-stopped').text(c ? c.stopped : st.stopped);
             $('#mt-cnt-all').text(counts ? counts.all : st.all);
             $('#mt-cnt-inactive').text(counts ? counts.offline : st.offline);
         }
@@ -203,7 +207,7 @@
 
             $items.each(function () {
                 var id = $(this).attr('data-device-id'), s = st.map[id], show = true;
-                if (s === undefined) s = 'offline';   // never connected = inactive
+                if (s === undefined) s = this.getAttribute('data-mt-state') || 'offline';   // not on the map: the state the list was drawn with
                 if (st.opts[id]) decorate(this, st.opts[id], s);
                 if (mode !== 'all') show = (mode === 'inactive' ? 'offline' : mode) === s;
                 this.style.display = show ? '' : 'none';

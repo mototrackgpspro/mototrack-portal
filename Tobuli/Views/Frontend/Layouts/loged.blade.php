@@ -283,6 +283,10 @@
         // (runs before app.init; the "Cluster" switch in the map controls still works)
         if (app.settings) app.settings.clusterDevice = false;
 
+        // MotoTrack: vehicles are always drawn on the map when the page opens, even if the "Devices" map button
+        // was switched off earlier (that saved "off" hid every vehicle); the button still hides them until reload
+        if (app.settings) app.settings.showDevice = true;
+
         if (!app.devices || typeof app.devices.disableFitBounds !== 'function') return;
 
         // fitting is paused while the user clicks a cluster / shows a point / uses history;

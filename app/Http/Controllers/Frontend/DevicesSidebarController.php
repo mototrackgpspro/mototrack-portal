@@ -46,7 +46,8 @@ class DevicesSidebarController extends AbstractSidebarItemsController
         $this->resolveUserFilter();
         $this->filterAll = true;
 
-        $result = ['all' => 0, 'online' => 0, 'offline' => 0, 'expired' => 0];
+        // running / idle / stopped split the online ones for the map page status tiles
+        $result = ['all' => 0, 'online' => 0, 'offline' => 0, 'expired' => 0, 'running' => 0, 'idle' => 0, 'stopped' => 0];
 
         $this->getGroupItemsQuery(0, null)->get()->each(function ($device) use (&$result) {
             $expired = $device->isExpired();
@@ -61,6 +62,14 @@ class DevicesSidebarController extends AbstractSidebarItemsController
                 $result['offline']++;
             } else {
                 $result['online']++;
+
+                if ($status === Device::STATUS_ONLINE) {
+                    $result['running']++;
+                } elseif ($status === Device::STATUS_ENGINE) {
+                    $result['idle']++;
+                } else {
+                    $result['stopped']++;
+                }
             }
 
             $result['all']++;
