@@ -40,10 +40,26 @@ class DevicePlan extends AbstractEntity
      */
     public function calculateExpirationDate($startDate)
     {
-        $expiration = \Carbon\Carbon::parse($this->baseCalculateExpirationDate($startDate));
+        // MotoTrack: months and years never spill into the next month (31 Jan + 1 month = 28/29 Feb, not 2-3 March),
+        // the same as Amar Team (MyTeam) counts its paid-through date, so both systems give the same expiry
+        $expiration = \Carbon\Carbon::parse($startDate);
+
+        switch ($this->duration_type) {
+            case 'days':
+                $expiration->addDays((int) $this->duration_value);
+                break;
+            case 'months':
+                $expiration->addMonthsNoOverflow((int) $this->duration_value);
+                break;
+            case 'years':
+                $expiration->addYearsNoOverflow((int) $this->duration_value);
+                break;
+            default:
+                $expiration = \Carbon\Carbon::parse($this->baseCalculateExpirationDate($expiration));
+        }
 
         if ($this->free_months > 0) {
-            $expiration->addMonths($this->free_months);
+            $expiration->addMonthsNoOverflow($this->free_months);
         }
 
         return $expiration->toDateTimeString();
