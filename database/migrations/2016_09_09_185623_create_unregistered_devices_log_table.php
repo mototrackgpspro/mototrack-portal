@@ -1,4 +1,5 @@
 <?php
+// deploy-allow-data-change: legacy 2016 migration already applied on production (batch 1); local-setup guard only
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;

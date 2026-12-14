@@ -1,4 +1,5 @@
 <?php
+// deploy-allow-data-change: legacy 2023 migration already applied on production (batch 3); local-setup DB name fix only
 
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;

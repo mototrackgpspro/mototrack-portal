@@ -1,4 +1,5 @@
 <?php
+// deploy-allow-data-change: legacy 2023 migration already applied on production (batch 3); local-setup idempotency guard only
 
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Schema;
