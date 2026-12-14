@@ -109,13 +109,22 @@
 
     /* ---------- device rows ---------- */
     #ajax-items .group-heading{ background:#fff; }
+    #ajax-items ul.group-list{ display:block !important; width:100% !important; }
+    #ajax-items ul.group-list > li[data-device-id]{ width:100% !important; box-sizing:border-box; }
+    #ajax-items ul.group-list > li[data-device-id] > .name{ max-width:none !important; overflow:hidden; vertical-align:middle; }
+    #ajax-items ul.group-list > li[data-device-id] > .details > *{ margin-left:0 !important; }
+    #ajax-items ul.group-list > li[data-device-id] > .details > .mt-spd{ display:block !important; }
+    #ajax-items ul.group-list > li[data-device-id] > .details > .mt-flags{ display:flex !important; }
+    #ajax-items ul.group-list > li[data-device-id] > .details > .btn-group{ display:inline-block !important; }
+    #ajax-items ul.group-list > li[data-device-id] .mt-flag{ display:block !important; }
+    #ajax-items ul.group-list > li[data-device-id] > *:last-child{ border-right:0 !important; }
     #ajax-items li[data-device-id]{
         display:flex; align-items:center; gap:6px; padding:7px 8px 7px 10px !important;
         border-bottom:1px solid #f0f1f4; min-height:58px; position:relative;
     }
     #ajax-items li[data-device-id]:hover{ background:#fafbfc; }
     #ajax-items li[data-device-id].active{ background:#fff5f6; box-shadow:inset 3px 0 0 #e11d2e; }
-    #ajax-items li[data-device-id] > .checkbox{ flex:0 0 auto; margin:0 !important; position:static !important; float:none !important; }
+    #ajax-items li[data-device-id] > .checkbox{ flex:0 0 22px; width:22px; min-height:18px; margin:0 !important; padding:0 !important; position:relative !important; float:none !important; }
     #ajax-items li[data-device-id] > .name{
         flex:1 1 auto; min-width:0; display:flex !important; align-items:center; gap:8px; cursor:pointer;
         float:none !important; width:auto !important; padding:0 !important; margin:0 !important;
@@ -224,6 +233,22 @@
     #mtDevicePanel .dp-avg{ background:var(--mt-blue); }
     #mtDevicePanel .dp-max{ background:var(--mt-redc); }
     #mtDevicePanel .dp-muted{ color:#9ca3af; }
+    #mtDevicePanel .dp-loading{ color:#6b7280; font-style:italic; }
+    #mtDevicePanel .dp-actions{ display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+    #mtDevicePanel .dp-actions a{
+        display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; height:58px;
+        border:1px solid #e5e7eb; border-radius:9px; background:#fff; color:#1f2937 !important; font-size:12px;
+        text-decoration:none !important; cursor:pointer;
+    }
+    #mtDevicePanel .dp-actions a:hover{ border-color:#fecaca; background:#fff5f6; color:#e11d2e !important; }
+    #mtDevicePanel .dp-actions a.dp-hidden{ display:none; }
+    #mtDevicePanel .dp-actions i{ font-family:FontAwesome; font-style:normal; font-size:16px; line-height:1; }
+    #mtDevicePanel .dp-a-follow i:before{ content:"\f05b"; }
+    #mtDevicePanel .dp-a-history i:before{ content:"\f1da"; }
+    #mtDevicePanel .dp-a-street i:before{ content:"\f183"; }
+    #mtDevicePanel .dp-a-share i:before{ content:"\f1e0"; }
+    #mtDevicePanel .dp-a-directions i:before{ content:"\f124"; }
+    #mtDevicePanel .dp-a-zoom i:before{ content:"\f00e"; }
 
     @media (max-width:767px){
         #mtDevicePanel{ left:8px; right:8px; top:auto; height:60%; width:auto; }
@@ -266,6 +291,7 @@
 
         <div class="dp-card dp-act">
             <h4>Today Activity</h4>
+            <div class="dp-loading" data-dp="loading">Loading...</div>
             <div class="dp-km"><i class="dp-flag-start"></i><span class="dp-line"></span><span data-dp="km">- Km</span><span class="dp-line"></span><i class="dp-car"></i></div>
             <div class="dp-row"><span>Running</span><b class="g" data-dp="running">-</b></div>
             <div class="dp-row"><span>Idle</span><b class="o" data-dp="idle">-</b></div>
@@ -275,6 +301,22 @@
             <div class="dp-speeds">
                 <div class="dp-avg"><small>Avg Speed</small><b data-dp="avg">-</b></div>
                 <div class="dp-max"><small>Max Speed</small><b data-dp="max">-</b></div>
+            </div>
+        </div>
+
+        <div class="dp-card">
+            <div class="dp-actions">
+                <a href="javascript:" class="dp-a-follow" data-dp-act="follow" title="Follow this vehicle in a window"><i></i>Follow</a>
+                @if (Auth::User()->perm('history', 'view'))
+                    <a href="javascript:" class="dp-a-history" data-dp-act="history" title="Today's history"><i></i>History</a>
+                @endif
+                <a href="javascript:" class="dp-a-street" data-dp-act="street" title="Google Street View"><i></i>Street</a>
+                @if (Auth::User()->perm('sharing', 'view'))
+                    <a href="javascript:" class="dp-a-share" data-dp-act="share" data-modal="device_sharing"
+                       data-url-tpl="{{ route('sharing.index', ['devices_id' => '__ID__']) }}" data-url="" title="Share"><i></i>Share</a>
+                @endif
+                <a href="javascript:" class="dp-a-directions" data-dp-act="directions" title="Directions in Google Maps"><i></i>Directions</a>
+                <a href="javascript:" class="dp-a-zoom" data-dp-act="zoom" title="Zoom to the vehicle"><i></i>Zoom</a>
             </div>
         </div>
     </div>
@@ -395,6 +437,7 @@
     function clearActivity() {
         $.each(['running', 'idle', 'stop', 'engine', 'overspeeds', 'avg', 'max'], function (i, k) { $p(k).text('-'); });
         $p('km').text('- Km');
+        $p('loading').show();
     }
 
     function loadActivity(id, force) {
@@ -404,6 +447,7 @@
             .done(function (r) {
                 if (currentId !== id || !r || r.status !== 1) return;
                 act.id = id; act.at = Date.now();
+                $p('loading').hide();
                 $p('km').text((+r.distance || 0).toFixed(2) + ' Km');
                 $p('running').text(hms(r.running));
                 $p('idle').text(hms(r.idle));
@@ -413,6 +457,7 @@
                 $p('avg').text((r.avg_speed || 0) + ' km/h');
                 $p('max').text((r.max_speed || 0) + ' km/h');
             })
+            .fail(function () { if (currentId === id) $p('loading').text('Could not load today\'s activity.'); })
             .always(function () { act.busy = false; });
     }
 
@@ -435,6 +480,11 @@
             currentId = id; sig = ''; addrKey = '';
             act.id = null;
             clearActivity();
+            $p('loading').text('Loading...');
+            $('#mtDevicePanel [data-dp-act="share"]').each(function () {
+                var u = $(this).attr('data-url-tpl').replace('__ID__', id);
+                $(this).attr('data-url', u).data('url', u);
+            });
             document.body.classList.add('mt-dp-open');
         }
 
@@ -442,7 +492,49 @@
         loadActivity(id, false);
     }
 
+    function latLng() {
+        try {
+            var o = app.devices.get(currentId).options();
+            if (o.lat && o.lng) return {lat: parseFloat(o.lat), lng: parseFloat(o.lng), course: Math.round(o.course || 0)};
+        } catch (e) {}
+        return null;
+    }
+
+    function runAction(act) {
+        if (!currentId) return;
+        var p = latLng();
+        switch (act) {
+            case 'follow':
+                try { app.devices.follow(currentId); } catch (e) {}
+                break;
+            case 'history':
+                try { app.history.device(String(currentId), 'today'); } catch (e) {}
+                break;
+            case 'street':
+                if (p) window.open('https://maps.google.com/maps?q=&layer=c&cbll=' + p.lat.toFixed(6) + ',' + p.lng.toFixed(6) + '&cbp=11,' + p.course + ',0,0,0', '_blank', 'noopener');
+                break;
+            case 'directions':
+                if (p) window.open('https://www.google.com/maps/dir/?api=1&destination=' + p.lat.toFixed(6) + ',' + p.lng.toFixed(6), '_blank', 'noopener');
+                break;
+            case 'zoom':
+                try { if (p) app.map.setView([p.lat, p.lng], Math.max(app.map.getZoom(), 17)); } catch (e) {}
+                break;
+        }
+    }
+
     function init() {
+        // Share opens the existing sharing window (data-modal); its address is set for the selected vehicle
+        $('#mtDevicePanel [data-dp-act="share"]').on('mousedown focus', function () {
+            if (currentId) {
+                var u = $(this).attr('data-url-tpl').replace('__ID__', currentId);
+                $(this).attr('data-url', u).data('url', u);
+            }
+        });
+        $('#mtDevicePanel [data-dp-act]').on('click', function () {
+            var a = $(this).attr('data-dp-act');
+            if (a !== 'share') runAction(a);
+        });
+
         $('#mtDevicePanel [data-dp="close"]').on('click', function () {
             try { if (currentId) app.devices.select(currentId); } catch (e) {}   // same as clicking the selected row again
             tick();
