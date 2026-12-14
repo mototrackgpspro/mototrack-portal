@@ -12,11 +12,11 @@ class SendSmsGET extends SendSmsHTTP
         $command = 'curl -i ';
 
         if ($this->authentication)
-            $command .= '--user ' . $this->username . ':' . $this->password . ' ';
+            $command .= '--user ' . escapeshellarg($this->username . ':' . $this->password) . ' ';
 
         $command .= $this->commandLineHeaders();
 
-        $command .= '"' . $base_url . '?' . $query_url . '" > /dev/null 2>&1 &';
+        $command .= escapeshellarg($base_url . '?' . $query_url) . ' > /dev/null 2>&1 &';
 
         @exec($command);
     }

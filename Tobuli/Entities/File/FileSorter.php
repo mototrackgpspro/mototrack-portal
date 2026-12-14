@@ -147,9 +147,11 @@ class FileSorter
 
     private function bash()
     {
+        $escapedPath = escapeshellarg($this->path);
+        $escapedPattern = escapeshellarg($this->namePattern);
         $datePredicates = $this->getDatePredicates();
 
-        $totalCountCommand = "find {$this->path} -type f $datePredicates | wc -l";
+        $totalCountCommand = "find {$escapedPath} -type f {$datePredicates}| wc -l";
         $process = Process::fromShellCommandline($totalCountCommand);
         $process->run();
         $process->wait();
@@ -163,7 +165,7 @@ class FileSorter
         $offsetCommand = "";
 
         if ($this->offset) {
-            $this->offset++; //needs to represent position of 1st element. $offset = 15 means that list starts at 16th position
+            $this->offset = (int) $this->offset + 1; //needs to represent position of 1st element. $offset = 15 means that list starts at 16th position
 
             $offsetCommand = "| tail -n +{$this->offset}";
         }
@@ -178,13 +180,14 @@ class FileSorter
         $limitCommand = "";
 
         if (isset($this->limit)) {
-            $limitCommand = "| head -n {$this->limit} ";
+            $limit = (int) $this->limit;
+            $limitCommand = "| head -n {$limit} ";
         }
 
         $sortField = $this->sortFields[$this->sortBy]['field_selector'];
-        $filesByDateCommand = "find {$this->path} "
+        $filesByDateCommand = "find {$escapedPath} "
             . "-type f "
-            . "-name \"{$this->namePattern}\" "
+            . "-name {$escapedPattern} "
             . $datePredicates
             . "-printf \"{$sortField}\t%p\\n\" | " //get sorting field and filename
             . "$sortCommand | " // sort
@@ -210,11 +213,11 @@ class FileSorter
         $predicates = '';
 
         if ($this->from) {
-            $predicates .= '-newermt "' . $this->from . '" ';
+            $predicates .= '-newermt ' . escapeshellarg($this->from) . ' ';
         }
 
         if ($this->to) {
-            $predicates .= '! -newermt "' . $this->to . '" ';
+            $predicates .= '! -newermt ' . escapeshellarg($this->to) . ' ';
         }
 
         return $predicates;

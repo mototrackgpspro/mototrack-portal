@@ -61,7 +61,7 @@ Route::group([], function () {
 
     # Exceptions to CSRF verification - \App\Http\Middleware\VerifyCsrfToken
     Route::any('payments/{gateway}/webhook', ['as' => 'payments.webhook', 'uses' => 'Frontend\PaymentsController@webhook']);
-    Route::any('gpsdata_insert', ['as' => 'gpsdata_insert', 'uses' => 'Frontend\GpsDataController@insert']);
+    // MotoTrack security: disabled unauthenticated gpsdata_insert endpoint (unused by trackers)
     #####
 
     # Public pay-by-link (SMS short link per device)

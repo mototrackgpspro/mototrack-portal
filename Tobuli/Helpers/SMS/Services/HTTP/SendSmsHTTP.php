@@ -85,7 +85,7 @@ abstract class SendSmsHTTP extends SendSmsManager
 
         foreach ($headers as $key => $value)
         {
-            $commandHeaders[] = '-H "' . $key . ': ' . $value . '"';
+            $commandHeaders[] = '-H ' . escapeshellarg($key . ': ' . $value);
         }
 
         return implode(" ", $commandHeaders) . ' ';
@@ -93,10 +93,13 @@ abstract class SendSmsHTTP extends SendSmsManager
 
     protected function buildGatewayBaseUrl($url_parts)
     {
-        $scheme = isset($url_parts['scheme']) ? $url_parts['scheme'] : 'http';
+        $scheme = isset($url_parts['scheme']) ? strtolower($url_parts['scheme']) : 'http';
+        if (!in_array($scheme, ['http', 'https'], true)) {
+            $scheme = 'http';
+        }
         $host = isset($url_parts['host']) ? $url_parts['host'] : '';
         $path = isset($url_parts['path']) ? $url_parts['path'] : '';
-        $port = isset($url_parts['port']) ? $url_parts['port'] : null;
+        $port = isset($url_parts['port']) ? (int) $url_parts['port'] : null;
 
         return $scheme . '://' . $host . ($port ? ':' . $port : '') . $path;
     }

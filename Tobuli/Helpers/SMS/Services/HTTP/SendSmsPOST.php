@@ -12,14 +12,14 @@ class SendSmsPOST extends SendSmsHTTP
         $command = 'curl -i ';
 
         if ($this->authentication)
-            $command .= '--user ' . $this->username . ':' . $this->password . ' ';
+            $command .= '--user ' . escapeshellarg($this->username . ':' . $this->password) . ' ';
 
         $command .= $this->commandLineHeaders();
 
         if ($this->encoding === 'query') {
-            $command .= '-d "" -X POST "' . $base_url . '?' . $query_url . '" ';
+            $command .= '-d "" -X POST ' . escapeshellarg($base_url . '?' . $query_url) . ' ';
         } else {
-            $command .= '-d \'' . $this->getData($query_url) . '\' ' . $base_url . ' ';
+            $command .= '-d ' . escapeshellarg($this->getData($query_url)) . ' ' . escapeshellarg($base_url) . ' ';
         }
 
         $command .= '> /dev/null 2>&1 &';

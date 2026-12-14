@@ -56,7 +56,7 @@ Route::group(['middleware' => ['auth.api', 'active_subscription'], 'namespace' =
 });
 
 Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
-    Route::any('api/insert_position', ['uses' => 'ApiController@PositionsController#insert']);
+    // MotoTrack security: disabled unauthenticated api/insert_position endpoint (unused by trackers)
     Route::any('geo_address', ['as' => 'api.geo_address', 'uses' => 'ApiController@geoAddress']);
 
     Route::get('registration_status', function () {

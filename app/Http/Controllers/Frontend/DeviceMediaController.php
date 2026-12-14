@@ -306,7 +306,7 @@ class DeviceMediaController extends Controller
             $closest_position = $device->positions()
                 ->where('valid', true)
                 ->whereNotNull('time')
-                ->orderByRaw("abs(TIMESTAMPDIFF(second, time, '" . $image->created_at . "')) ASC")
+                ->orderByRaw('abs(TIMESTAMPDIFF(second, time, ?)) ASC', [$image->created_at])
                 ->first();
         }
 
