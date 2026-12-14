@@ -519,11 +519,12 @@
     var PARK_SEC   = 300;     // a stop this long or longer = parked
     var MAX_KMH     = 150;    // a step faster than this is a GPS jump: its distance is ignored (same in the Trip report)
     var GAP_MOVE_KM = 0.2;    // a GPS gap whose ends are this far apart counts its straight-line distance (same as the Trip report)
+    var MIN_TRIP_KM = 0.1;    // MotoTrack: a "drive" shorter than this between stops is GPS drift while parked, not a journey
     var BASE_RATE  = 20;      // route seconds per real second at 1x
     var PB_HIDE_GAPS = {{ $pbHideGaps ? 'true' : 'false' }};   // MotoTrack: hide GPS-gap / unavailable-data UI from customers
 
     var map, baseLayers = {}, routeLine, doneLine, gapLines = [], carMarker, markers = [];
-    var P = [], SEGS = [], EVENTS = [], ADDR = {}, tzOffset = 0, deviceName = '';
+    var P = [], SEGS = [], PARKS = [], EVENTS = [], ADDR = {}, tzOffset = 0, deviceName = '';
     var PREV = null;   // MotoTrack: the last point before the period (its step to the first point counts, as in the reports)
     var SERVER_DIST = null;   // MotoTrack: the period's km from the server, measured over EVERY point (same as the reports)
     var t = 0, tStart = 0, tEnd = 0, playing = false, lastFrame = null, rafId = null;
@@ -608,7 +609,7 @@
         pause();
         [routeLine, doneLine, carMarker].concat(gapLines, markers).forEach(function (l) { if (l) map.removeLayer(l); });
         routeLine = doneLine = carMarker = null; gapLines = []; markers = [];
-        P = []; SEGS = []; EVENTS = []; ADDR = {}; doneIdx = -1; addrRun++; PREV = null; SERVER_DIST = null;
+        P = []; SEGS = []; PARKS = []; EVENTS = []; ADDR = {}; doneIdx = -1; addrRun++; PREV = null; SERVER_DIST = null;
         if (chart) { chart.destroy(); chart = null; }
         $('#pbSlider, #pbPlay, #pbBack, #pbFwd, #pbPrint, #pbPdf, #pbCsv, #pbVideoBtn, #pbVidStart').prop('disabled', true);
         $('#pbScaleBar, #pbTicks, #pbLogBody').empty();
@@ -766,27 +767,72 @@
         }
 
         // ---- events for the timeline ----
+        // MotoTrack: a parked tracker keeps sending points a few minutes apart, so one long parking comes out as
+        // many park / short-stop pieces (and GPS drift can look like a tiny drive). Each piece used to add a false
+        // "Journey resumed" with 0.0 km. Here the pieces are first joined into real parking and real driving.
         EVENTS = [];
-        var since = 0, first = true;
-        EVENTS.push({ kind: 'start', ts: tStart, i: 0, title: 'Trip started' });
+        var BLOCKS = [];
         SEGS.forEach(function (s) {
-            if (s.type === 'drive') { since += s.dist; return; }
-            if (s.type === 'park') {
-                EVENTS.push({ kind: 'park', ts: s.from, to: s.to, i: s.i0, title: 'Parked • ' + dur(s.to - s.from),
-                              extra: (first ? 'From trip start: ' : 'Since last parking: ') + km(since), seg: s });
-                first = false; since = 0;
-                if (s.to < tEnd) EVENTS.push({ kind: 'resume', ts: s.to, i: s.i1, title: 'Journey resumed' });
-            } else if (s.type === 'gap') {
-                since += s.dist;
-                if (!PB_HIDE_GAPS) {
-                    EVENTS.push({ kind: 'gap', ts: s.from, to: s.to, i: s.i0, near: s.near,
-                                  title: s.near ? 'No GPS data' : 'GPS data unavailable',
-                                  extra: hm(s.from) + ' – ' + hm(s.to) + (s.near ? ' · Same place before and after' : ' · Route unknown') });
-                    if (s.to < tEnd) EVENTS.push({ kind: 'resume', ts: s.to, i: s.i1, title: 'Journey resumed' });
+            var still = s.type === 'stop' || s.type === 'park' || (s.type === 'gap' && s.near) ||
+                        (s.type === 'drive' && s.dist < MIN_TRIP_KM);
+            var last = BLOCKS[BLOCKS.length - 1];
+            if (last && last.still === still) { last.to = s.to; last.i1 = s.i1; last.segs.push(s); }
+            else BLOCKS.push({ still: still, from: s.from, to: s.to, i0: s.i0, i1: s.i1, segs: [s] });
+        });
+        // a still block is parking when it is long enough (or holds a parking); a short one is a halt inside a drive
+        BLOCKS.forEach(function (b) {
+            b.park = b.still && (b.to - b.from >= PARK_SEC || b.segs.some(function (s) { return s.type === 'park'; }));
+        });
+        var JB = [];   // driving blocks merged with the short halts between them
+        BLOCKS.forEach(function (b) {
+            var last = JB[JB.length - 1];
+            if (last && !last.park && !b.park) { last.to = b.to; last.i1 = b.i1; last.segs = last.segs.concat(b.segs); }
+            else JB.push({ park: b.park, from: b.from, to: b.to, i0: b.i0, i1: b.i1, segs: b.segs.slice() });
+        });
+        PARKS = JB.filter(function (b) { return b.park; });
+
+        var since = 0, firstPark = true, started = false;
+        function gapEvents(b) {
+            if (PB_HIDE_GAPS) return;
+            b.segs.forEach(function (s) {
+                if (s.type !== 'gap') return;
+                EVENTS.push({ kind: 'gap', ts: s.from, to: s.to, i: s.i0, near: s.near,
+                              title: s.near ? 'No GPS data' : 'GPS data unavailable',
+                              extra: hm(s.from) + ' – ' + hm(s.to) + (s.near ? ' · Same place before and after' : ' · Route unknown') });
+            });
+        }
+        JB.forEach(function (b, idx) {
+            if (b.park) {
+                var len = dur(b.to - b.from);
+                if (!started) {
+                    // parked from the start of the period until the first drive (or the whole period)
+                    EVENTS.push({ kind: 'park', ts: b.from, to: b.to, i: b.i0, title: 'Parked • ' + len,
+                                  extra: idx === JB.length - 1 ? 'No driving in this period' : '' });
+                } else if (idx === JB.length - 1) {
+                    // the last drive ended here and the vehicle is still parked
+                    EVENTS.push({ kind: 'end', ts: b.from, i: b.i0, title: 'Trip completed',
+                                  extra: (firstPark ? 'Total: ' : 'Since last parking: ') + km(since) + ' · Parked ' + len });
+                } else {
+                    EVENTS.push({ kind: 'park', ts: b.from, to: b.to, i: b.i0, title: 'Parked • ' + len,
+                                  extra: (firstPark ? 'From trip start: ' : 'Since last parking: ') + km(since) });
+                    firstPark = false; since = 0;
                 }
+                gapEvents(b);
+                return;
+            }
+            // the departure time is the first moving point, not the last parked point before it
+            var k0 = b.i0;
+            while (k0 < b.i1 && P[k0].speed <= MOVE_SPEED) k0++;
+            if (P[k0].speed <= MOVE_SPEED) k0 = b.i0;
+            EVENTS.push({ kind: started ? 'resume' : 'start', ts: P[k0].ts, i: k0, title: started ? 'Journey resumed' : 'Trip started' });
+            started = true;
+            b.segs.forEach(function (s) { if ((s.type === 'drive' && s.dist >= MIN_TRIP_KM) || s.type === 'gap') since += s.dist; });
+            gapEvents(b);
+            if (idx === JB.length - 1) {
+                EVENTS.push({ kind: 'end', ts: tEnd, i: P.length - 1, title: 'Trip completed', extra: (firstPark ? 'Total: ' : 'Since last parking: ') + km(since) });
             }
         });
-        EVENTS.push({ kind: 'end', ts: tEnd, i: P.length - 1, title: 'Trip completed', extra: (first ? 'Total: ' : 'Since last parking: ') + km(since) });
+        EVENTS.sort(function (a, b) { return a.ts - b.ts; });
     }
 
     // ---------- route on the map ----------
@@ -1101,6 +1147,8 @@
         if ($('#pbSkip').is(':checked')) {
             var s = segAt(t);
             if (s && (s.type === 'park' || s.type === 'gap') && t < s.to) { t = s.to; doneIdx = -1; }
+            // MotoTrack: also skip a whole parking, including the short stops it is made of
+            PARKS.forEach(function (b) { if (t >= b.from && t < b.to) { t = b.to; doneIdx = -1; } });
         }
 
         if (t >= tEnd) { t = tEnd; render(); pause(); if (onPlaybackEnd) onPlaybackEnd(); return; }
