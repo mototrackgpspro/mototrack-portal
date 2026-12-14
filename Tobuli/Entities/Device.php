@@ -146,6 +146,8 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
 
     private $attributesRelations = [
         'users_emails' => ['users'],
+        'users_names'  => ['users.client'], // MotoTrack: customer name in the device export
+        'users_phones' => ['users'],        // MotoTrack: customer phone in the device export
         'stop_duration' => ['traccar'],
         'speed' => ['traccar'],
         'status' => ['traccar'],
@@ -1780,6 +1782,9 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
             //'fuel_price' => trans('validation.attributes.fuel_price'),
 
             'users_emails' => trans('admin.users'),
+            // MotoTrack: the customer's name and phone (only the users the admin may see, like the email)
+            'users_names' => 'Customer name',
+            'users_phones' => 'Customer phone',
             'protocol' => trans('front.protocol'),
             'latitude' => trans('front.latitude'),
             'longitude' => trans('front.longitude'),
@@ -1809,6 +1814,42 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
                 return auth()->user()->can('show', $user);
             })
             ->implode('email', ', ');
+    }
+
+    /** MotoTrack export: the customers' names (Client tab first + last name, username when empty). */
+    public function getUsersNamesAttribute()
+    {
+        return $this->exportableUsers()
+            ->map(function ($user) {
+                $name = $user->getFullName();
+
+                return $name !== '' ? $name : (string) $user->username;
+            })
+            ->filter(function ($name) {
+                return $name !== '';
+            })
+            ->implode(', ');
+    }
+
+    /** MotoTrack export: the customers' phone numbers. */
+    public function getUsersPhonesAttribute()
+    {
+        return $this->exportableUsers()
+            ->map(function ($user) {
+                return trim((string) $user->phone_number);
+            })
+            ->filter(function ($phone) {
+                return $phone !== '';
+            })
+            ->implode(', ');
+    }
+
+    /** The device's users the logged-in admin may see (the same rule as the email column). */
+    private function exportableUsers()
+    {
+        return $this->users->filter(function ($user) {
+            return auth()->user()->can('show', $user);
+        });
     }
 
     public function getImageAttribute()
