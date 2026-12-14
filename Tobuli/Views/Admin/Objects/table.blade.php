@@ -1,6 +1,6 @@
 <div class="table_error" data-total="{{ $items->total() }}"></div>
-<div class="table-responsive">
-    <table class="table table-list" data-toggle="multiCheckbox">
+<div class="table-responsive mt-sticky-wrap">
+    <table class="table table-list mt-sticky-actions" data-toggle="multiCheckbox">
         <thead>
         <tr>
             @php
@@ -358,3 +358,36 @@
     .mt-act-danger { color: #e11d2e; }
     .mt-act-danger:hover { background: #e11d2e; border-color: #e11d2e; color: #fff; }
 </style>
+
+<style>
+    /* MotoTrack: the Actions column stays fixed on the right, the rest of the table scrolls under it */
+    .table-responsive.mt-sticky-wrap{ overflow-x:auto !important; max-width:100%; }
+    table.mt-sticky-actions > thead > tr > th:last-child,
+    table.mt-sticky-actions > tbody > tr > td.mt-row-actions{
+        position:sticky; right:0; z-index:2;
+        background-color:#fff;
+        box-shadow:-8px 0 10px -8px rgba(17,24,39,.25);
+        border-left:1px solid #eef0f3;
+    }
+    table.mt-sticky-actions > thead > tr > th:last-child{ z-index:3; }
+</style>
+<script>
+    (function () {
+        // the fixed cells must not be see-through: give each one the colour of its own row / header
+        function solid(el) {
+            var node = el;
+            while (node && node.nodeType === 1) {
+                var c = getComputedStyle(node).backgroundColor;
+                if (c && c !== 'transparent' && c !== 'rgba(0, 0, 0, 0)') return c;
+                node = node.parentElement;
+            }
+            return '#fff';
+        }
+        document.querySelectorAll('table.mt-sticky-actions').forEach(function (table) {
+            table.querySelectorAll('thead > tr > th:last-child, tbody > tr > td.mt-row-actions').forEach(function (cell) {
+                var prev = cell.previousElementSibling;
+                cell.style.backgroundColor = solid(prev || cell.parentElement);
+            });
+        });
+    })();
+</script>
