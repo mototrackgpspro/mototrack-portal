@@ -317,6 +317,20 @@ class ObjectsController extends BaseController
     public function export()
     {
         $devices = $this->user->accessibleDevices();
+
+        // MotoTrack: export only the vehicles the list shows - the same search and filters (plan status, expiry
+        // dates, user, plate, activated) as the Devices table, through the same filteredQuery()
+        $filterKeys = ['search_phrase', 'filter_active', 'filter_plate', 'filter_status',
+                       'filter_expiry_from', 'filter_expiry_to', 'filter_user'];
+        $filters = array_filter(request()->only($filterKeys), function ($value) {
+            return $value !== null && $value !== '';
+        });
+
+        if (count($filters)) {
+            $filteredIds = $this->filteredQuery($filters)->select('devices.id')->toBase();
+            $devices->whereIn('devices.id', $filteredIds);
+        }
+
         $devicesCheck = clone $devices;
 
         if ($devicesCheck->count() === 0) {
