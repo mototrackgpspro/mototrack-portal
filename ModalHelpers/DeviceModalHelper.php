@@ -309,6 +309,9 @@ class DeviceModalHelper extends ModalHelper
         // MotoTrack: device plan, required in the web form (read before onlyEditables drops it)
         $planId = $this->devicePlanInput();
 
+        // MotoTrack: vehicle type for the list picture (read before onlyEditables drops it)
+        $vehicleType = $this->vehicleTypeInput();
+
         if (array_key_exists('enable_expiration_date', $this->data) && empty($this->data['enable_expiration_date'])) {
             $this->data['expiration_date'] = null;
         }
@@ -367,6 +370,10 @@ class DeviceModalHelper extends ModalHelper
             $device->plans()->sync([$planId]);
         }
 
+        if ($vehicleType !== null) {
+            $this->saveVehicleType($device, $vehicleType);
+        }
+
         if ($driverData) {
             $this->assignNewDriver($device, $driverData);
         }
@@ -397,6 +404,37 @@ class DeviceModalHelper extends ModalHelper
                 return [$plan->id => $plan->title . ' - ' . $plan->formatPriceDuration()];
             })
             ->all();
+    }
+
+    /**
+     * MotoTrack: "Vehicle type" from the device form. null = not sent (API / other forms: leave it as it is),
+     * '' = Automatic, otherwise one of the types in Objects/partials/mt_vehicle_types.php.
+     */
+    private function vehicleTypeInput(): ?string
+    {
+        if (!array_key_exists('vehicle_type', $this->data)) {
+            return null;
+        }
+
+        require_once base_path('Tobuli/Views/Frontend/Objects/partials/mt_vehicle_types.php');
+
+        $type = trim((string) $this->data['vehicle_type']);
+
+        if ($type !== '' && !isset(mt_vehicle_rules()[$type])) {
+            throw new ValidationException(['vehicle_type' => 'Choose a vehicle type from the list.']);
+        }
+
+        return $type;
+    }
+
+    private function saveVehicleType(Device $device, string $type): void
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasColumn('devices', 'vehicle_type')) {
+            return;   // migration not run yet
+        }
+
+        DB::table('devices')->where('id', $device->id)->update(['vehicle_type' => $type === '' ? null : $type]);
+        $device->vehicle_type = $type === '' ? null : $type;
     }
 
     private function devicePlanInput(): ?int
@@ -618,6 +656,9 @@ class DeviceModalHelper extends ModalHelper
         $planSent = array_key_exists('plan_id', $this->data);
         $planId = $this->devicePlanInput();
 
+        // MotoTrack: vehicle type for the list picture (only when the form sent it; read before onlyEditables drops it)
+        $vehicleType = $this->vehicleTypeInput();
+
         $this->data = onlyEditables($item, $this->user, $this->data);
 
         $this->setAbleUsers($item);
@@ -650,6 +691,10 @@ class DeviceModalHelper extends ModalHelper
 
         if ($planId) {
             $item->plans()->sync([$planId]);
+        }
+
+        if ($vehicleType !== null) {
+            $this->saveVehicleType($item, $vehicleType);
         }
 
         // MotoTrack: a different tracker was put on this device -> start its times clean

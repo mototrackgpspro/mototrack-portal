@@ -6,13 +6,14 @@
     $__mtState = ['online' => 'running', 'engine' => 'idle', 'ack' => 'stopped'][$__mtStatus] ?? 'offline';
     // vehicle type rules (bus, pickup, cng, ...) live in Objects/partials/mt_vehicle_types.php
     require_once base_path('Tobuli/Views/Frontend/Objects/partials/mt_vehicle_types.php');
-    $__mtType = mt_vehicle_type($item->name . ' ' . $item->plate_number);
+    $__mtManual = mt_vehicle_manual($item);   // type chosen in the device form (wins over name / group)
+    $__mtType = mt_vehicle_type_of($item);
     $__mtPic = mt_vehicle_shown($__mtType);   // falls back to car / truck / bike until the type's pictures are added
     $__mtEngine = $__mtState === 'offline' ? null : $item->getEngineStatus();
     $__mtPowerCut = $__mtState !== 'offline' && $item->isPowerCut();
     $__mtSpeed = $__mtState === 'running' ? (int) round((float) $item->getSpeed()) : 0;
 @endphp
-<li id="list-device-{{ $item->id }}" data-device-id="{{ $item->id }}" data-expired="{{ $item->isExpired() ? 1 : 0 }}" data-mt-type="{{ $__mtType }}" data-mt-state="{{ $__mtState }}">
+<li id="list-device-{{ $item->id }}" data-device-id="{{ $item->id }}" data-expired="{{ $item->isExpired() ? 1 : 0 }}" data-mt-type="{{ $__mtType }}"{!! $__mtManual ? ' data-mt-manual="1"' : '' !!} data-mt-state="{{ $__mtState }}">
     <div class="checkbox">
         <input type="checkbox" name="items[{{ $item->id }}]" value="{{ $item->id }}" {{ !empty($item->pivot->active) ? 'checked="checked"' : '' }} onChange="app.devices.active('{{ $item->id }}', this.checked);"/>
         <label></label>

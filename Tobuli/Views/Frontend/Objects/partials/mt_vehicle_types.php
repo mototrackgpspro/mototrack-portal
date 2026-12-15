@@ -40,7 +40,8 @@ if ( ! function_exists('mt_vehicle_rules')) {
     {
         return [
             'bike'  => ['HA', 'LA'],
-            'truck' => ['TA', 'DA', 'NA', 'MA', 'THA', 'BA', 'JA', 'JHA'],
+            'bus'   => ['BA'],
+            'truck' => ['TA', 'DA', 'NA', 'MA', 'THA', 'JA', 'JHA'],
         ];
     }
 
@@ -100,6 +101,36 @@ if ( ! function_exists('mt_vehicle_rules')) {
         $fallback = $rules[$type][1] ?? null;
 
         return $fallback ?: 'car';
+    }
+
+    // type of a device: the type chosen in the device form wins, otherwise found from name + plate
+    function mt_vehicle_manual($device)
+    {
+        $set = (string) ($device->vehicle_type ?? '');
+
+        return ($set !== '' && isset(mt_vehicle_rules()[$set])) ? $set : null;
+    }
+
+    function mt_vehicle_type_of($device)
+    {
+        return mt_vehicle_manual($device) ?: mt_vehicle_type($device->name . ' ' . $device->plate_number);
+    }
+
+    // choices for the "Vehicle type" select (empty value = automatic)
+    function mt_vehicle_options($device = null)
+    {
+        $auto = 'Automatic';
+        if ($device && ($device->name || $device->plate_number)) {
+            $detected = mt_vehicle_type($device->name . ' ' . $device->plate_number);
+            $auto .= ' (detected: ' . mt_vehicle_rules()[$detected][0] . ')';
+        }
+
+        $options = ['' => $auto];
+        foreach (mt_vehicle_rules() as $type => $rule) {
+            $options[$type] = $rule[0];
+        }
+
+        return $options;
     }
 
     // rules for the browser (same order)

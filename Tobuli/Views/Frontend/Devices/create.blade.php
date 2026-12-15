@@ -107,6 +107,13 @@
             {!!Form::label('device_model', trans('validation.attributes.device_model').':')!!}
             {!!Form::text('device_model', null, ['class' => 'form-control'])!!}
         </div>
+
+        {{-- MotoTrack: vehicle type - decides the vehicle picture in the device list (Automatic = from name / plate / group) --}}
+        @php(require_once base_path('Tobuli/Views/Frontend/Objects/partials/mt_vehicle_types.php'))
+        <div class="form-group">
+            {!!Form::label('vehicle_type', 'Vehicle type:')!!}
+            {!!Form::select('vehicle_type', mt_vehicle_options(null), null, ['class' => 'form-control'])!!}
+        </div>
     </div>
 
     @if(Auth::user()->perm('drivers', 'edit'))

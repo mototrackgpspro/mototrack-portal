@@ -83,6 +83,7 @@
         }
         function typeOf(li, name) {
             if (li) {
+                if (li.getAttribute('data-mt-manual') === '1') return li.getAttribute('data-mt-type') || 'car';   // chosen in the device form
                 var head = $(li).closest('.group').find('.group-title').first();
                 return matchType($.trim(head.text()), false) || li.getAttribute('data-mt-type') || 'car';
             }
