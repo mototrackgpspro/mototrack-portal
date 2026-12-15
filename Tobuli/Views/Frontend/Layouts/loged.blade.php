@@ -62,16 +62,14 @@
             var id = selected();
             try { if (id) app.devices.select(id); } catch (e) {}   // same call as clicking the selected row again
         });
-        // while one vehicle is selected: zoom to it once (so it is not hidden inside a cluster) and let it slide
-        // smoothly between updates (Leaflet slideTo, same as the "device move animation" plugin), only for that time
-        var animateDefault = null, zoomedFor = null;
+        // while one vehicle is selected: zoom to it once (so it is not hidden inside a cluster).
+        // (The forced slide animation was removed on 15 Dec 2026: when the map redrew its markers in the middle of a
+        // slide, the animation stopped half way and the vehicle stayed drawn tens of metres away from its real GPS point.)
+        var zoomedFor = null;
         setInterval(function () {
             var id = selected();
             document.body.classList.toggle('mt-isolate', !!id);
             if (!window.app || !app.settings || !app.map) return;
-
-            if (animateDefault === null) animateDefault = !!app.settings.animateDeviceMove;
-            app.settings.animateDeviceMove = id ? true : animateDefault;
 
             if (!id) { zoomedFor = null; return; }
             if (zoomedFor === id) return;
@@ -85,6 +83,27 @@
         }, 400);
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+
+    // Safety net: every marker must stand exactly on its device's last GPS point. If a move animation was cut off
+    // (marker redrawn or taken off the map while sliding), put the marker back on the real point.
+    setInterval(function () {
+        if (!window.app || !app.map || !app.devices || !app.devices.getItems || !window.L) return;
+        var now = (window.performance && performance.now) ? performance.now() : 0;
+        $.each(app.devices.getItems() || [], function (i, device) {
+            try {
+                if (!device || !device.isLayerVisible || !device.isLayerVisible()) return;
+                var lat = parseFloat(device.lat), lng = parseFloat(device.lng);
+                if (!isFinite(lat) || !isFinite(lng)) return;
+                var layer = device.getLayer();
+                if (!layer || !layer.getLatLng) return;
+                if (layer._slideToUntil && layer._slideToUntil > now - 300) return;   // a slide is still running
+                var cur = layer.getLatLng();
+                if (Math.abs(cur.lat - lat) > 0.000002 || Math.abs(cur.lng - lng) > 0.000002) {
+                    layer.setLatLng(L.latLng(lat, lng));
+                }
+            } catch (e) {}
+        });
+    }, 3000);
 })();
 </script>
 
