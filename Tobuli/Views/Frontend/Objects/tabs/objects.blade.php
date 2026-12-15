@@ -39,56 +39,7 @@
                     </a>
                 @endif
 
-                @if (isAdmin())
-                @if (Auth::User()->perm('custom_device_add', 'view'))
-                    <a class="btn btn-primary" href="{!!route('register.step.create', 'device')!!}">
-                        <i class="icon add"></i>
-                    </a>
-                @else
-                    @php
-                        $actions = [];
-                        if (Auth::User()->perm('devices', 'edit')) {
-                            $actions[] = [
-                               'url' => route('devices.create'),
-                               'modal' => 'devices_create',
-                               'title' => trans('front.devices'),
-                            ];
-                        }
-                        if (settings('plugins.beacons.status') && Auth::User()->perm('beacons', 'edit')) {
-                            $actions[] = [
-                               'url' => route('beacons.create'),
-                               'modal' => 'beacons_create',
-                               'title' => trans('front.beacons'),
-                            ];
-                        }
-                    @endphp
-
-                    <div class="btn-group" id="device_add_btn">
-                    @if (count($actions) > 1)
-                            <button class="btn btn-primary dropdown-toggle" data-toggle="dropdown">
-                                <i class="icon add"></i>
-                            </button>
-                            <ul class="dropdown-menu pull-left">
-                                @foreach($actions as $action)
-                                <li>
-                                    <a href="javascript:" data-url="{{ $action['url'] }}" data-modal="{{ $action['modal'] }}">
-                                        {{ $action['title'] }}
-                                    </a>
-                                </li>
-                                @endforeach
-                            </ul>
-
-                    @elseif(count($actions) > 0)
-                        <button class="btn btn-primary"
-                                type="button"
-                                data-url="{{ $actions[0]['url'] }}"
-                                data-modal="{{ $actions[0]['modal'] }}">
-                            <i class="icon add"></i>
-                        </button>
-                    @endif
-                    </div>
-                @endif
-                @endif
+                {{-- MotoTrack: add-device (+) button removed from the map sidebar --}}
             </span>
         </div>
     </div>
@@ -115,23 +66,37 @@
                 default:       return 'offline';   // offline, blocked, never connected
             }
         }
+        // vehicle types (bus, pickup, cng, ...) - same rules as the PHP side: Objects/partials/mt_vehicle_types.php
+        @php(require_once base_path('Tobuli/Views/Frontend/Objects/partials/mt_vehicle_types.php'))
+        var VEH = {!! json_encode(mt_vehicle_js_config()) !!};
+        function esc(w) { return w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+        $.each(VEH.rules, function (i, r) { r.re = new RegExp(' (' + $.map(r.words, esc).join('|') + ')(?:S|ES)? '); });
+        function normText(s) { return ' ' + String(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ') + ' '; }
+        function matchType(text, withPlates) {
+            var t = normText(text), found = null;
+            $.each(VEH.rules, function (i, r) { if (r.re.test(t)) { found = r.type; return false; } });
+            if (found || !withPlates) return found;
+            $.each(VEH.plates, function (type, codes) {
+                if (new RegExp(' (' + codes.join('|') + ') ').test(t)) { found = type; return false; }
+            });
+            return found;
+        }
         function typeOf(li, name) {
-            var g = '';
             if (li) {
                 var head = $(li).closest('.group').find('.group-title').first();
-                g = ' ' + $.trim(head.text()).toUpperCase() + ' ';
-                if (/(BIKE|MOTOR|SCOOT)/.test(g)) return 'bike';
-                if (/(TRUCK|LORRY|PICKUP|VAN|BUS|COVERED)/.test(g)) return 'truck';
-                if (/(CAR|PRIVATE|SEDAN|JEEP|MICRO)/.test(g)) return 'car';
-                return li.getAttribute('data-mt-type') || 'car';
+                return matchType($.trim(head.text()), false) || li.getAttribute('data-mt-type') || 'car';
             }
-            var t = ' ' + String(name || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ') + ' ';
-            if (/ (BIKE|MOTOR ?CYCLE|MOTORBIKE|SCOOTY|SCOOTER|HA|LA) /.test(t)) return 'bike';
-            if (/ (TRUCK|LORRY|PICKUP|PICK UP|COVERED VAN|VAN|BUS|TA|DA|NA|MA|THA|BA|JA|JHA) /.test(t)) return 'truck';
-            return 'car';
+            return matchType(name, true) || 'car';
         }
-        function imgOf(type, state) { return base + type + '_' + state + '.webp'; }
-        window.mtVehicle = { state: stateOf, type: typeOf, img: imgOf };
+        function ruleOf(type) { var f = null; $.each(VEH.rules, function (i, r) { if (r.type === type) { f = r; return false; } }); return f; }
+        function shownOf(type) {
+            if ($.inArray(type, VEH.available) >= 0) return type;
+            var r = ruleOf(type);
+            return (r && r.fallback) || 'car';
+        }
+        function labelOf(type) { var r = ruleOf(type); return r ? r.label : 'Car'; }
+        function imgOf(type, state) { return base + shownOf(type) + '_' + state + '.webp'; }
+        window.mtVehicle = { state: stateOf, type: typeOf, img: imgOf, label: labelOf };
 
         // exact counters from the server (includes devices that never connected and expired devices, both counted inactive)
         function fetchCounts() {

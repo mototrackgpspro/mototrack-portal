@@ -390,7 +390,7 @@
 
         $p('name').text(o.name || '-');
         $p('img').attr('src', V.img(type, state));
-        $p('type').text(TYPE_TEXT[type] || 'Car');
+        $p('type').text((V.label && V.label(type)) || TYPE_TEXT[type] || 'Car');
         $p('badge').attr('class', 'dp-badge ' + state).text(STATUS_TEXT[state]);
         $p('dur').text(dur && dur !== '-' ? dur : '');
 

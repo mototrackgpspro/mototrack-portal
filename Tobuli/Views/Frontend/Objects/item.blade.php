@@ -4,14 +4,10 @@
     // Only display values; the live updates of the list keep working through the hidden data-device spans below.
     $__mtStatus = $item->isExpired() ? 'offline' : $item->getStatus();
     $__mtState = ['online' => 'running', 'engine' => 'idle', 'ack' => 'stopped'][$__mtStatus] ?? 'offline';
-    $__mtText = ' ' . strtoupper(preg_replace('/[^A-Za-z0-9]+/', ' ', $item->name . ' ' . $item->plate_number)) . ' ';
-    if (preg_match('/ (BIKE|MOTOR ?CYCLE|MOTORBIKE|SCOOTY|SCOOTER|HA|LA) /', $__mtText)) {
-        $__mtType = 'bike';
-    } elseif (preg_match('/ (TRUCK|LORRY|PICKUP|PICK UP|COVERED VAN|VAN|BUS|TA|DA|NA|MA|THA|BA|JA|JHA) /', $__mtText)) {
-        $__mtType = 'truck';
-    } else {
-        $__mtType = 'car';
-    }
+    // vehicle type rules (bus, pickup, cng, ...) live in Objects/partials/mt_vehicle_types.php
+    require_once base_path('Tobuli/Views/Frontend/Objects/partials/mt_vehicle_types.php');
+    $__mtType = mt_vehicle_type($item->name . ' ' . $item->plate_number);
+    $__mtPic = mt_vehicle_shown($__mtType);   // falls back to car / truck / bike until the type's pictures are added
     $__mtEngine = $__mtState === 'offline' ? null : $item->getEngineStatus();
     $__mtPowerCut = $__mtState !== 'offline' && $item->isPowerCut();
     $__mtSpeed = $__mtState === 'running' ? (int) round((float) $item->getSpeed()) : 0;
@@ -22,7 +18,7 @@
         <label></label>
     </div>
     <div class="name" onClick="app.devices.select({{ $item->id }});">
-        <span class="mt-veh"><img src="{{ asset('images/mt-vehicles/' . $__mtType . '_' . $__mtState . '.webp') }}" alt="" loading="lazy"></span>
+        <span class="mt-veh"><img src="{{ asset('images/mt-vehicles/' . $__mtPic . '_' . $__mtState . '.webp') }}" alt="" loading="lazy"></span>
         <span class="mt-txt">
         <span data-device="name">{{ $item->name }}</span>
         <span class="mt-time-row"><i class="mt-dot mt-st-{{ $__mtState }}"></i><span data-device="time">

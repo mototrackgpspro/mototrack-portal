@@ -54,30 +54,50 @@ class DeviceIconsController extends BaseController {
     public function store() {
         $type = Request::input('type', 'icon');
 
-        if ( ! Request::input('by_status')) { // single icon store
-            $file = Request::file('file');
+        if ( ! Request::input('by_status')) { // single or multiple icons store (MotoTrack: multi-upload)
+            $files = Request::file('file');
+            $files = is_array($files) ? array_values(array_filter($files)) : ($files ? [$files] : []);
 
-            $this->deviceIconUploadValidator->validate('create', [
-                'file' => $file,
-                'type' => $type
-            ]);
+            // nothing chosen -> the normal "file is required" error
+            if (empty($files)) {
+                $this->deviceIconUploadValidator->validate('create', [
+                    'file' => null,
+                    'type' => $type
+                ]);
+            }
 
-            list($width, $height) = getimagesize($file);
+            // validate every image first, so a bad one doesn't leave half of them saved
+            foreach ($files as $file) {
+                try {
+                    $this->deviceIconUploadValidator->validate('create', [
+                        'file' => $file,
+                        'type' => $type
+                    ]);
+                } catch (ValidationException $e) {
+                    $errors = $e->getErrors();
+                    $msg = $errors ? implode(' ', $errors->all()) : 'Invalid image.';
+                    throw new ValidationException(['file' => $file->getClientOriginalName() . ': ' . $msg]);
+                }
+            }
 
-            $filename = uniqid('', TRUE). '.' . $file->getClientOriginalExtension();
-            while ( ! empty(glob($this->iconsDirectory . '/' . $filename . '*')))
-                $filename = uniqid('', TRUE);
+            foreach ($files as $file) {
+                list($width, $height) = getimagesize($file);
 
-            $file->move($this->iconsDirectory, $filename);
+                $filename = uniqid('', TRUE) . '.' . $file->getClientOriginalExtension();
+                while ( ! empty(glob($this->iconsDirectory . '/' . $filename . '*')))
+                    $filename = uniqid('', TRUE) . '.' . $file->getClientOriginalExtension();
 
-            $this->deviceIcon->create([
-                'type'          => $type,
-                'path'          => $this->iconsDirectory . '/' . $filename,
-                'width'         => $width,
-                'height'        => $height
-            ]);
+                $file->move($this->iconsDirectory, $filename);
 
-            return Response::json(['status' => 1]);
+                $this->deviceIcon->create([
+                    'type'          => $type,
+                    'path'          => $this->iconsDirectory . '/' . $filename,
+                    'width'         => $width,
+                    'height'        => $height
+                ]);
+            }
+
+            return Response::json(['status' => 1, 'count' => count($files)]);
 
         } else { // by status icons store
             return $this->storeByStatus($type);
@@ -175,7 +195,10 @@ class DeviceIconsController extends BaseController {
 
     private function storeByStatus($type)
     {
-        if (count($files = Request::file()) < self::STATUSES_COUNT)
+        // MotoTrack: only the 4 status inputs (ignore the multi-upload "file[]" field)
+        $files = array_filter(array_intersect_key(Request::file(), array_flip(['online', 'ack', 'engine', 'offline'])));
+
+        if (count($files) < self::STATUSES_COUNT)
             return Response::make(['errors' => ['message' => 'You must upload 4 icons for all statuses.']], '406');
 
         $icons_base_name = uniqid('', TRUE);

@@ -21,7 +21,10 @@
 
     <div class="form-group" id="icon">
         {!! Form::label('file', trans('validation.attributes.file').'*:') !!}
-        {!! Form::file('file', ['class' => 'form-control']) !!}
+        {{-- MotoTrack: pick several images at once; each one is saved as its own icon --}}
+        <input type="file" name="file[]" class="form-control" multiple accept="image/png,image/jpeg,image/gif">
+        <small class="help-block" style="margin-bottom:0">You can select multiple images (PNG, JPG, GIF). Each image becomes a separate icon.</small>
+        <div id="icon_preview" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px"></div>
     </div>
 
     <div class="form-group by-status-file" hidden>
@@ -48,10 +51,24 @@
 
     <script>
         $(document).ready(function () {
+            // MotoTrack: show thumbnails of the selected images
+            $('input[name="file[]"]').on('change', function () {
+                var $p = $('#icon_preview').empty();
+                $.each(this.files || [], function (i, f) {
+                    var url = window.URL ? URL.createObjectURL(f) : '';
+                    $p.append(
+                        $('<div style="text-align:center;width:72px;font-size:11px;word-break:break-all">')
+                            .append($('<img style="max-width:64px;max-height:64px;display:block;margin:0 auto 2px">').attr('src', url))
+                            .append($('<span>').text(f.name))
+                    );
+                });
+            });
+
             $('input[name="by_status"]').change(function (e) {
                 if (e.target.checked) {
                     $('#icon').hide();
-                    $('input[name="file"]').val('');
+                    $('input[name="file[]"]').val('');
+                    $('#icon_preview').empty();
 
                     $('.by-status-file').each(function () {
                         $(this).show();
