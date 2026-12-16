@@ -11,6 +11,40 @@ use Tobuli\Entities\UserSecondaryCredentials;
 class ApiAuthenticate {
 
     /**
+     * MotoTrack: Sales is view-only in the app. These are the only API routes a Sales user may call;
+     * everything else (engine commands, editing, sharing, payments, ...) is refused, including routes added later.
+     */
+    const SALES_ROUTES = [
+        'api.get_user_data',
+        'api.app.status',
+        'api.customer.vehicles',
+        'api.customer.vehicles_recent',
+        'api.customer.vehicle_details',
+        'api.warranty_check',
+        'api.get_history',
+        'api.get_playback',
+        'api.get_events',
+        'api.get_overspeed_alerts',
+        'api.get_geofences',
+        'api.get_alerts',
+        'api.device_overspeed.show',
+        'api.vehicle_geofences.index',
+        'api.reports.distance_report_*',
+        'api.reports.payment_report',
+        'api.reports.fuel_report',
+        'api.reports.fuel_alert_report',
+        'api.notifications.index',
+        'api.sliders.index',
+        'api.sliders.show',
+        'api.device_plans.index',
+        // his own account
+        'api.profile.show',
+        'api.profile.update',
+        'api.change_password',
+        'api.fcm_token',
+    ];
+
+    /**
      * Create a new filter instance.
      *
      * @param  Guard  $auth
@@ -57,6 +91,14 @@ class ApiAuthenticate {
         Auth::onceUsingId($user->id);
 
         setActingUser(Auth::user()->setLoginSecondaryCredentials($secondaryCred));
+
+        if (\Staff\Roles::isSales($user)) {
+            $name = (string) optional($request->route())->getName();
+
+            // 422, not 401/403: the app logs the user out on those
+            if (!\Illuminate\Support\Str::is(self::SALES_ROUTES, $name))
+                return response()->json(['status' => 0, 'message' => trans('front.dont_have_permission')], 422);
+        }
 
         return $next($request);
     }

@@ -10,6 +10,17 @@ class DevicePolicy extends Policy
 {
     protected $permisionKey = 'devices';
 
+    // MotoTrack: lets Sales read (playback, history) the vehicles in his scope.
+    // What he may call at all is limited in ApiAuthenticate::SALES_ROUTES.
+    protected function ownership(User $user, Model $entity)
+    {
+        if (config('tobuli.api') && \Staff\Roles::isSales($user)) {
+            return (new \Staff\Scope($user))->canSeeDevice($entity->id);
+        }
+
+        return parent::ownership($user, $entity);
+    }
+
     public function enable(User $user, Model $device)
     {
         return $this->update($user, $device);

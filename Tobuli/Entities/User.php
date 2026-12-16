@@ -469,6 +469,11 @@ class User extends AbstractEntity implements
     }
 
     public function accessibleDevices() {
+        // MotoTrack: the app's reports for Sales cover the same vehicles as his vehicle list
+        if (config('tobuli.api') && \Staff\Roles::isSales($this)) {
+            return $this->apiDevices();
+        }
+
         // Regional Head (staff module): on the read-only distance report pages only,
         // "my devices" = the vehicles of the customers in his region. Everywhere else unchanged.
         if (in_array((int) $this->group_id, [7], true)
@@ -622,6 +627,15 @@ class User extends AbstractEntity implements
                             }
                         });
                 })
+                ->orderBy('devices.name', 'asc');
+        }
+
+        // MotoTrack: Sales sees the same vehicles as in the web staff panel (due customers of his region)
+        if (\Staff\Roles::isSales($this)) {
+            $ids = (new \Staff\Scope($this))->deviceIds();
+
+            return Device::query()
+                ->whereIn('devices.id', $ids ?: [0])
                 ->orderBy('devices.name', 'asc');
         }
 
