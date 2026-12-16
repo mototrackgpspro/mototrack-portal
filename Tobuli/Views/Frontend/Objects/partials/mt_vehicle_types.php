@@ -20,8 +20,10 @@ if ( ! function_exists('mt_vehicle_rules')) {
         return [
             // type          label            fallback   keywords (whole words, plural "S"/"ES" also match)
             'ambulance'   => ['Ambulance',    'car',   ['AMBULANCE']],
+            'easy_bike'   => ['Easy bike',    'car',   ['EASY BIKE', 'EASYBIKE', 'AUTO BIKE', 'AUTOBIKE']],
+            'rickshaw'    => ['Auto rickshaw', 'car',  ['AUTO RICKSHAW', 'AUTORICKSHAW', 'RICKSHAW']],
             'bike'        => ['Bike',         null,    ['BIKE', 'MOTOR CYCLE', 'MOTORCYCLE', 'MOTORBIKE', 'MOTOR BIKE', 'SCOOTY', 'SCOOTER']],
-            'cng'         => ['CNG',          'car',   ['CNG', 'AUTO RICKSHAW', 'AUTORICKSHAW', 'TEMPO']],
+            'cng'         => ['CNG',          'car',   ['CNG', 'TEMPO']],
             'microbus'    => ['Microbus',     'car',   ['MICROBUS', 'MICRO BUS', 'MICRO', 'HIACE', 'NOAH', 'VOXY']],
             'minibus'     => ['Minibus',      'truck', ['MINIBUS', 'MINI BUS']],
             'bus'         => ['Bus',          'truck', ['BUS', 'COACH']],
