@@ -72,6 +72,46 @@ class ModelChangeLogsController extends BaseController
             ->download($attributes, 'csv');
     }
 
+    /**
+     * Delete all activity logs between two dates (both days included).
+     * Without `confirm` nothing is deleted: only the number of matching logs is returned.
+     */
+    public function destroy(Request $request)
+    {
+        $validator = \Validator::make($request->all(), [
+            'date_from' => 'required|date_format:Y-m-d',
+            'date_to'   => 'required|date_format:Y-m-d|after_or_equal:date_from',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['message' => $validator->errors()->first()], 422);
+        }
+
+        $from = $request->input('date_from');
+        $to = $request->input('date_to');
+
+        $query = $this->getListQuery([
+            'search_date_from' => $from . ' 00:00:00',
+            'search_date_to'   => $to . ' 23:59:59',
+        ]);
+
+        if (!$request->boolean('confirm')) {
+            return response()->json(['count' => $query->count()]);
+        }
+
+        $deleted = $query->delete();
+
+        \Log::warning('Activity logs deleted', [
+            'user_id' => $this->user->id,
+            'ip'      => $request->ip(),
+            'from'    => $from,
+            'to'      => $to,
+            'deleted' => $deleted,
+        ]);
+
+        return response()->json(['deleted' => $deleted]);
+    }
+
     private function getListQuery(array $input): Builder
     {
         $causer = $input['search_causer'] ?? '';

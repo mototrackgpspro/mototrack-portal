@@ -1040,6 +1040,7 @@ Route::group(['as' => 'admin.', 'prefix' => 'admin', 'middleware' => ['auth','au
     Route::get('model_change_logs/show/{id}', ['as' => 'model_change_logs.show', 'uses' => 'ModelChangeLogsController@show']);
     Route::get('model_change_logs/causers', ['as' => 'model_change_logs.causers', 'uses' => 'ModelChangeLogsController@causers']);
     Route::get('model_change_logs/export', ['as' => 'model_change_logs.export', 'uses' => 'ModelChangeLogsController@export']);
+    Route::post('model_change_logs/destroy', ['as' => 'model_change_logs.destroy', 'uses' => 'ModelChangeLogsController@destroy']);
 });
 
 # Share link
