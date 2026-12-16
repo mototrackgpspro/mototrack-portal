@@ -354,12 +354,6 @@ function getNavigation() {
 //                'childs' => []
 //            ];
 
-            $childs[] = [
-                'title' =>  '<span class="text">' . trans('admin.tracker_logs') . '</span>',
-                'route' => 'admin.logs.index',
-                'childs' => ''
-            ];
-
             // $childs[] = [
             //         'title' =>  '<span class="text">' . trans('admin.unregistered_devices_log') . '</span>',
             //         'route' => 'admin.unregistered_devices_log.index',
@@ -375,12 +369,6 @@ function getNavigation() {
 
     // Logs menu: admin only
     if (Auth::user()->isAdmin()) {
-        $childs[] = [
-            'title' =>  '<span class="text">' . trans('admin.report_log') . '</span>',
-            'route' => 'admin.report_logs.index',
-            'childs' => ''
-        ];
-
         $items[] = [
             'title' => '<i class="icon logs"></i>' . '<span class="text">' . trans('admin.logs') . '</span>',
             'route' => '',

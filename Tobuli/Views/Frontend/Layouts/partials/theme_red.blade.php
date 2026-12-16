@@ -362,3 +362,148 @@
     html body #toast-container .toast-title{ font-weight:700; }
     html body #toast-container .toast-progress{ background-color:#fff !important; opacity:.35 !important; }
 </style>
+<style>
+    /* ================= TOP MENU: colour pills + mega menu (desktop only; the phone menu is unchanged) ================= */
+    @media (min-width:768px){
+        html body :is(#header .top-nav, .top-nav) .main-nav > li:not(.nav-bell){ --c:#e11d2e; }
+        html body :is(#header .top-nav, .top-nav) .main-nav > li:has(> a .icon.map){ --c:#2563eb; }
+        html body :is(#header .top-nav, .top-nav) .main-nav > li:has(> a .icon.users){ --c:#7c3aed; }
+        html body :is(#header .top-nav, .top-nav) .main-nav > li:has(> a .fa-user-secret){ --c:#d97706; }
+        html body :is(#header .top-nav, .top-nav) .main-nav > li:has(> a .icon.device){ --c:#059669; }
+        html body :is(#header .top-nav, .top-nav) .main-nav > li:has(> a .fa-video-camera){ --c:#db2777; }
+        html body :is(#header .top-nav, .top-nav) .main-nav > li:has(> a .icon.content){ --c:#ea580c; }
+        html body :is(#header .top-nav, .top-nav) .main-nav > li:has(> a .icon.setup){ --c:#4f46e5; }
+        html body :is(#header .top-nav, .top-nav) .main-nav > li:has(> a .icon.logs){ --c:#0891b2; }
+
+        html body.admin-layout .top-nav .main-nav > li:not(.nav-bell) > a,
+        html body #header .top-nav .main-nav > li:not(.nav-bell) > a{
+            display:flex !important; align-self:center; height:42px !important; line-height:1.2 !important;
+            margin:0 2px; border-radius:12px; font-weight:600 !important; color:var(--mt-ink) !important;
+            box-shadow:none !important;
+            transition:background .2s ease, color .2s ease, box-shadow .2s ease, transform .2s ease;
+        }
+        html body.admin-layout .top-nav .main-nav > li:not(.nav-bell) > a > :is(.icon, .fa),
+        html body #header .top-nav .main-nav > li:not(.nav-bell) > a > :is(.icon, .fa){
+            color:var(--c) !important; transition:color .2s ease, background .2s ease;
+        }
+        html body.admin-layout .top-nav .main-nav > li:not(.nav-bell):is(:hover, .open) > a,
+        html body #header .top-nav .main-nav > li:not(.nav-bell):is(:hover, .open) > a{
+            color:var(--c) !important;
+            background:color-mix(in srgb, var(--c) 10%, #fff) !important;
+            box-shadow:none !important; transform:translateY(-1px);
+        }
+        html body.admin-layout .top-nav .main-nav > li.active:not(.nav-bell) > a,
+        html body #header .top-nav .main-nav > li.active:not(.nav-bell) > a{
+            color:#fff !important;
+            background:linear-gradient(135deg, var(--c), color-mix(in srgb, var(--c) 68%, #000)) !important;
+            box-shadow:0 8px 16px -8px var(--c) !important;
+        }
+        html body.admin-layout .top-nav .main-nav > li.active:not(.nav-bell) > a > :is(.icon, .fa),
+        html body #header .top-nav .main-nav > li.active:not(.nav-bell) > a > :is(.icon, .fa){ color:#fff !important; }
+        html body.admin-layout .top-nav .main-nav > li.nav-logout > a,
+        html body #header .top-nav .main-nav > li.nav-logout > a{
+            border:1px solid #fbd0d4; max-width:none !important; padding:0 16px !important; margin:0 12px 0 4px;
+        }
+        html body #header .top-nav .main-nav > li.nav-logout::after,
+        html body.admin-layout .top-nav .main-nav > li.nav-logout::after{ display:none !important; }
+
+        /* dropdown card */
+        html body.admin-layout .top-nav .main-nav > li > ul.dropdown-menu,
+        html body #header .top-nav .main-nav > li > ul.dropdown-menu{
+            left:auto; right:0; padding:10px !important; min-width:240px;
+            border:1px solid #eef0f4 !important; border-top:3px solid var(--c) !important;
+            border-radius:16px !important;
+            background:linear-gradient(180deg, color-mix(in srgb, var(--c) 6%, #fff), #fff 90px) !important;
+            box-shadow:0 24px 48px -16px rgba(17,24,39,.28) !important;
+        }
+        html body :is(#header .top-nav, .top-nav) .main-nav > li:is(:hover, .open) > ul.dropdown-menu{ display:block !important; animation:mtMenuIn .22s ease both; }
+        /* 7+ links become a mega menu */
+        html body :is(#header .top-nav, .top-nav) .main-nav > li:is(:hover, .open) > ul.dropdown-menu:has(> li:nth-child(7)){
+            display:grid !important; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:4px;
+            width:min(720px, calc(100vw - 40px));
+        }
+        html body :is(#header .top-nav, .top-nav) .main-nav > li > ul.dropdown-menu:has(> li:nth-child(7))::before,
+        html body :is(#header .top-nav, .top-nav) .main-nav > li > ul.dropdown-menu:has(> li:nth-child(7))::after{ display:none; }
+        html body :is(#header .top-nav, .top-nav) .main-nav > li > ul.dropdown-menu > li:nth-child(6n+1){ --d:#2563eb; }
+        html body :is(#header .top-nav, .top-nav) .main-nav > li > ul.dropdown-menu > li:nth-child(6n+2){ --d:#7c3aed; }
+        html body :is(#header .top-nav, .top-nav) .main-nav > li > ul.dropdown-menu > li:nth-child(6n+3){ --d:#db2777; }
+        html body :is(#header .top-nav, .top-nav) .main-nav > li > ul.dropdown-menu > li:nth-child(6n+4){ --d:#ea580c; }
+        html body :is(#header .top-nav, .top-nav) .main-nav > li > ul.dropdown-menu > li:nth-child(6n+5){ --d:#059669; }
+        html body :is(#header .top-nav, .top-nav) .main-nav > li > ul.dropdown-menu > li:nth-child(6n){ --d:#0891b2; }
+        html body.admin-layout .top-nav .main-nav > li > ul.dropdown-menu > li > a,
+        html body #header .top-nav .main-nav > li > ul.dropdown-menu > li > a{
+            display:flex; align-items:center; gap:10px; height:100%;
+            padding:9px 10px !important; border-radius:10px; white-space:normal; line-height:1.3;
+            font-size:13px !important; font-weight:500; color:var(--mt-ink) !important; background:transparent !important;
+            transition:background .18s ease, color .18s ease;
+        }
+        html body :is(#header .top-nav, .top-nav) .main-nav > li > ul.dropdown-menu > li > a::before{
+            content:var(--i, "\f105"); flex:0 0 30px; height:30px; border-radius:9px;
+            font:normal normal normal 15px/30px FontAwesome; text-align:center; color:var(--d);
+            -webkit-font-smoothing:antialiased;
+            background:color-mix(in srgb, var(--d) 12%, #fff);
+            transition:transform .18s ease;
+        }
+        html body.admin-layout .top-nav .main-nav > li > ul.dropdown-menu > li > a:hover,
+        html body #header .top-nav .main-nav > li > ul.dropdown-menu > li > a:hover{
+            background:color-mix(in srgb, var(--d) 9%, #fff) !important; color:var(--d) !important;
+        }
+        html body :is(#header .top-nav, .top-nav) .main-nav > li > ul.dropdown-menu > li > a:hover::before{ transform:scale(1.1); }
+        html body :is(#header .top-nav, .top-nav) .main-nav > li > ul.dropdown-menu > li.active > a{ box-shadow:inset 0 0 0 1px var(--d); }
+    }
+    @media (min-width:768px) and (max-width:1599px){
+        html body.admin-layout .top-nav .main-nav > li:not(.nav-bell) > a,
+        html body #header .top-nav .main-nav > li:not(.nav-bell) > a{ margin:0 1px; padding:0 8px !important; border-radius:10px; }
+        html body.admin-layout .top-nav .main-nav > li.nav-logout > a,
+        html body #header .top-nav .main-nav > li.nav-logout > a{ padding:0 10px !important; margin-right:8px; }
+    }
+    @keyframes mtMenuIn{ from{ opacity:0; transform:translateY(8px); } to{ opacity:1; transform:none; } }
+    @media (prefers-reduced-motion:reduce){
+        html body :is(#header .top-nav, .top-nav) .main-nav *, html body :is(#header .top-nav, .top-nav) .main-nav *::before{ animation:none !important; transition:none !important; }
+    }
+</style>
+<style>
+    /* top menu: an icon per dropdown link, matched by its URL (a link with no rule gets a chevron) */
+    @media (min-width:768px){
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/email_templates"]{ --i:"\f003"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/sms_templates"]{ --i:"\f27b"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/map_icons"]{ --i:"\f041"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/device_icons"]{ --i:"\f1b9"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/sensor_icons"]{ --i:"\f0e4"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/device_expenses_types"]{ --i:"\f0d6"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/pages"]{ --i:"\f0f6"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/device_config"]{ --i:"\f011"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/apn_config"]{ --i:"\f012"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/diem_rates"]{ --i:"\f1ec"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/regions"]{ --i:"\f0ac"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/sub_regions"]{ --i:"\f0e8"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/sliders"]{ --i:"\f03e"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/companies"]{ --i:"\f0f7"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/command_templates"]{ --i:"\f120"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/checklist_template"]{ --i:"\f046"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/custom_fields/device"]{ --i:"\f022"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/custom_fields/user"]{ --i:"\f0c0"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/custom_fields/task"]{ --i:"\f0ae"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/forwards"]{ --i:"\f064"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/popups"]{ --i:"\f24d"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/secondary_credentials"]{ --i:"\f084"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/device_models"]{ --i:"\f10b"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/email_settings"]{ --i:"\f0e0"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/main_server_settings"]{ --i:"\f233"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/report_types"]{ --i:"\f080"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/billing"]{ --i:"\f007"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/billing/gateways"]{ --i:"\f09d"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/ports"]{ --i:"\f1e6"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/languages"]{ --i:"\f1ab"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/blocked_ips"]{ --i:"\f05e"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/tools"]{ --i:"\f0ad"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/plugins"]{ --i:"\f12e"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/sensor_groups"]{ --i:"\f247"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/sms_gateway"]{ --i:"\f086"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/device_plan"]{ --i:"\f073"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/external_url"]{ --i:"\f08e"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/device_type"]{ --i:"\f1b3"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/device_type_imei"]{ --i:"\f02a"; }
+        html body :is(#header .top-nav, .top-nav) .main-nav .dropdown-menu a[href*="/admin/model_change_logs"]{ --i:"\f1da"; }
+    }
+</style>
