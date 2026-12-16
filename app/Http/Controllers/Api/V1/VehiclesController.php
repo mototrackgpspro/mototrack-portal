@@ -20,7 +20,8 @@ class VehiclesController extends Controller
      *   Idling      - connected, engine ON, not moving
      *   Engine Off  - connected, engine OFF (or unknown), not moving
      *   Offline     - no data within the online timeout, or blocked
-     *   Suspended   - device disabled or its subscription expired (matches summary.suspended; the app shows it as Expired)
+     *   Suspended   - device disabled or its subscription expired (item `active` = false tells them apart; summary
+     *                 counts them as `inactive` and `suspended`, like the portal's Inactivated and Expired cards)
      */
     const STATUS_MOVING     = 'Moving';
     const STATUS_IDLING     = 'Idling';
@@ -68,17 +69,20 @@ class VehiclesController extends Controller
             'total'     => $devices->count(),
             'online'    => 0,
             'offline'   => 0,
-            'suspended' => 0,
+            'suspended' => 0, // expired (activated devices only, the portal's Expired card)
+            'inactive'  => 0, // inactivated by admin (the portal's Inactivated card)
         ];
 
         // raw status is calculated once per device and used for both the summary and the item label
         $raws = [];
 
         foreach ($devices as $device) {
-            $raw = $device->getStatus();
+            $raw = $device->getLiveStatus(); // same rule as the portal dashboard cards
             $raws[$device->id] = $raw;
 
-            if (!$device->active || $device->isExpired()) {
+            if (!$device->active) {
+                $summary['inactive']++;
+            } elseif ($device->isExpired()) {
                 $summary['suspended']++;
             } elseif (in_array($raw, [Device::STATUS_ONLINE, Device::STATUS_ENGINE, Device::STATUS_ACK])) {
                 $summary['online']++;
@@ -161,7 +165,7 @@ class VehiclesController extends Controller
 
         $labels = [];
         foreach ($pageDevices as $device) {
-            $labels[$device->id] = $this->statusLabel($device, $device->getStatus());
+            $labels[$device->id] = $this->statusLabel($device, $device->getLiveStatus());
         }
 
         $items = FractalTransformer::setSerializer(WithoutDataArraySerializer::class)

@@ -583,24 +583,7 @@ class DashboardController extends Controller
      */
     private function liveStatus($device)
     {
-        $status = $device->getStatus();
-
-        if ($status === Device::STATUS_OFFLINE && $device->traccar) {
-            $serverTime = $device->traccar->server_time;
-
-            if ($serverTime && substr($serverTime, 0, 4) !== '0000') {
-                $timeoutMinutes = (int) settings('main_settings.default_object_online_timeout');
-                if ($timeoutMinutes < 1) $timeoutMinutes = 5;
-
-                try {
-                    if (Carbon::parse($serverTime)->diffInMinutes(Carbon::now()) <= $timeoutMinutes) {
-                        $status = Device::STATUS_ONLINE;
-                    }
-                } catch (\Exception $e) {}
-            }
-        }
-
-        return $status;
+        return $device->getLiveStatus(); // same rule as the app API (GET /vehicles)
     }
 
     private function powerCuts($devices)

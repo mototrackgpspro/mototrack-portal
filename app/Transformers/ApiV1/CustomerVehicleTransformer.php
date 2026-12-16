@@ -190,6 +190,9 @@ class CustomerVehicleTransformer extends BaseTransformer {
             'status'              => $device->getStatus(),
             // MotoTrack: the app shows the red EXPIRED badge ("Suspended" also means disabled)
             'is_expired'          => $isExpired,
+            // MotoTrack: false = inactivated by admin (status is "Suspended" too); the portal counts these as
+            // Inactivated, not Expired, so the app leaves them out of its Expired tile
+            'active'              => (bool) $device->active,
             // tracker on backup battery (external power cut): the app shows the vehicle in the power cut color
             'power_cut'           => $device->isPowerCut(),
             'engine_status'       => $engineStatus,

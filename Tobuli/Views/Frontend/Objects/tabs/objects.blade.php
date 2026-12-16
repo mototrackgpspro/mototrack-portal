@@ -70,7 +70,8 @@
         @php(require_once base_path('Tobuli/Views/Frontend/Objects/partials/mt_vehicle_types.php'))
         var VEH = {!! json_encode(mt_vehicle_js_config()) !!};
         function esc(w) { return w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
-        $.each(VEH.rules, function (i, r) { r.re = new RegExp(' (' + $.map(r.words, esc).join('|') + ')(?:S|ES)? '); });
+        // plain JS: this runs while the page loads, before core.js has loaded jQuery
+        VEH.rules.forEach(function (r) { r.re = new RegExp(' (' + r.words.map(esc).join('|') + ')(?:S|ES)? '); });
         function normText(s) { return ' ' + String(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ') + ' '; }
         function matchType(text, withPlates) {
             var t = normText(text), found = null;

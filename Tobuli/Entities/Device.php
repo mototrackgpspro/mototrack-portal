@@ -748,6 +748,32 @@ class Device extends AbstractEntity implements DisplayInterface, FcmTokenableInt
         return $serverTime > $ackTime ? self::STATUS_ONLINE : self::STATUS_ACK;
     }
 
+    /**
+     * MotoTrack: getStatus(), but a device that reported to the server within the online timeout counts as online.
+     * Shared by the portal dashboard cards and the app API (GET /vehicles), so both show the same online / offline.
+     */
+    public function getLiveStatus()
+    {
+        $status = $this->getStatus();
+
+        if ($status === self::STATUS_OFFLINE && $this->traccar) {
+            $serverTime = $this->traccar->server_time;
+
+            if ($serverTime && substr($serverTime, 0, 4) !== '0000') {
+                $timeoutMinutes = (int) settings('main_settings.default_object_online_timeout');
+                if ($timeoutMinutes < 1) $timeoutMinutes = 5;
+
+                try {
+                    if (Carbon::parse($serverTime)->diffInMinutes(Carbon::now()) <= $timeoutMinutes) {
+                        $status = self::STATUS_ONLINE;
+                    }
+                } catch (\Exception $e) {}
+            }
+        }
+
+        return $status;
+    }
+
     public function getStatusAttribute() {
         return $this->getStatus();
     }
