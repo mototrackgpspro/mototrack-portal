@@ -35,6 +35,17 @@ class TrackDistance
     /** points in a row that agree with each other but not with the last good point: start again from them */
     const REANCHOR_POINTS = 3;
 
+    /** max speed (km/h) and step km treated as parked GPS drift when both ends report ignition=false */
+    const IGNITION_OFF_MAX_SPEED = 12;
+    const IGNITION_OFF_MAX_KM    = 0.1;
+
+    /** out-and-back 1-point GPS spike: A->B->C where B jumps >=40m away and snaps back within 45s */
+    const SPIKE_MIN_LEG_KM   = 0.04;
+    const SPIKE_MAX_SPAN_SEC = 45;
+    const SPIKE_MAX_NET_KM   = 0.03;
+    const SPIKE_NET_RATIO    = 0.25;
+    const SPIKE_MIN_EXTRA_KM = 0.06;
+
     /**
      * A position row (object or array with time, latitude, longitude, speed and optionally valid) as a point, or
      * null when it has no coordinates (0,0 or empty). 'valid' = it has a GPS fix (true when the row has no value).
@@ -58,16 +69,21 @@ class TrackDistance
         }
 
         $valid = !array_key_exists('valid', $row) || $row['valid'] === null || $row['valid'] === '' || (int) $row['valid'] > 0;
+        $other = (string) ($row['other'] ?? '');
 
         return [
-            'time'  => $time,
-            'ts'    => $ts,
-            'lat'   => (float) $lat,
-            'lng'   => (float) $lng,
-            'speed' => (float) ($row['speed'] ?? 0),
-            'valid' => $valid,
+            'time'     => $time,
+            'ts'       => $ts,
+            'lat'      => (float) $lat,
+            'lng'      => (float) $lng,
+            'speed'    => (float) ($row['speed'] ?? 0),
+            'valid'    => $valid,
             // tracker's hardware odometer (metres in positions.other) as km, or null
-            'odo'   => preg_match('/<odometer>\s*([0-9.]+)\s*</i', (string) ($row['other'] ?? ''), $m) ? $m[1] / 1000 : null,
+            'odo'      => preg_match('/<odometer>\s*([0-9.]+)\s*</i', $other, $m) ? $m[1] / 1000 : null,
+            // explicit ignition flag from positions.other (true/false), or null when not reported
+            'ignition' => preg_match('/<ignition>\s*(true|false|1|0)\s*</i', $other, $im)
+                ? in_array(strtolower($im[1]), ['true', '1'], true)
+                : null,
         ];
     }
 
@@ -90,6 +106,47 @@ class TrackDistance
         }
 
         return $km / ($dt / 3600) > self::MAX_KMH;
+    }
+
+    /**
+     * true when $b is a single-point out-and-back GPS spike between $a and $c
+     * (jumps >=40 m off the road and snaps back within 45 s, adding >=60 m of fake detour).
+     */
+    public static function isOutAndBackSpike(array $a, array $b, array $c): bool
+    {
+        $dtTotal = $c['ts'] - $a['ts'];
+
+        if ($dtTotal <= 0 || $dtTotal > self::SPIKE_MAX_SPAN_SEC) {
+            return false;
+        }
+
+        $ab = self::haversine($a['lat'], $a['lng'], $b['lat'], $b['lng']);
+        $bc = self::haversine($b['lat'], $b['lng'], $c['lat'], $c['lng']);
+
+        if ($ab < self::SPIKE_MIN_LEG_KM || $bc < self::SPIKE_MIN_LEG_KM) {
+            return false;
+        }
+
+        $ac = self::haversine($a['lat'], $a['lng'], $c['lat'], $c['lng']);
+        $detour = $ab + $bc;
+
+        if ($detour - $ac < self::SPIKE_MIN_EXTRA_KM) {
+            return false;
+        }
+
+        return $ac <= self::SPIKE_MAX_NET_KM || $ac < $detour * self::SPIKE_NET_RATIO;
+    }
+
+    /**
+     * true when both ends explicitly report ignition=false and the movement is small/slow parked GPS drift
+     * (real towing or unwired-ACC driving above 12 km/h or >= 100 m still counts).
+     */
+    public static function isIgnitionOffDrift(array $a, array $b, float $km): bool
+    {
+        return ($a['ignition'] ?? null) === false
+            && ($b['ignition'] ?? null) === false
+            && max($a['speed'], $b['speed']) <= self::IGNITION_OFF_MAX_SPEED
+            && $km < self::IGNITION_OFF_MAX_KM;
     }
 
     /** [driving km, gap km] of the step from point $a to point $b ([0, 0] for a GPS jump) */
@@ -119,6 +176,10 @@ class TrackDistance
             return [0.0, $km];
         }
 
+        if (self::isIgnitionOffDrift($a, $b, $km)) {
+            return [0.0, 0.0];
+        }
+
         if (round($a['speed']) > self::MOVE_SPEED || round($b['speed']) > self::MOVE_SPEED) {
             return [$km, 0.0];
         }
@@ -128,16 +189,48 @@ class TrackDistance
 
     /**
      * Km per hour of the points (already in time order). $previous = the last point before them (or null).
-     * Returns ['Y-m-d H:00:00' => ['drive' => km, 'gap' => km, 'points' => n], ...] in stored (Bangladesh) time.
+     * Returns ['Y-m-d H:00:00' => ['drive' => km, 'gap' => km, 'points' => n, 'ignored_jumps' => n,
+     * 'ignored_jumps_km' => km, 'ignored_parked_km' => km], ...] in stored (Bangladesh) time.
      * 'points' counts every point with coordinates (also the ones without a GPS fix), so hours that only have
      * "no GPS" points are still listed (with 0 km).
      */
     public static function hourly(iterable $rows, $previous = null): array
     {
         $hours = [];
-        $prev = $previous ? self::usable($previous) : null;   // the last good point: the next step starts here
-        $pending = null;                                       // the last point refused as a jump
+        $prev = $previous ? self::usable($previous) : null;   // the last committed good point
+        $buffered = null;                                      // 1-point lookahead to detect out-and-back spikes
+        $pending = null;                                       // the last point refused as a >150 km/h jump
         $pendingRun = 0;                                       // refused points in a row that agree with each other
+
+        $ensureHour = function (string $time) use (&$hours): string {
+            $hour = substr($time, 0, 13) . ':00:00';
+            if (!isset($hours[$hour])) {
+                $hours[$hour] = [
+                    'drive'             => 0.0,
+                    'gap'               => 0.0,
+                    'points'            => 0,
+                    'ignored_jumps'     => 0,
+                    'ignored_jumps_km'  => 0.0,
+                    'ignored_parked_km' => 0.0,
+                ];
+            }
+            return $hour;
+        };
+
+        $commit = function (array $a, array $b) use (&$hours, $ensureHour): void {
+            $hour = $ensureHour($b['time']);
+            list($drive, $gap) = self::step($a, $b);
+            $hours[$hour]['drive'] += $drive;
+            $hours[$hour]['gap']   += $gap;
+
+            if ($drive == 0.0 && $gap == 0.0) {
+                $dt = $b['ts'] - $a['ts'];
+                $km = self::haversine($a['lat'], $a['lng'], $b['lat'], $b['lng']);
+                if ($dt <= self::GAP_SECONDS && $km > 0.0) {
+                    $hours[$hour]['ignored_parked_km'] += $km;
+                }
+            }
+        };
 
         foreach ($rows as $row) {
             $p = self::point($row);
@@ -146,12 +239,7 @@ class TrackDistance
                 continue;
             }
 
-            $hour = substr($p['time'], 0, 13) . ':00:00';
-
-            if (!isset($hours[$hour])) {
-                $hours[$hour] = ['drive' => 0.0, 'gap' => 0.0, 'points' => 0];
-            }
-
+            $hour = $ensureHour($p['time']);
             $hours[$hour]['points']++;
 
             if (!$p['valid']) {
@@ -163,12 +251,21 @@ class TrackDistance
                 continue;
             }
 
-            if (self::isJump($prev, $p)) {
+            $anchor = $buffered ?: $prev;
+
+            if (self::isJump($anchor, $p)) {
+                $hours[$hour]['ignored_jumps']++;
+                $hours[$hour]['ignored_jumps_km'] += self::haversine($anchor['lat'], $anchor['lng'], $p['lat'], $p['lng']);
+
                 $pendingRun = ($pending && !self::isJump($pending, $p)) ? $pendingRun + 1 : 1;
                 $pending = $p;
 
                 if ($pendingRun >= self::REANCHOR_POINTS) {
                     // the points agree with each other: the last good point was the wrong one
+                    if ($buffered) {
+                        $commit($prev, $buffered);
+                        $buffered = null;
+                    }
                     $prev = $p;
                     $pending = null;
                     $pendingRun = 0;
@@ -177,16 +274,83 @@ class TrackDistance
                 continue;
             }
 
-            list($drive, $gap) = self::step($prev, $p);
-            $hours[$hour]['drive'] += $drive;
-            $hours[$hour]['gap']   += $gap;
-
-            $prev = $p;
             $pending = null;
             $pendingRun = 0;
+
+            if (!$buffered) {
+                $buffered = $p;
+                continue;
+            }
+
+            if (self::isOutAndBackSpike($prev, $buffered, $p)) {
+                $spikeHour = $ensureHour($buffered['time']);
+                $ab = self::haversine($prev['lat'], $prev['lng'], $buffered['lat'], $buffered['lng']);
+                $bc = self::haversine($buffered['lat'], $buffered['lng'], $p['lat'], $p['lng']);
+                $ac = self::haversine($prev['lat'], $prev['lng'], $p['lat'], $p['lng']);
+                $hours[$spikeHour]['ignored_jumps']++;
+                $hours[$spikeHour]['ignored_jumps_km'] += max(0.0, $ab + $bc - $ac);
+                // drop $buffered; keep $p as the new lookahead from $prev
+                $buffered = $p;
+                continue;
+            }
+
+            $commit($prev, $buffered);
+            $prev = $buffered;
+            $buffered = $p;
+        }
+
+        if ($prev && $buffered) {
+            $commit($prev, $buffered);
         }
 
         return $hours;
+    }
+
+    /**
+     * Distance breakdown for a track: driving km, GPS gap km, ignored jumps/spikes, ignored parked drift,
+     * and the tracker's own hardware <odometer> delta (when reported).
+     */
+    public static function summarize(iterable $rows, $previous = null): array
+    {
+        $firstOdo = null;
+        $lastOdo = null;
+        $buffered = [];
+
+        foreach ($rows as $row) {
+            $buffered[] = $row;
+            $p = self::usable($row);
+            if ($p && $p['odo'] !== null) {
+                if ($firstOdo === null) {
+                    $firstOdo = $p['odo'];
+                }
+                $lastOdo = $p['odo'];
+            }
+        }
+
+        $hours = self::hourly($buffered, $previous);
+        $out = [
+            'drive'             => 0.0,
+            'gap'               => 0.0,
+            'total'             => 0.0,
+            'ignored_jumps'     => 0,
+            'ignored_jumps_km'  => 0.0,
+            'ignored_parked_km' => 0.0,
+            'odo_km'            => ($firstOdo !== null && $lastOdo !== null && $lastOdo >= $firstOdo)
+                ? round($lastOdo - $firstOdo, 3)
+                : null,
+        ];
+
+        foreach ($hours as $h) {
+            $out['drive']             += $h['drive'];
+            $out['gap']               += $h['gap'];
+            $out['ignored_jumps']     += $h['ignored_jumps'];
+            $out['ignored_jumps_km']  += $h['ignored_jumps_km'];
+            $out['ignored_parked_km'] += $h['ignored_parked_km'];
+        }
+
+        $out['total'] = $out['drive'] + $out['gap'];
+
+        return $out;
     }
 
     /** Straight-line km between two coordinates (same formula as the Playback page). */

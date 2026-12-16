@@ -143,4 +143,39 @@ class TrackDistanceTest extends TestCase
 
         $this->assertSame(0.0, $this->total($hours));
     }
+
+    public function test_ignition_off_low_speed_drift_is_not_counted_but_towing_is()
+    {
+        // Parked with ignition=false, noisy 6 km/h point 30 m away -> ignored
+        $parked = TrackDistance::hourly([
+            $this->row('2026-12-06 10:00:00', 23.8000, 90.4000, 0) + ['other' => '<info><ignition>false</ignition></info>'],
+            $this->row('2026-12-06 10:00:20', 23.8003, 90.4000, 6) + ['other' => '<info><ignition>false</ignition></info>'],
+            $this->row('2026-12-06 10:00:40', 23.8000, 90.4000, 0) + ['other' => '<info><ignition>false</ignition></info>'],
+        ]);
+        $this->assertSame(0.0, $this->total($parked));
+        $this->assertGreaterThan(0.05, $parked['2026-12-06 10:00:00']['ignored_parked_km']);
+
+        // Being towed (or unwired ACC) at 35 km/h with ignition=false -> still counted
+        $towed = TrackDistance::hourly([
+            $this->row('2026-12-06 10:00:00', 23.8000, 90.4000, 35) + ['other' => '<info><ignition>false</ignition></info>'],
+            $this->row('2026-12-06 10:01:30', 23.8090, 90.4000, 35) + ['other' => '<info><ignition>false</ignition></info>'],
+        ]);
+        $this->assertEqualsWithDelta(1.0, $this->total($towed), 0.05);
+    }
+
+    public function test_out_and_back_gps_spike_is_ignored()
+    {
+        // Point B jumps ~111 m sideways in 10 s (40 km/h, under 150 km/h) and snaps straight back in 10 s
+        $summary = TrackDistance::summarize([
+            $this->row('2026-12-06 10:00:00', 23.8000, 90.4000, 20),
+            $this->row('2026-12-06 10:00:10', 23.8010, 90.4000, 30),   // 111 m spike out
+            $this->row('2026-12-06 10:00:20', 23.8001, 90.4000, 20),   // back to ~11 m from A
+            $this->row('2026-12-06 10:01:50', 23.8091, 90.4000, 40),   // real 1 km drive
+        ]);
+
+        // Before: 0.111 + 0.100 + 1.000 = ~1.21 km. After: 0.011 + 1.000 = ~1.01 km.
+        $this->assertEqualsWithDelta(1.01, $summary['total'], 0.03);
+        $this->assertSame(1, $summary['ignored_jumps']);
+        $this->assertGreaterThan(0.18, $summary['ignored_jumps_km']);
+    }
 }

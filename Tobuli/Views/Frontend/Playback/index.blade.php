@@ -753,6 +753,7 @@
         if (SERVER_DIST) { dist = Math.max(0, SERVER_DIST.km - SERVER_DIST.gap); gapDist = SERVER_DIST.gap; }
 
         $('#stDist').text(km(dist + gapDist));
+        $('#stDist').closest('.pb-stat').attr('title', 'Driving: ' + km(dist) + (PB_HIDE_GAPS ? '' : ' | GPS gaps: ' + km(gapDist)));
         $('#stDistNote').text(PB_HIDE_GAPS ? 'Total distance' : (gapDist > 0 ? 'Incl. ' + km(gapDist) + ' in GPS gaps' : 'Includes GPS gaps'));
         $('#stDrive').text(dur(drive));
         $('#stStop').text(dur(stop + park));
