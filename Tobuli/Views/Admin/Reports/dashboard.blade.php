@@ -858,7 +858,29 @@
                     if (!el) return;
                     var options = { responsive: true, maintainAspectRatio: false, animation: anim, plugins: { legend: legend } };
                     for (var k in extra) options[k] = extra[k];
-                    new Chart(el, { type: type, data: { labels: labels, datasets: datasets }, options: options });
+                    var plugins = [];
+                    if (type === 'doughnut') {
+                        var sum = datasets[0].data.reduce(function (a, v) { return a + (+v || 0); }, 0);
+                        var pct = function (v) {
+                            var p = sum ? v / sum * 100 : 0;
+                            return p > 0 && p < 1 ? '<1%' : Math.round(p) + '%';
+                        };
+                        labels = labels.map(function (l, i) { return l + ' (' + pct(datasets[0].data[i]) + ')'; });
+                        plugins.push({ id: 'slicePct', afterDatasetsDraw: function (chart) {
+                            var c = chart.ctx;
+                            c.save();
+                            c.font = '700 11px sans-serif'; c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+                            chart.getDatasetMeta(0).data.forEach(function (arc, i) {
+                                var v = datasets[0].data[i];
+                                // thin slices have no room for text; their % is in the legend
+                                if (!sum || v / sum < .05 || !chart.getDataVisibility(i)) return;
+                                var p = arc.tooltipPosition();
+                                c.fillText(pct(v), p.x, p.y);
+                            });
+                            c.restore();
+                        } });
+                    }
+                    new Chart(el, { type: type, data: { labels: labels, datasets: datasets }, options: options, plugins: plugins });
                 };
                 var ring = function (data, colors) {
                     return [{ data: data, backgroundColor: colors, borderWidth: 3, borderColor: '#fff', borderRadius: 6, hoverOffset: 10 }];
