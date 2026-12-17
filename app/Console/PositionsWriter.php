@@ -284,7 +284,8 @@ class PositionsWriter
             \Illuminate\Support\Facades\Cache::put($lastKey, $time, 86400);
         }
 
-        foreach ([6, -6] as $hours) {
+        // Check +6/+8 behind, and any whole-hour future timezone offset (-1 to -12, e.g. GMT+8 China time or GMT+6)
+        foreach ([6, 8, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12] as $hours) {
             if ($isNewFix && abs($gap - $hours * 3600) <= 900) {
                 if ((int) \Illuminate\Support\Facades\Cache::get($key, 0) !== $hours) {
                     \Illuminate\Support\Facades\Cache::forever($key, $hours);

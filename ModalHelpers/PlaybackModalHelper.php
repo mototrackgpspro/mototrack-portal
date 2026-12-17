@@ -150,6 +150,34 @@ class PlaybackModalHelper extends ModalHelper
             });
         }
 
+        // MotoTrack: if the vehicle never drove in this period (every point <= 3 km/h and every step < 200 m),
+        // collapse stationary jitter points to the latest location so Playback does not draw a fake straight line.
+        if (count($points) > 1) {
+            $hasRealMove = false;
+            $prevPt = null;
+            foreach ($points as $pt) {
+                if ($pt['speed'] > \Tobuli\Services\TrackDistance::MOVE_SPEED) {
+                    $hasRealMove = true;
+                    break;
+                }
+                if ($prevPt && \Tobuli\Services\TrackDistance::haversine((float) $prevPt['lat'], (float) $prevPt['lng'], (float) $pt['lat'], (float) $pt['lng']) >= \Tobuli\Services\TrackDistance::GAP_MOVE_KM) {
+                    $hasRealMove = true;
+                    break;
+                }
+                $prevPt = $pt;
+            }
+            if (!$hasRealMove) {
+                $lastPt = end($points);
+                $points = [$lastPt];
+                $bounds = [
+                    'min_lat' => (float) $lastPt['lat'],
+                    'max_lat' => (float) $lastPt['lat'],
+                    'min_lng' => (float) $lastPt['lng'],
+                    'max_lng' => (float) $lastPt['lng'],
+                ];
+            }
+        }
+
         // MotoTrack: the last point before the range - the Playback page measures the first point from it, the same as
         // the reports and the app (Tobuli\Services\TrackDistance), so a drive while the tracker was offline is counted
         $previous = null;
@@ -173,9 +201,8 @@ class PlaybackModalHelper extends ModalHelper
         }
 
         // MotoTrack: the period's km from EVERY point, by the same rules and the same numbers as the reports and the app
-        // (Tobuli\Services\DeviceDistance). A long period sends Playback only every n-th point (see $stride), and the
-        // km measured between thinned-out points came out too low. Null when the tracker's clock runs ahead (the
-        // page then measures its own points, which are put back at their true time).
+        // (Tobuli\Services\DeviceDistance). When the tracker's clock ran ahead, compute from the corrected points so
+        // the mobile app and web never show stale unshifted km.
         $distance = null;
 
         if ($aheadSeconds <= 0) {
@@ -184,6 +211,18 @@ class PlaybackModalHelper extends ModalHelper
             } catch (\Throwable $e) {
                 $distance = null;
             }
+        } else {
+            $shiftedRows = array_map(function ($pt) {
+                return [
+                    'time'      => date('Y-m-d H:i:s', $pt['utc_timestamp']),
+                    'latitude'  => $pt['lat'],
+                    'longitude' => $pt['lng'],
+                    'speed'     => $pt['speed'],
+                    'valid'     => $pt['valid'] ? 1 : 0,
+                ];
+            }, $points);
+            $s = \Tobuli\Services\TrackDistance::summarize($shiftedRows);
+            $distance = ['km' => round($s['total'], 2), 'gap_km' => round($s['gap'], 2)];
         }
 
         $count = count($points);
