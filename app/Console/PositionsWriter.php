@@ -14,6 +14,7 @@ use Tobuli\Entities\DeviceSensor;
 use Tobuli\Entities\TraccarPosition as Position;
 use Tobuli\Helpers\Alerts\Check\Checker;
 use Tobuli\Services\EventWriteService;
+use Tobuli\Services\ParkedLocationHold;
 
 class PositionsWriter
 {
@@ -51,6 +52,9 @@ class PositionsWriter
     protected $overwrite_invalid = null;
 
     protected $eventWriteService = null;
+
+    /** MotoTrack: ParkedLocationHold state; null = not loaded, false = not switched on for this device */
+    protected $parked = null;
 
     public function __construct($device, $debug = false)
     {
@@ -95,6 +99,9 @@ class PositionsWriter
         $p = 0;
         $n = 0;
         $start = microtime(true);
+
+        if ($this->device->traccar)
+            $this->parked = $this->loadParking();
 
         foreach($this->stack->getKeyDataList($key) as $data) {
             $s = microtime(true);
@@ -622,8 +629,14 @@ class PositionsWriter
 
         if ( ! $this->isHistory())
         {
-            if ($this->position->isValid()) {
+            $this->trackParking($this->position);
+
+            // the trail must not grow towards GPS drift while the location is held
+            if ($this->position->isValid() && empty($this->parked['hold'])) {
                 $this->setTraccarDevicePosition($this->position);
+            } elseif ($this->position->isValid()) {
+                $this->device->traccar->lastValidLatitude = $this->position->latitude;
+                $this->device->traccar->lastValidLongitude = $this->position->longitude;
             }
 
             $this->setTraccarDeviceData($this->position);
@@ -887,6 +900,51 @@ class PositionsWriter
         $this->device->traccar->latest_positions = implode(';', array_slice($latest_positions, 0, 15));
     }
 
+    protected function trackParking($position)
+    {
+        if ($this->parked === null)
+            $this->parked = $this->loadParking();
+
+        if ($this->parked === false)
+            return;
+
+        $sensor = $this->device->getEngineSensor();
+        if ( ! $sensor)
+            return;
+
+        $engine = $sensor->getValue($position->other, false);
+
+        if ( ! $position->isValid() && $engine !== false)
+            return;
+
+        list($this->parked) = ParkedLocationHold::step($this->parked, [
+            'lat'   => (float) $position->latitude,
+            'lng'   => (float) $position->longitude,
+            'speed' => (float) $position->speed,
+            'time'  => strtotime($position->time),
+        ], $engine, $this->device->min_moving_speed);
+    }
+
+    protected function loadParking()
+    {
+        $clean = function($value) { return strtolower(preg_replace('/\s+/', '', (string) $value)); };
+        $enabled = array_filter(array_map($clean, explode(',', (string) config('parked_hold.devices'))));
+        $own = [$clean($this->device->id), $clean($this->device->name), $clean($this->device->plate_number), 'all'];
+
+        if ( ! array_intersect($enabled, $own))
+            return false;
+
+        $state = Cache::get('mt.parked_hold.' . $this->device->id, []);
+
+        // the database holds the shown spot; processing must go on from the real GPS point
+        if ( ! empty($state['hold']) && isset($state['real'])) {
+            $this->device->traccar->lastValidLatitude = $state['real'][0];
+            $this->device->traccar->lastValidLongitude = $state['real'][1];
+        }
+
+        return $state;
+    }
+
     protected function setTraccarDeviceData($position)
     {
         // MotoTrack: a packet without a GPS fix (login / heartbeat) must not set the GPS time of a device that has
@@ -1085,7 +1143,21 @@ class PositionsWriter
             $sensor->save();
         }
 
+        $real = null;
+
         if ($this->device->traccar) {
+            if (is_array($this->parked)) {
+                $traccar = $this->device->traccar;
+                $this->parked['real'] = [$traccar->lastValidLatitude, $traccar->lastValidLongitude];
+                Cache::forever('mt.parked_hold.' . $this->device->id, $this->parked);
+
+                if ( ! empty($this->parked['hold'])) {
+                    $real = $this->parked['real'];
+                    $traccar->lastValidLatitude = $this->parked['hold']['lat'];
+                    $traccar->lastValidLongitude = $this->parked['hold']['lng'];
+                }
+            }
+
             $positionChanged = $this->device->traccar->isDirty(['lastValidLatitude', 'lastValidLongitude']);
             $engineChanged = $this->device->traccar->isDirty(['engine_changed_at']);
             // MotoTrack: every new report of a connected vehicle goes to the app live, whatever it is doing (moving,
@@ -1112,6 +1184,11 @@ class PositionsWriter
         }
 
         $this->device->save();
+
+        if ($real) {
+            $this->device->traccar->lastValidLatitude = $real[0];
+            $this->device->traccar->lastValidLongitude = $real[1];
+        }
 
         $end = microtime(true);
 

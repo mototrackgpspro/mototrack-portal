@@ -90,6 +90,16 @@
                     <label>{{ trans('Search') }}</label>
                     {!! Form::text('search_phrase', request('search_phrase'), ['class' => 'form-control', 'placeholder' => trans('admin.search_it'), 'data-filter' => 'true']) !!}
                 </div>
+                <div class="form-group">
+                    <label>{{ trans('Status') }}</label>
+                    <select name="filter_live" class="form-control" data-filter="true">
+                        <option value="">{{ trans('admin.all_statuses') }}</option>
+                        <option value="online" {{ request('filter_live') == 'online' ? 'selected' : '' }}>Online</option>
+                        <option value="offline" {{ request('filter_live') == 'offline' ? 'selected' : '' }}>Offline</option>
+                        <option value="expired" {{ request('filter_live') == 'expired' ? 'selected' : '' }}>Expired</option>
+                        <option value="inactive" {{ request('filter_live') == 'inactive' ? 'selected' : '' }}>Inactive</option>
+                    </select>
+                </div>
                 @if (Auth::user()->can('view', new \Tobuli\Entities\Device(), 'expiration_date'))
                 <div class="form-group">
                     <label>{{ trans('admin.plan_status') }}</label>

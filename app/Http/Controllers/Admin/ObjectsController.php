@@ -139,6 +139,33 @@ class ObjectsController extends BaseController
             }
         }
 
+        // MotoTrack: live status, counted exactly like the dashboard cards (DashboardController::buildStatusData):
+        // Inactive = active 0; Expired = active and isExpired(); Online / Offline only for active, NOT expired
+        // devices, by Device::getLiveStatus() (blocked counts as offline).
+        if (!empty($input['filter_live']) && in_array($input['filter_live'], ['online', 'offline', 'expired', 'inactive'], true)) {
+            if ($input['filter_live'] === 'inactive') {
+                $query->where('devices.active', 0);
+            } else {
+                $live = $input['filter_live'];
+                $ids = $this->user->accessibleDevices()->where('devices.active', 1)->with(['traccar', 'sensors'])->get()
+                    ->filter(function ($device) use ($live) {
+                        if ($device->isExpired()) {
+                            return $live === 'expired';
+                        }
+                        if ($live === 'expired') {
+                            return false;
+                        }
+                        $status = $device->getLiveStatus();
+                        $isOffline = $status === \Tobuli\Entities\Device::STATUS_OFFLINE || $status === \Tobuli\Entities\Device::STATUS_BLOCKED;
+
+                        return $live === 'offline' ? $isOffline : !$isOffline;
+                    })
+                    ->pluck('id')->all();
+
+                $query->whereIn('devices.id', $ids ?: [0]);
+            }
+        }
+
         if (!empty($input['filter_expiry_from'])) {
             $query->where('devices.expiration_date', '>=', $input['filter_expiry_from'] . ' 00:00:00');
         }
@@ -320,7 +347,7 @@ class ObjectsController extends BaseController
 
         // MotoTrack: export only the vehicles the list shows - the same search and filters (plan status, expiry
         // dates, user, plate, activated) as the Devices table, through the same filteredQuery()
-        $filterKeys = ['search_phrase', 'filter_active', 'filter_plate', 'filter_status',
+        $filterKeys = ['search_phrase', 'filter_active', 'filter_live', 'filter_plate', 'filter_status',
                        'filter_expiry_from', 'filter_expiry_to', 'filter_user'];
         $filters = array_filter(request()->only($filterKeys), function ($value) {
             return $value !== null && $value !== '';

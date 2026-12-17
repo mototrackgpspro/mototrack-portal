@@ -460,7 +460,7 @@
                 <div class="card-value" data-count>{{ $inactivated }}</div>
                 <div class="card-bar"><span data-w="{{ $__pct($inactivated) }}"></span></div>
             </a>
-            <a class="dash-card card-expired" href="{{ $__link(['filter_status' => 'expired']) }}" title="View expired vehicles">
+            <a class="dash-card card-expired" href="{{ $__link(['filter_live' => 'expired']) }}" title="View expired vehicles">
                 <div class="card-top"><span class="card-icon"><i class="fa fa-ban"></i></span><span class="card-pct">{{ $__pct($expired) }}%</span></div>
                 <div class="card-label">Expired</div>
                 <div class="card-value" data-count>{{ $expired }}</div>
@@ -472,13 +472,17 @@
                 <div class="card-value" data-count>{{ $expiringSoon }}</div>
                 <div class="card-sub">within 7 days</div>
             </a>
-            <a class="dash-card card-online" href="{{ $__mapUrl }}" title="Open live map">
+            <a class="dash-card card-online" href="{{ $__objUrl ? $__link(['filter_live' => 'online']) : $__mapUrl }}" title="{{ $__objUrl ? 'View online vehicles' : 'Open live map' }}">
                 <div class="card-top"><span class="card-icon"><i class="fa fa-signal"></i></span><span class="card-pct">{{ $__pct($online) }}%</span></div>
                 <div class="card-label">Online</div>
                 <div class="card-value" data-count>{{ $online }}</div>
                 <div class="card-bar"><span data-w="{{ $__pct($online) }}"></span></div>
             </a>
+            @if ($__objUrl)
+            <a class="dash-card card-offline" href="{{ $__link(['filter_live' => 'offline']) }}" title="View offline vehicles">
+            @else
             <a class="dash-card card-offline" href="#offlineList" data-offline-open title="Show offline vehicles">
+            @endif
                 <div class="card-top"><span class="card-icon"><i class="fa fa-power-off"></i></span><span class="card-pct">{{ $__pct($offline) }}%</span></div>
                 <div class="card-label">Offline</div>
                 <div class="card-value" data-count>{{ $offline }}</div>
