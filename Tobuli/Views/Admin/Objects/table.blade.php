@@ -122,7 +122,9 @@
                         <div style="font-size:11px;line-height:1.2;margin-top:3px;color:{{ $__expired ? '#dc2626' : '#6b7280' }};">{{ $__expired ? 'Expired' : (['online' => 'Moving', 'ack' => 'Online', 'engine' => 'Idling', 'offline' => 'Offline'][$__st] ?? trans("global.{$__st}")) }}</div>
                     </td>
                     <td>
-                        {{ $item->server_time ? (substr($item->server_time, 0, 4) == '0000' ? '-' : Formatter::time()->format($item->server_time)) : trans('front.not_connected') }}
+                        {{-- MotoTrack (admin list): the raw last connection, also for expired devices (the server_time accessor hides it for them) --}}
+                        @php $__lastConn = $item->getServerTime(); @endphp
+                        {{ $__lastConn ? (substr($__lastConn, 0, 4) == '0000' ? '-' : Formatter::time()->format($__lastConn)) : trans('front.not_connected') }}
                     </td>
                     @if (Auth::user()->can('view', $item, 'expiration_date'))
                         <td>
