@@ -46,6 +46,12 @@ class TrackDistance
     const SPIKE_NET_RATIO    = 0.25;
     const SPIKE_MIN_EXTRA_KM = 0.06;
 
+    /** low-speed micro-jitter threshold (5 m at <= 8 km/h) and hardware odometer step sanity bounds */
+    const MICRO_JITTER_KM        = 0.005;
+    const MICRO_JITTER_MAX_SPEED = 8;
+    const STEP_ODO_MIN_FACTOR    = 0.80;
+    const STEP_ODO_ZERO_MAX_KM   = 0.05;
+
     /**
      * A position row (object or array with time, latitude, longitude, speed and optionally valid) as a point, or
      * null when it has no coordinates (0,0 or empty). 'valid' = it has a GPS fix (true when the row has no value).
@@ -181,6 +187,24 @@ class TrackDistance
         }
 
         if (round($a['speed']) > self::MOVE_SPEED || round($b['speed']) > self::MOVE_SPEED) {
+            if ($km < self::MICRO_JITTER_KM && max($a['speed'], $b['speed']) <= self::MICRO_JITTER_MAX_SPEED) {
+                return [0.0, 0.0];
+            }
+
+            // Use the tracker's Kalman-filtered hardware <odometer> delta when believable and <= Haversine,
+            // eliminating lateral GPS zig-zag overcounting without ever exceeding the odometer.
+            if (isset($a['odo'], $b['odo'])) {
+                $odo = $b['odo'] - $a['odo'];
+
+                if ($odo == 0.0 && $km < self::STEP_ODO_ZERO_MAX_KM) {
+                    return [0.0, 0.0];
+                }
+
+                if ($odo > 0 && $odo <= $km && $odo >= $km * self::STEP_ODO_MIN_FACTOR) {
+                    return [$odo, 0.0];
+                }
+            }
+
             return [$km, 0.0];
         }
 

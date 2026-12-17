@@ -178,4 +178,28 @@ class TrackDistanceTest extends TestCase
         $this->assertSame(1, $summary['ignored_jumps']);
         $this->assertGreaterThan(0.18, $summary['ignored_jumps_km']);
     }
+
+    public function test_driving_step_uses_believable_hardware_odometer_never_exceeding_it()
+    {
+        // Haversine between 23.800 and 23.809 is ~1.001 km; hardware odometer reports 0.995 km (-0.6%)
+        $hours = TrackDistance::hourly([
+            $this->row('2026-12-06 10:00:00', 23.800, 90.400, 40) + ['other' => '<info><odometer>1000000</odometer></info>'],
+            $this->row('2026-12-06 10:01:30', 23.809, 90.400, 40) + ['other' => '<info><odometer>1000995</odometer></info>'],
+        ]);
+        $this->assertEqualsWithDelta(0.995, $this->total($hours), 0.001);
+
+        // If hardware odometer resets (negative delta) or jumps above Haversine, fall back cleanly to Haversine
+        $reset = TrackDistance::hourly([
+            $this->row('2026-12-06 10:00:00', 23.800, 90.400, 40) + ['other' => '<info><odometer>1000000</odometer></info>'],
+            $this->row('2026-12-06 10:01:30', 23.809, 90.400, 40) + ['other' => '<info><odometer>0</odometer></info>'],
+        ]);
+        $this->assertEqualsWithDelta(1.00, $this->total($reset), 0.02);
+
+        // Hardware odometer unchanged (0 m) on a small <50 m noisy step -> 0 km
+        $jitter = TrackDistance::hourly([
+            $this->row('2026-12-06 10:00:00', 23.8000, 90.4000, 5) + ['other' => '<info><odometer>1000000</odometer></info>'],
+            $this->row('2026-12-06 10:00:10', 23.8002, 90.4000, 5) + ['other' => '<info><odometer>1000000</odometer></info>'],
+        ]);
+        $this->assertSame(0.0, $this->total($jitter));
+    }
 }
