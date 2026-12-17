@@ -99,15 +99,27 @@
                         {{ $item->protocol }}
                     </td>
                     <td style="text-align: center">
+                        @php
+                            // MotoTrack (admin list only): an expired device is labelled Expired, its dot keeps the colour of
+                            // its real connection - the status worked out on an unsaved copy without the expiry date
+                            $__expired = $item->active && $item->isExpired();
+                            if ($__expired) {
+                                $__copy = clone $item;
+                                $__copy->expiration_date = null;
+                                $__st = $__copy->getLiveStatus();
+                            } else {
+                                $__st = $item->getStatus();
+                            }
+                        @endphp
                         <span
                                 class="device-status"
-                                style="background-color: {{ $item->getStatusColor() }}"
+                                style="background-color: {{ $item->getStatusColor($__st) }}"
                                 data-toggle="tooltip"
-                                title="{{ trans("global.{$item->getStatus()}") }}">
+                                title="{{ $__expired ? 'Expired' : trans("global.{$__st}") }}">
                         </span>
                         {{-- MotoTrack: the status in words too - devices can have their own colours, so a colour alone is ambiguous --}}
                         {{-- MotoTrack: words by colour - green = Moving, red = Online, yellow = Idling, black = Offline --}}
-                        <div style="font-size:11px;line-height:1.2;margin-top:3px;color:#6b7280;">{{ ['online' => 'Moving', 'ack' => 'Online', 'engine' => 'Idling', 'offline' => 'Offline'][$item->getStatus()] ?? trans("global.{$item->getStatus()}") }}</div>
+                        <div style="font-size:11px;line-height:1.2;margin-top:3px;color:{{ $__expired ? '#dc2626' : '#6b7280' }};">{{ $__expired ? 'Expired' : (['online' => 'Moving', 'ack' => 'Online', 'engine' => 'Idling', 'offline' => 'Offline'][$__st] ?? trans("global.{$__st}")) }}</div>
                     </td>
                     <td>
                         {{ $item->server_time ? (substr($item->server_time, 0, 4) == '0000' ? '-' : Formatter::time()->format($item->server_time)) : trans('front.not_connected') }}
