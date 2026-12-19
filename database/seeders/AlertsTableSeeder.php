@@ -27,15 +27,28 @@ class AlertsTableSeeder extends Seeder
 {
     /**
      * Built-in alerts. data keys are the alert "properties" (see Tobuli\Entities\Alert).
+     * Only Ignition On/Off and Overspeed are ON by default; the rest are created OFF so customers
+     * can enable them anytime from the app's Alarm Settings (Geofence, Device Expiry, and Bill
+     * Payments are handled separately and remain ON).
      */
     private const BUILTIN_ALERTS = [
-        ['name' => 'Ignition On/Off',      'type' => 'ignition',         'data' => []], // no "state" = both ON and OFF
-        ['name' => 'Overspeed 80 km/h',    'type' => 'overspeed',        'data' => ['overspeed' => 80]],
-        ['name' => 'Stop Duration 10 min', 'type' => 'stop_duration',    'data' => ['stop_duration' => 10]],
-        ['name' => 'Offline 30 min',       'type' => 'offline_duration', 'data' => ['offline_duration' => 30]],
-        ['name' => 'Idle 15 min',          'type' => 'idle_duration',    'data' => ['idle_duration' => 15]],
-        ['name' => 'Move Duration 60 min', 'type' => 'move_duration',    'data' => ['move_duration' => 60]],
-        ['name' => 'SOS',                  'type' => 'sos',              'data' => []],
+        ['name' => 'Ignition On/Off',      'type' => 'ignition',         'data' => [], 'active' => 1], // no "state" = both ON and OFF
+        ['name' => 'Overspeed 80 km/h',    'type' => 'overspeed',        'data' => ['overspeed' => 80], 'active' => 1],
+        ['name' => 'Stop Duration 10 min', 'type' => 'stop_duration',    'data' => ['stop_duration' => 10], 'active' => 0],
+        ['name' => 'Offline 30 min',       'type' => 'offline_duration', 'data' => ['offline_duration' => 30], 'active' => 0],
+        ['name' => 'Idle 15 min',          'type' => 'idle_duration',    'data' => ['idle_duration' => 15], 'active' => 0],
+        ['name' => 'Move Duration 60 min', 'type' => 'move_duration',    'data' => ['move_duration' => 60], 'active' => 0],
+        ['name' => 'SOS',                  'type' => 'sos',              'data' => [], 'active' => 0],
+    ];
+
+    /**
+     * Global custom events that are ON by default (Power Cut).
+     * All other global custom events are provisioned OFF so customers can toggle them ON in the app.
+     */
+    private const DEFAULT_ON_CUSTOM_EVENTS = [
+        'Power Cut Alarm',
+        'Vehicle Power Disconnected',
+        'External Power Disconnected',
     ];
 
     /**
@@ -143,11 +156,13 @@ class AlertsTableSeeder extends Seeder
                 return;
             }
 
+            $defaultActive = (int) ($definition['active'] ?? 0);
+
             $alert = Alert::create([
                 'user_id'       => $userId,
                 'type'          => $definition['type'],
                 'name'          => $definition['name'],
-                'active'        => 1,
+                'active'        => $defaultActive,
                 'notifications' => $this->notifications(),
                 'data'          => $definition['data'],
             ]);
@@ -155,7 +170,7 @@ class AlertsTableSeeder extends Seeder
             $alertId = $alert->id;
             $this->stats['created']++;
         } elseif ($this->updateExisting) {
-            $this->updateAlert($alertId, $definition['data']);
+            $this->updateAlert($alertId, $definition['data'], (int) ($definition['active'] ?? 0));
         }
 
         $this->attachDevices($alertId, $deviceIds);
@@ -171,12 +186,14 @@ class AlertsTableSeeder extends Seeder
             ->where('alert_event_pivot.event_id', $customEvent->id)
             ->value('alerts.id');
 
+        $defaultActive = in_array($customEvent->message, self::DEFAULT_ON_CUSTOM_EVENTS, true) ? 1 : 0;
+
         if (!$alertId) {
             $alert = Alert::create([
                 'user_id'       => $userId,
                 'type'          => 'custom',
                 'name'          => $customEvent->message,
-                'active'        => 1,
+                'active'        => $defaultActive,
                 'notifications' => $this->notifications(),
                 'data'          => [],
             ]);
@@ -189,7 +206,7 @@ class AlertsTableSeeder extends Seeder
             $alertId = $alert->id;
             $this->stats['created']++;
         } elseif ($this->updateExisting) {
-            $this->updateAlert($alertId, null);
+            $this->updateAlert($alertId, null, $defaultActive);
         }
 
         $this->attachDevices($alertId, $deviceIds);
@@ -200,7 +217,7 @@ class AlertsTableSeeder extends Seeder
      *
      * @param array|null $data built-in limits to set (null = leave data as is)
      */
-    private function updateAlert($alertId, ?array $data)
+    private function updateAlert($alertId, ?array $data, int $active = 1)
     {
         $alert = Alert::find($alertId);
 
@@ -210,9 +227,9 @@ class AlertsTableSeeder extends Seeder
 
         $notifications = is_array($alert->notifications) ? $alert->notifications : [];
 
-        // keep existing channels (sms, email, webhook...), force push / popup / sound on
+        // keep existing channels (sms, email, webhook...), ensure push / popup / sound are ready when enabled
         $alert->notifications = array_replace_recursive($notifications, $this->notifications());
-        $alert->active = 1;
+        $alert->active = $active;
 
         if (!is_null($data)) {
             $current = is_array($alert->data) ? $alert->data : [];
