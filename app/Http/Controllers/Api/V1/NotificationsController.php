@@ -37,7 +37,7 @@ class NotificationsController extends Controller
             return $this->buildIndex();
         }
 
-        return $this->cachedJson('notifications', function () {
+        return $this->cachedJson('notifications:v2', function () {
             return $this->buildIndex();
         }, 600, (string) $latestId);
     }
@@ -64,7 +64,6 @@ class NotificationsController extends Controller
 
             $query = Event::with(['device', 'geofence', 'alert'])
                 ->select('events.*')
-                ->whereNull('events.silent')
                 ->orderBy('events.id', 'desc');
 
             if (!empty($deviceId)) {
@@ -102,7 +101,6 @@ class NotificationsController extends Controller
                 ->select('events.*')
                 ->where('events.user_id', $this->user->id)
                 ->whereIn('events.device_id', $deviceIds)
-                ->whereNull('events.silent')
                 ->orderBy('events.id', 'desc');
         }
 
