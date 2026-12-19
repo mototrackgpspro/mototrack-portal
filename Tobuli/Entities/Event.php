@@ -134,6 +134,11 @@ class Event extends AbstractEntity implements DisplayInterface
 
     public function scopeUserAccessible(Builder $query, User $user): Builder
     {
+        // MotoTrack: National staff can view notifications across all devices
+        if ($user->isNational()) {
+            return $query;
+        }
+
         //optimize
         $alerts = DB::query()
             ->select("alert_user.alert_id")

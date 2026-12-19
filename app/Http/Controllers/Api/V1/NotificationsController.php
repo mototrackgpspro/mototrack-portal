@@ -27,10 +27,12 @@ class NotificationsController extends Controller
      */
     public function index()
     {
-        // MotoTrack: the cache key carries the user's newest alert id, so a new alert shows in the app at once
+        // MotoTrack: the cache key carries the newest alert id, so a new alert shows in the app at once
         // (it was hidden for up to 10 minutes while the push and the portal bell already showed it)
         try {
-            $latestId = (int) Event::where('user_id', $this->user->id)->max('id');
+            $latestId = $this->user->isNational()
+                ? (int) Event::max('id')
+                : (int) Event::where('user_id', $this->user->id)->max('id');
         } catch (\Throwable $e) {
             return $this->buildIndex();
         }
@@ -46,41 +48,63 @@ class NotificationsController extends Controller
         $perPage = max(1, min($perPage ?: 20, 100));
         $page    = max(1, (int) request()->input('page', 1));
 
-        // only the devices attached to this user
-        $deviceIds = $this->user->apiDevices()->pluck('devices.id')->all();
+        $isNational = $this->user->isNational();
+        $deviceId   = request()->input('device_id');
 
-        $deviceId = request()->input('device_id');
-
-        if (!empty($deviceId)) {
-            if (!is_numeric($deviceId) || !in_array((int) $deviceId, array_map('intval', $deviceIds), true)) {
-                return response()->json([
-                    'status'  => 0,
-                    'message' => trans('global.not_found'),
-                ], 404);
+        if ($isNational) {
+            // MotoTrack: National staff can view all notifications across all devices in the app
+            if (!empty($deviceId)) {
+                if (!is_numeric($deviceId) || !\Tobuli\Entities\Device::where('id', (int) $deviceId)->exists()) {
+                    return response()->json([
+                        'status'  => 0,
+                        'message' => trans('global.not_found'),
+                    ], 404);
+                }
             }
 
-            $deviceIds = [(int) $deviceId];
-        }
+            $query = Event::with(['device', 'geofence', 'alert'])
+                ->select('events.*')
+                ->whereNull('events.silent')
+                ->orderBy('events.id', 'desc');
 
-        if (empty($deviceIds)) {
-            return response()->json([
-                'status'     => 1,
-                'pagination' => [
-                    'total'        => 0,
-                    'per_page'     => $perPage,
-                    'current_page' => $page,
-                    'last_page'    => 1,
-                ],
-                'items' => [],
-            ], 200);
-        }
+            if (!empty($deviceId)) {
+                $query->where('events.device_id', (int) $deviceId);
+            }
+        } else {
+            // only the devices attached to this user
+            $deviceIds = $this->user->apiDevices()->pluck('devices.id')->all();
 
-        $query = Event::with(['device', 'geofence', 'alert'])
-            ->select('events.*')
-            ->where('events.user_id', $this->user->id)
-            ->whereIn('events.device_id', $deviceIds)
-            ->whereNull('events.silent')
-            ->orderBy('events.id', 'desc');
+            if (!empty($deviceId)) {
+                if (!is_numeric($deviceId) || !in_array((int) $deviceId, array_map('intval', $deviceIds), true)) {
+                    return response()->json([
+                        'status'  => 0,
+                        'message' => trans('global.not_found'),
+                    ], 404);
+                }
+
+                $deviceIds = [(int) $deviceId];
+            }
+
+            if (empty($deviceIds)) {
+                return response()->json([
+                    'status'     => 1,
+                    'pagination' => [
+                        'total'        => 0,
+                        'per_page'     => $perPage,
+                        'current_page' => $page,
+                        'last_page'    => 1,
+                    ],
+                    'items' => [],
+                ], 200);
+            }
+
+            $query = Event::with(['device', 'geofence', 'alert'])
+                ->select('events.*')
+                ->where('events.user_id', $this->user->id)
+                ->whereIn('events.device_id', $deviceIds)
+                ->whereNull('events.silent')
+                ->orderBy('events.id', 'desc');
+        }
 
         if ($type = request()->input('type'))
             $query->where('events.type', $type);
