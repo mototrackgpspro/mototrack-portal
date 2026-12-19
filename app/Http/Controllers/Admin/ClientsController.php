@@ -958,7 +958,7 @@ class ClientsController extends BaseController
 
         $this->checkException('users', 'show', $user);
 
-        $items = $user->devices()->with(['traccar', 'icon'])->get();
+        $items = $user->devices()->with(['traccar', 'icon', 'plans'])->get();
 
         return View::make('admin::Clients.get_devices')->with(compact('items'));
     }

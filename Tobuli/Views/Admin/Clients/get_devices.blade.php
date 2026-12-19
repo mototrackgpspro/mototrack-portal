@@ -9,6 +9,7 @@
         {!! tableHeader('global.online', 'style="text-align:center"') !!}
         <th>Last update</th>
         <th>Last location</th>
+        <th>Monthly plan</th>
         @if (Auth::user()->can('view', new \Tobuli\Entities\Device(), 'expiration_date'))
             {!! tableHeader('validation.attributes.expiration_date') !!}
         @endif
@@ -49,6 +50,14 @@
                     <span style="color:#9ca3af">-</span>
                 @endif
             </td>
+            <td>
+                @php($devicePlan = $device->plans->first())
+                @if ($devicePlan)
+                    {{ $devicePlan->title }} ({{ rtrim(rtrim(number_format((float) $devicePlan->price, 2, '.', ''), '0'), '.') }} TK)
+                @else
+                    <span style="color:#9ca3af">-</span>
+                @endif
+            </td>
             @if (Auth::user()->can('view', $device, 'expiration_date'))
                 <td>
                     {{ $device->hasExpireDate() ? Formatter::time()->human($device->expiration_date) : trans('front.unlimited') }}
@@ -67,7 +76,7 @@
     @endforeach
 @else
     <tr>
-        <td class="no-data" colspan="9">
+        <td class="no-data" colspan="10">
             {{ trans('admin.no_data') }}
         </td>
     </tr>
