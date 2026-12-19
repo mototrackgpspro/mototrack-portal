@@ -115,7 +115,7 @@ class IgnitionAlertCheck extends AlertCheck
      */
     protected function passesRepeatGuard(bool $currentStatus, $position): bool
     {
-        $time = strtotime($position->time);
+        $time = strtotime($this->resolveEventTime($position));
 
         if ( ! $time)
             return true;

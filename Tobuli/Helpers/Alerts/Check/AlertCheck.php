@@ -91,13 +91,36 @@ abstract class AlertCheck
 
     protected function checkAlertPosition($position)
     {
-        if ( ! $this->checkSchedules($position->time))
+        if ( ! $this->checkSchedules($this->resolveEventTime($position)))
             return false;
 
         if ( ! $this->checkZones($position->latitude, $position->longitude))
             return false;
 
         return true;
+    }
+
+    /**
+     * MotoTrack: live status/heartbeat/alarm packets (e.g. GT06 ignition on/off or power cut while parked)
+     * reuse the last GPS fix timestamp in $position->time (equal to $prevPosition->time) while
+     * $position->server_time is the real live moment the event happened. Without this, EventWriteService::muteLate()
+     * falsely silences live Ignition On / Power Cut alerts whenever the vehicle has been parked > 15 minutes.
+     */
+    protected function resolveEventTime($position): string
+    {
+        $time = (string) ($position->time ?? '');
+
+        if (
+            $this->prevPosition
+            && $time !== ''
+            && $time === (string) ($this->prevPosition->time ?? '')
+            && !empty($position->server_time)
+            && strtotime($position->server_time) > strtotime($time)
+        ) {
+            return (string) $position->server_time;
+        }
+
+        return $time;
     }
 
     /**
@@ -307,7 +330,7 @@ abstract class AlertCheck
             'latitude'     => $position->latitude,
             'longitude'    => $position->longitude,
             'speed'        => $this->device->getSpeed($position),
-            'time'         => $position->time,
+            'time'         => $this->resolveEventTime($position),
             'additional'   => null,
             'message'      => '',
             'silent'       => null,
