@@ -759,6 +759,14 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth', 'auth.manager', 'act
         Route::put('sliders/{id?}', ['as' => 'sliders.update', 'uses' => 'SlidersController@update']);
         Route::delete('sliders/{id?}', ['as' => 'sliders.destroy', 'uses' => 'SlidersController@destroy']);
 
+        # Tutorials (videos shown in the mobile app, admin only)
+        Route::get('tutorials', ['as' => 'tutorials.index', 'uses' => 'TutorialsController@index']);
+        Route::get('tutorials/create', ['as' => 'tutorials.create', 'uses' => 'TutorialsController@create']);
+        Route::post('tutorials', ['as' => 'tutorials.store', 'uses' => 'TutorialsController@store']);
+        Route::get('tutorials/{id?}/edit', ['as' => 'tutorials.edit', 'uses' => 'TutorialsController@edit']);
+        Route::put('tutorials/{id?}', ['as' => 'tutorials.update', 'uses' => 'TutorialsController@update']);
+        Route::delete('tutorials/{id?}', ['as' => 'tutorials.destroy', 'uses' => 'TutorialsController@destroy']);
+
         # Companies
         Route::get('companies', ['as' => 'companies.index', 'uses' => 'CompaniesController@index']);
         Route::get('companies/create', ['as' => 'companies.create', 'uses' => 'CompaniesController@create']);

@@ -120,6 +120,9 @@
     <a class="rail-item {{ request()->routeIs('admin.sliders.*') ? 'active' : '' }}" href="{{ route('admin.sliders.index') }}" title="App Sliders"><i class="fa fa-sliders"></i><span class="rail-label">App Sliders</span></a>
 @endif
 @if ($__railUser->isAdmin())
+    <a class="rail-item {{ request()->routeIs('admin.tutorials.*') ? 'active' : '' }}" href="{{ route('admin.tutorials.index') }}" title="App Tutorials"><i class="fa fa-play-circle"></i><span class="rail-label">App Tutorials</span></a>
+@endif
+@if ($__railUser->isAdmin())
     <a class="rail-item {{ request()->routeIs('admin.device_plan.*') ? 'active' : '' }}" href="{{ route('admin.device_plan.index') }}" title="Monthly Plans"><i class="fa fa-cubes"></i><span class="rail-label">Monthly Plans</span></a>
 @endif
 @if ($__railUser->isAdmin())

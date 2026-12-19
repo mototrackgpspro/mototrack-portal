@@ -95,6 +95,13 @@ function getNavigation() {
             'route' => 'admin.sliders.index',
             'childs' => '',
         ];
+        if ($this->user && $this->user->isAdmin()) {
+            $items[3]['childs'][] = [
+                'title' => '<span class="text">App Tutorials</span>',
+                'route' => 'admin.tutorials.index',
+                'childs' => '',
+            ];
+        }
         $items[3]['childs'][] = [
             'title' => '<span class="text">' . trans('admin.companies') . '</span>',
             'route' => 'admin.companies.index',

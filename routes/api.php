@@ -184,6 +184,7 @@ Route::group(['middleware' => [], 'namespace' => 'Api'], function () {
         Route::any('destroy_map_icon', ['uses' => 'V1\PoisController@destroy']);
 
         Route::get('sliders', ['as' => 'api.sliders.index', 'uses' => 'V1\SlidersController@index']);
+        Route::get('tutorials', ['as' => 'api.tutorials.index', 'uses' => 'V1\TutorialsController@index']);
         Route::get('sliders/{id}', ['as' => 'api.sliders.show', 'uses' => 'V1\SlidersController@show']);
         Route::post('sliders', ['as' => 'api.sliders.store', 'uses' => 'V1\SlidersController@store']);
         Route::put('sliders/{id}', ['as' => 'api.sliders.update', 'uses' => 'V1\SlidersController@update']);
