@@ -312,8 +312,8 @@
                         <td>{{ $si++ }}</td>
                         <td>{{ date('Y-m-d', $startTs) }}</td>
                         <td>{{ number_format($hourData['km'], 2) }}</td>
-                        <td>{{ date('H:i', $startTs) }}</td>
-                        <td>{{ date('H:i', $endTs) }}</td>
+                        <td>{{ date('h:i A', $startTs) }}</td>
+                        <td>{{ date('h:i A', $endTs) }}</td>
                         <td>{{ number_format($hourData['max'], 2) }}</td>
                         <td>{{ number_format($hourData['min'], 2) }}</td>
                     </tr>

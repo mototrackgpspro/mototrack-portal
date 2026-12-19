@@ -225,7 +225,7 @@ class DistanceReportController extends Controller
         $days       = $dates;
         $daysCount  = count($dates);
         $devicesList = $allDevices;
-        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y h:i A');
 
         return view('admin::Reports.monthly')->with(compact(
             'devices', 'totals', 'daysCount', 'days', 'month', 'monthStart', 'items', 'devicesList', 'selectedDevice',
@@ -418,7 +418,7 @@ class DistanceReportController extends Controller
         $devicesCount = $devicesList->count();
         $from = $date . ' ' . $winFrom;
         $to   = $toDate . ' ' . $winTo;
-        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y h:i A');
 
         return view('admin::Reports.hourly')->with(compact(
             'items', 'hourKeys', 'hours', 'totals', 'from', 'to', 'devicesList', 'selectedDevice', 'sumKm', 'devicesCount',
@@ -551,8 +551,8 @@ class DistanceReportController extends Controller
                 $rows[] = [
                     'vehicle' => $device->name,
                     'date'    => substr($localStart, 0, 10),
-                    'start'   => substr($localStart, 11, 8),
-                    'end'     => substr($localEnd, 11, 8),
+                    'start'   => date('h:i:s A', strtotime($localStart)),
+                    'end'     => date('h:i:s A', strtotime($localEnd)),
                     'sort'    => $localStart,
                     'lat'     => $g->lat !== null ? (float) $g->lat : null,
                     'lng'     => $g->lng !== null ? (float) $g->lng : null,
@@ -639,7 +639,7 @@ class DistanceReportController extends Controller
             return $row;
         }));
 
-        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y h:i A');
 
         return view('admin::Reports.location')->with(compact(
             'items', 'date', 'fromTime', 'toTime', 'devicesList', 'selectedDevice',
@@ -833,7 +833,7 @@ class DistanceReportController extends Controller
         }
         unset($t);
 
-        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y h:i A');
 
         return view('admin::Reports.objects')->with(compact(
             'items', 'devicesList', 'allDevices', 'selectedDevice', 'deviceId', 'search',
@@ -966,7 +966,7 @@ class DistanceReportController extends Controller
         $periodDays  = Carbon::parse($startDate)->diffInDays(Carbon::parse($endDate)) + 1;
         $month       = substr($startDate, 0, 7);
         $months      = [];
-        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y h:i A');
         $distanceTotals = $selectedDevice ? app(\Tobuli\Services\DeviceDistanceTotals::class)->forDevice($selectedDevice) : null;
 
         return view('admin::Reports.daily')->with(compact(
@@ -1092,8 +1092,8 @@ class DistanceReportController extends Controller
                 $rows[] = [
                     'vehicle'  => $device->name,
                     'date'     => substr($localStart, 0, 10),
-                    'start'    => substr($localStart, 11, 8),
-                    'end'      => substr($localEnd, 11, 8),
+                    'start'    => date('h:i:s A', strtotime($localStart)),
+                    'end'      => date('h:i:s A', strtotime($localEnd)),
                     'sort'     => $localStart,
                     'bucket'   => $bucket,
                     'lat'      => $g->lat !== null ? (float) $g->lat : null,
@@ -1133,7 +1133,7 @@ class DistanceReportController extends Controller
 
         $multiDay  = $date !== $toDate;
         $chartData = [
-            'labels'   => array_map(function ($l) use ($multiDay) { return $multiDay ? substr($l, 5, 11) : substr($l, 11, 5); }, $labels),
+            'labels'   => array_map(function ($l) use ($multiDay) { return date($multiDay ? 'd M h:i A' : 'h:i A', strtotime($l)); }, $labels),
             'datasets' => [],
             // old keys
             'max' => [], 'avg' => [], 'min' => [],
@@ -1167,7 +1167,7 @@ class DistanceReportController extends Controller
             ['path' => Paginator::resolveCurrentPath(), 'query' => request()->query()]
         );
 
-        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y h:i A');
 
         return view('admin::Reports.speed')->with(compact(
             'items', 'devicesList', 'selectedDevice', 'date', 'fromTime', 'toTime', 'chartData',
@@ -1289,7 +1289,7 @@ class DistanceReportController extends Controller
         ];
 
         $date = $fromDay->format('Y-m-d');
-        $generatedAt = $tripLocal ? date('d M Y H:i') : \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = $tripLocal ? date('d M Y h:i A') : \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y h:i A');
 
         return view('admin::Reports.trip')->with(compact(
             'items', 'devicesList', 'selectedDevice', 'date', 'allDevices', 'search', 'filter', 'today', 'summary', 'generatedAt'
@@ -1638,7 +1638,7 @@ class DistanceReportController extends Controller
             'device_id' => (int) $deviceId,
         ];
 
-        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y h:i A');
 
         return view('admin::Reports.lastlocation')->with(compact(
             'items', 'devicesList', 'search', 'allDevices', 'filter', 'generatedAt'
@@ -1831,7 +1831,7 @@ class DistanceReportController extends Controller
         $summary['stop_time'] = sprintf('%02d:%02d:%02d', intdiv($stopS, 3600), intdiv($stopS % 3600, 60), $stopS % 60);
 
         $selectedDevice = $deviceId ? $allDevices->firstWhere('id', (int) $deviceId) : null;
-        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y h:i A');
         $today = date('Y-m-d');
 
         $page   = Paginator::resolveCurrentPage();
@@ -2064,8 +2064,8 @@ class DistanceReportController extends Controller
                         'date'            => $date->format('d M Y'),
                         'month'           => $date->format('F'),
                         'year'            => $date->format('Y'),
-                        'start_time'      => substr($g['start'], 11, 8),
-                        'end_time'        => substr($g['end'], 11, 8),
+                        'start_time'      => date('h:i:s A', strtotime($g['start'])),
+                        'end_time'        => date('h:i:s A', strtotime($g['end'])),
                         'duration'        => $this->hms($spanSeconds),
                         'distance'        => $distance,
                         'system_distance' => $systemDistance,
@@ -2111,7 +2111,7 @@ class DistanceReportController extends Controller
             ['path' => Paginator::resolveCurrentPath(), 'query' => array_merge(request()->query(), $deviceId ? ['device_id' => $deviceId] : [])]
         );
 
-        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y h:i A');
 
         return view('admin::Reports.movement_summary')->with(compact(
             'items', 'devicesList', 'allDevices', 'selectedDevice', 'deviceId', 'search',

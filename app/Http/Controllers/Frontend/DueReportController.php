@@ -190,7 +190,7 @@ class DueReportController extends Controller
             ->values();
 
         $currency    = settings('currency.symbol') ?: '৳';
-        $generatedAt = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y h:i A');
 
         return view('admin::Reports.due_report')->with(compact(
             'items', 'status', 'search', 'days', 'customerId',

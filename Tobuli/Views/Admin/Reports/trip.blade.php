@@ -294,8 +294,8 @@
                 @forelse ($items as $row)
                     <tr>
                         <td class="tl">{{ $si++ }}</td>
-                        <td class="tl">{{ $row['start_time'] }}</td>
-                        <td class="tl">{{ $row['end_time'] }}</td>
+                        <td class="tl">{{ $row['start_time'] ? \Carbon\Carbon::parse($row['start_time'])->format('Y-m-d h:i:s A') : '-' }}</td>
+                        <td class="tl">{{ $row['end_time'] ? \Carbon\Carbon::parse($row['end_time'])->format('Y-m-d h:i:s A') : '-' }}</td>
                         <td class="tl"><span class="tp-dur">{{ $row['duration'] }}</span></td>
                         <td class="tl tp-km">{{ number_format($row['distance'], 2) }}</td>
                         <td class="tl">{{ number_format($row['speed'], 2) }}</td>

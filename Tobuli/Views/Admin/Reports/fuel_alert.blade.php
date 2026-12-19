@@ -353,7 +353,7 @@
                     @php $st = $alStyle($row['type'], $row['label']); @endphp
                     <tr>
                         <td class="tl">{{ $si++ }}</td>
-                        <td class="tl">{{ $row['time'] }}</td>
+                        <td class="tl">{{ $row['time'] ? \Carbon\Carbon::parse($row['time'])->format('Y-m-d h:i:s A') : '-' }}</td>
                         <td class="tl tp-vehicle">{{ $row['device'] }}</td>
                         <td class="tl">{{ $row['plate'] }}</td>
                         <td class="tl">{{ $row['imei'] }}</td>

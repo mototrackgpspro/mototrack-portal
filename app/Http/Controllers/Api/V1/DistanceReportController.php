@@ -208,7 +208,7 @@ class DistanceReportController extends Controller
             ],
             'distance_unit'   => 'km',
             'vehicles_count'  => $list->count(),
-            'generated_at'    => \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i'),
+            'generated_at'    => \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y h:i A'),
             'devices_list'    => $this->formatDevicesList($devicesList),
             'selected_device' => $selectedDevice ? $this->formatSelectedDevice($selectedDevice) : null,
             'pagination'      => $this->paginationMeta($items),
@@ -454,8 +454,8 @@ class DistanceReportController extends Controller
                 'hour'       => $hourKey,
                 'date'       => $start->format('Y-m-d'),
                 'km'         => $hourData['km'],
-                'hour_start' => $start->format('H:i'),
-                'hour_end'   => $end->format('H:i'),
+                'hour_start' => $start->format('h:i A'),
+                'hour_end'   => $end->format('h:i A'),
                 'max_speed'  => $hourData['max'],
                 'min_speed'  => $hourData['min'],
             ];
@@ -480,7 +480,7 @@ class DistanceReportController extends Controller
                 'operating'  => $operating,
                 'max_speed'  => $totals['max'],
             ],
-            'generated_at'    => \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i'),
+            'generated_at'    => \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y h:i A'),
         ]);
     }
 
@@ -655,7 +655,7 @@ class DistanceReportController extends Controller
             ],
             // km of every active day in the period (not only this page)
             'total_km'        => round(array_sum(array_column($rows, 'km')), 2),
-            'generated_at'    => \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i'),
+            'generated_at'    => \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y h:i A'),
             'devices_list'    => $this->formatDevicesList($devicesList),
             'selected_device' => $selectedDevice ? $this->formatSelectedDevice($selectedDevice) : null,
             'pagination'      => $this->paginationMeta($items),
@@ -910,7 +910,7 @@ class DistanceReportController extends Controller
                 'operating' => $operating,
                 'max_speed' => $maxSpeed,
             ],
-            'generated_at'    => \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i'),
+            'generated_at'    => \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y h:i A'),
         ]);
     }
 
@@ -1101,8 +1101,8 @@ class DistanceReportController extends Controller
             return [
                 'vehicle'  => $seg['vehicle'],
                 'status'   => $seg['status'],
-                'from'     => Carbon::parse($seg['from'])->format('d M Y H:i:s'),
-                'to'       => Carbon::parse($seg['to'])->format('d M Y H:i:s'),
+                'from'     => Carbon::parse($seg['from'])->format('d M Y h:i:s A'),
+                'to'       => Carbon::parse($seg['to'])->format('d M Y h:i:s A'),
                 'duration' => $this->reportHms((int) $seg['duration']),
             ];
         })->values()->all();
@@ -1118,7 +1118,7 @@ class DistanceReportController extends Controller
             'to_date'        => $toDate,
             'totals'         => $totals,
             'events'         => $total,
-            'generated_at'   => \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i'),
+            'generated_at'   => \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y h:i A'),
             'devices_list'   => $this->formatDevicesList($dropdownList),
             'selected_device'=> $selectedDevice ? $this->formatSelectedDevice($selectedDevice) : null,
             'pagination'     => $this->paginationMeta($items),
@@ -1367,7 +1367,7 @@ class DistanceReportController extends Controller
             'items'           => $itemsRows,
             // overall km/h over the whole range (null when there is no data)
             'speed_summary'   => $speedSummary,
-            'generated_at'    => \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i'),
+            'generated_at'    => \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y h:i A'),
         ]);
     }
 
@@ -1503,7 +1503,7 @@ class DistanceReportController extends Controller
             'devices_list'    => $this->formatDevicesList($devicesList),
             'selected_device' => $selectedDevice ? $this->formatSelectedDevice($selectedDevice) : null,
             'summary'         => $summary,
-            'generated_at'    => \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i'),
+            'generated_at'    => \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y h:i A'),
             'pagination'      => $this->paginationMeta($items),
             'items'           => $itemsRows,
         ]);
@@ -1985,7 +1985,7 @@ class DistanceReportController extends Controller
                 'range'        => $range,
                 'from_date'    => $fromDate->format('Y-m-d'),
                 'to_date'      => $toDate->format('Y-m-d'),
-                'generated_at' => \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i'),
+                'generated_at' => \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y h:i A'),
             ],
         ]);
     }
@@ -2183,7 +2183,7 @@ class DistanceReportController extends Controller
                 'data'         => $items->items(),
                 'pagination'   => $this->paginationMeta($items),
                 'summary'      => $summary,
-                'generated_at' => \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i'),
+                'generated_at' => \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y h:i A'),
                 'devices_list' => $this->formatDevicesList($allDevices),
                 'filters'      => [
                     'search'       => $search ?: null,
@@ -2460,7 +2460,7 @@ class DistanceReportController extends Controller
                 'data'         => $items->items(),
                 'pagination'   => $this->paginationMeta($items),
                 'summary'      => $summary,
-                'generated_at' => \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y H:i'),
+                'generated_at' => \App\Support\ReportTime::show(date('Y-m-d H:i:s'), 'd M Y h:i A'),
                 'devices_list' => $this->formatDevicesList($dropdownList),
                 'filters'      => [
                     'search'    => $search ?: null,

@@ -233,7 +233,7 @@ class AlertReportController extends Controller
         ];
 
         $date = $fromDay->format('Y-m-d');
-        $generatedAt = $local ? date('d M Y H:i') : \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y H:i');
+        $generatedAt = $local ? date('d M Y h:i A') : \Formatter::time()->convert(date('Y-m-d H:i:s'), 'd M Y h:i A');
 
         return view('admin::Reports.alert')->with(compact(
             'items', 'allDevices', 'selectedDevice', 'deviceId', 'type', 'typeOptions', 'search',
