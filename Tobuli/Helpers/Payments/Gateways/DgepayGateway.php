@@ -1161,6 +1161,18 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
 
             foreach ($recipients as $user) {
                 try {
+                    $pushKey = 'payment_push_sent_' . ($subscription->gateway_id ?: $subscription->id) . '_' . $user->id;
+                    if (\Cache::add($pushKey, 1, now()->addDays(7))) {
+                        app(\Tobuli\Services\FcmService::class)->send($user, 'Payment Confirmed', $body, [
+                            'type'           => 'bill_payment',
+                            'transaction_id' => (string) ($subscription->gateway_id ?? ''),
+                        ]);
+                    }
+                } catch (\Throwable $e) {
+                    \Log::warning('DgepayGateway: payment push failed', ['user_id' => $user->id, 'error' => $e->getMessage()]);
+                }
+
+                try {
                     if ($user->canSendSMS()) {
                         $manager->loadSender($user)->send($user->phone_number, $body);
                     } elseif (!empty($system) && !empty($system['enabled'])) {

@@ -744,6 +744,17 @@ class IpnController extends Controller
                 . "Thank you for your payment.";
 
             foreach ($recipients as $user) {
+                try {
+                    if (\Cache::add('payment_push_sent_' . $txnId . '_' . $user->id, 1, now()->addDays(7))) {
+                        app(\Tobuli\Services\FcmService::class)->send($user, 'Payment Confirmed', $body, [
+                            'type'           => 'bill_payment',
+                            'transaction_id' => (string) $txnId,
+                        ]);
+                    }
+                } catch (\Throwable $e) {
+                    \Log::warning('IpnController: payment push failed', ['user_id' => $user->id, 'error' => $e->getMessage()]);
+                }
+
                 if (!$user->canSendSMS()) {
                     $smsConfig = settings('sms_gateway');
                     if (!$smsConfig || !$smsConfig['enabled'] || !$smsConfig['use_as_system_gateway']) {

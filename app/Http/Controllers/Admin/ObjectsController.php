@@ -703,6 +703,17 @@ class ObjectsController extends BaseController
                 . "Transaction ID: {$txnId}\n"
                 . "Thank you for your payment.";
 
+            try {
+                if (\Cache::add('payment_push_sent_' . $txnId . '_' . $user->id, 1, now()->addDays(7))) {
+                    app(\Tobuli\Services\FcmService::class)->send($user, 'Payment Confirmed', $body, [
+                        'type'           => 'bill_payment',
+                        'transaction_id' => (string) $txnId,
+                    ]);
+                }
+            } catch (\Throwable $e) {
+                \Log::warning('ObjectsController: payment push failed', ['user_id' => $user->id, 'error' => $e->getMessage()]);
+            }
+
             $smsConfig = settings('sms_gateway');
             if (! $smsConfig || ! $smsConfig['enabled'] || ! $smsConfig['request_method']) {
                 return;
