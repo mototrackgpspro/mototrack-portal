@@ -1139,17 +1139,22 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
         try {
             $subscription = $subscription->fresh(['order', 'user']) ?: $subscription;
 
-            // MotoTrack: the SMS goes to the device's customers - never to admin / manager accounts,
+            // MotoTrack: notifications go to the device's customers - never to admin / manager accounts,
             // also when the admin paid for the customer. The payer gets it only if they are a customer.
-            $device     = optional($subscription->order)->entity;
-            $recipients = \Tobuli\Helpers\SMS\CustomerSmsRecipients::forDevice($device);
+            $device         = optional($subscription->order)->entity;
+            $recipients     = \Tobuli\Helpers\SMS\CustomerSmsRecipients::forDevice($device);
+            $pushRecipients = \Tobuli\Helpers\SMS\CustomerSmsRecipients::customersForDevice($device);
 
             if ($recipients->isEmpty()) {
                 $recipients = \Tobuli\Helpers\SMS\CustomerSmsRecipients::filter([$subscription->user]);
             }
 
-            if ($recipients->isEmpty()) {
-                \Log::warning('DgepayGateway: payment SMS skipped - no customer with a phone number', [
+            if ($pushRecipients->isEmpty() && \Tobuli\Helpers\SMS\CustomerSmsRecipients::isCustomer($subscription->user)) {
+                $pushRecipients = collect([$subscription->user]);
+            }
+
+            if ($recipients->isEmpty() && $pushRecipients->isEmpty()) {
+                \Log::warning('DgepayGateway: payment notification skipped - no customer found', [
                     'gateway_id' => $subscription->gateway_id ?? null,
                 ]);
                 return;
@@ -1159,7 +1164,7 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
             $manager = new \Tobuli\Helpers\SMS\SMSGatewayManager();
             $system  = settings('sms_gateway');
 
-            foreach ($recipients as $user) {
+            foreach ($pushRecipients as $user) {
                 try {
                     $pushKey = 'payment_push_sent_' . ($subscription->gateway_id ?: $subscription->id) . '_' . $user->id;
                     if (\Cache::add($pushKey, 1, now()->addDays(7))) {
@@ -1171,7 +1176,9 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
                 } catch (\Throwable $e) {
                     \Log::warning('DgepayGateway: payment push failed', ['user_id' => $user->id, 'error' => $e->getMessage()]);
                 }
+            }
 
+            foreach ($recipients as $user) {
                 try {
                     if ($user->canSendSMS()) {
                         $manager->loadSender($user)->send($user->phone_number, $body);

@@ -709,14 +709,20 @@ class IpnController extends Controller
         }
 
         try {
-            // MotoTrack: SMS only to the device's customers - never to admin / manager accounts
-            $recipients = \Tobuli\Helpers\SMS\CustomerSmsRecipients::forDevice(optional($subscription->order)->entity);
+            // MotoTrack: notifications only to the device's customers - never to admin / manager accounts
+            $entity         = optional($subscription->order)->entity;
+            $recipients     = \Tobuli\Helpers\SMS\CustomerSmsRecipients::forDevice($entity);
+            $pushRecipients = \Tobuli\Helpers\SMS\CustomerSmsRecipients::customersForDevice($entity);
 
             if ($recipients->isEmpty()) {
                 $recipients = \Tobuli\Helpers\SMS\CustomerSmsRecipients::filter([$subscription->user]);
             }
 
-            if ($recipients->isEmpty()) {
+            if ($pushRecipients->isEmpty() && \Tobuli\Helpers\SMS\CustomerSmsRecipients::isCustomer($subscription->user)) {
+                $pushRecipients = collect([$subscription->user]);
+            }
+
+            if ($recipients->isEmpty() && $pushRecipients->isEmpty()) {
                 return;
             }
 
@@ -743,7 +749,7 @@ class IpnController extends Controller
                 . "Transaction ID: {$txnId}\n"
                 . "Thank you for your payment.";
 
-            foreach ($recipients as $user) {
+            foreach ($pushRecipients as $user) {
                 try {
                     if (\Cache::add('payment_push_sent_' . $txnId . '_' . $user->id, 1, now()->addDays(7))) {
                         app(\Tobuli\Services\FcmService::class)->send($user, 'Payment Confirmed', $body, [
@@ -754,7 +760,9 @@ class IpnController extends Controller
                 } catch (\Throwable $e) {
                     \Log::warning('IpnController: payment push failed', ['user_id' => $user->id, 'error' => $e->getMessage()]);
                 }
+            }
 
+            foreach ($recipients as $user) {
                 if (!$user->canSendSMS()) {
                     $smsConfig = settings('sms_gateway');
                     if (!$smsConfig || !$smsConfig['enabled'] || !$smsConfig['use_as_system_gateway']) {

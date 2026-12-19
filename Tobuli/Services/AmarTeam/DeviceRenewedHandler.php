@@ -49,7 +49,7 @@ class DeviceRenewedHandler
     {
         $data = $this->validate($payload);
 
-        return DB::transaction(function () use ($data, $deliveryId) {
+        $result = DB::transaction(function () use ($data, $deliveryId) {
             $device = Device::query()->where('imei', $data['imei'])->lockForUpdate()->first();
 
             if (! $device) {
@@ -123,6 +123,66 @@ class DeviceRenewedHandler
                 'payments_saved'           => $saved,
             ];
         });
+
+        // MotoTrack: send app push notification on real renewal (Amar Team sends SMS, not mobile app FCM push).
+        if (($result['mode'] ?? null) !== 'correct' && ! empty($result['changed'])) {
+            $this->sendRenewalPush($result, $data, $deliveryId);
+        }
+
+        return $result;
+    }
+
+    private function sendRenewalPush(array $result, array $data, string $deliveryId): void
+    {
+        try {
+            $device = Device::with('users')->find($result['device_id']);
+            if (! $device) {
+                return;
+            }
+
+            $customers = \Tobuli\Helpers\SMS\CustomerSmsRecipients::customersForDevice($device);
+            if ($customers->isEmpty()) {
+                return;
+            }
+
+            $amount = round(array_sum(array_map(function ($p) {
+                return (float) ($p['amount'] ?? 0);
+            }, $data['payments'] ?? [])), 2);
+
+            $vehicle = trim((string) $device->name);
+            $until = $result['expiration_date']
+                ? date('d M Y', strtotime($result['expiration_date']))
+                : null;
+
+            $body = 'MotoTrack: Payment'
+                . ($amount > 0 ? ' of Tk ' . rtrim(rtrim(number_format($amount, 2, '.', ''), '0'), '.') : '')
+                . ' received. '
+                . ($vehicle !== '' ? "{$vehicle} is active" : 'Your vehicle is active')
+                . ($until ? " until {$until}" : '')
+                . '. Thank you.';
+
+            $dedupeRef = $deliveryId !== '' ? $deliveryId : ($device->id . '_' . ($result['expiration_date'] ?? ''));
+
+            foreach ($customers as $user) {
+                try {
+                    $key = 'amarteam_payment_push_' . $dedupeRef . '_' . $user->id;
+                    if (\Illuminate\Support\Facades\Cache::add($key, 1, now()->addDays(7))) {
+                        app(\Tobuli\Services\FcmService::class)->send($user, 'Payment Confirmed', $body, [
+                            'type'      => 'bill_payment',
+                            'device_id' => (string) $device->id,
+                        ]);
+                    }
+                } catch (\Throwable $e) {
+                    \Log::warning('AmarTeam: payment push failed', [
+                        'device_id' => $device->id,
+                        'user_id'   => $user->id,
+                        'error'     => $e->getMessage(),
+                    ]);
+                }
+            }
+        } catch (\Throwable $e) {
+            \Log::warning('AmarTeam: renewal push error', ['error' => $e->getMessage()]);
+        }
     }
 
     /**

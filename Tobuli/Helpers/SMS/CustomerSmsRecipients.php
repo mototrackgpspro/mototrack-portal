@@ -33,6 +33,23 @@ class CustomerSmsRecipients
         return self::filter($users);
     }
 
+    /** All customer users of a device (unique by user id), even without a phone number (e.g. for FCM push). */
+    public static function customersForDevice($device): Collection
+    {
+        if (! $device) {
+            return collect();
+        }
+
+        $users = $device->relationLoaded('users') ? $device->users : $device->users()->get();
+
+        return collect($users)
+            ->filter(function ($user) {
+                return self::isCustomer($user);
+            })
+            ->unique('id')
+            ->values();
+    }
+
     public static function filter($users): Collection
     {
         $seen = [];

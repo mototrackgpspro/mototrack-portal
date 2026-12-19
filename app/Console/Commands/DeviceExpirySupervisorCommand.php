@@ -75,10 +75,11 @@ class DeviceExpirySupervisorCommand extends Command
             // MotoTrack: corporate vehicles are handled by hand - no expiry SMS
             if ($device->isCorporate()) { $this->debug("$tag -> SKIP: corporate customer"); continue; }
 
-            // MotoTrack: SMS only to the device's customers - never to admin / manager accounts
-            $recipients = \Tobuli\Helpers\SMS\CustomerSmsRecipients::forDevice($device);
+            // MotoTrack: notifications only to the device's customers - never to admin / manager accounts
+            $recipients     = \Tobuli\Helpers\SMS\CustomerSmsRecipients::forDevice($device);
+            $pushRecipients = \Tobuli\Helpers\SMS\CustomerSmsRecipients::customersForDevice($device);
 
-            if ($recipients->isEmpty()) { $this->debug("$tag -> SKIP: no customer user with a phone number"); continue; }
+            if ($recipients->isEmpty() && $pushRecipients->isEmpty()) { $this->debug("$tag -> SKIP: no customer user"); continue; }
 
             $expiryDay = $this->expiryDay($device);
 
@@ -88,9 +89,38 @@ class DeviceExpirySupervisorCommand extends Command
 
             if (!in_array($daysLeft, self::SMS_DAYS_BEFORE, true)) { $this->debug("$tag -> SKIP: {$daysLeft} day(s) left"); continue; }
 
-            // expiry day: no SMS after 12 PM
+            // expiry day: no SMS/push after 12 PM
             if ($daysLeft === 0 && $this->deactivationTimePassed($expiryDay)) {
                 $this->debug("$tag -> SKIP: expiry day after 12 PM"); continue;
+            }
+
+            $body = \Tobuli\Helpers\SMS\CustomerSmsText::clean($this->expiryMessage($device, $expiryDay, $daysLeft));
+            $pushTitle = $daysLeft === 0 ? 'Device Expires Today' : 'Device Expiring Soon';
+
+            // MotoTrack: send FCM push notification to all customer accounts of this device (once per day)
+            foreach ($pushRecipients as $user) {
+                $pushKey = "device_expiry_push:{$device->id}:{$user->id}:" . $today->format('Y-m-d');
+                if (Cache::has($pushKey)) {
+                    continue;
+                }
+                if ($this->option('dry-run')) {
+                    $this->debug("$tag user #{$user->id} -> WOULD PUSH ({$pushTitle}): {$body}");
+                    continue;
+                }
+                try {
+                    if (Cache::add($pushKey, 1, now()->addDays(2))) {
+                        app(\Tobuli\Services\FcmService::class)->send($user, $pushTitle, $body, [
+                            'type'      => 'expiring_device',
+                            'device_id' => (string) $device->id,
+                        ]);
+                    }
+                } catch (\Throwable $e) {
+                    \Log::warning('DeviceExpirySupervisor: expiry push failed', [
+                        'device_id' => $device->id,
+                        'user_id'   => $user->id,
+                        'error'     => $e->getMessage(),
+                    ]);
+                }
             }
 
             foreach ($recipients as $user) {
@@ -102,8 +132,6 @@ class DeviceExpirySupervisorCommand extends Command
                 $cacheKey = "device_expiry_sms:{$device->id}:{$user->id}:" . $today->format('Y-m-d');
 
                 if (Cache::has($cacheKey)) { $this->debug("$utag -> SKIP: already sent today"); continue; }
-
-                $body = \Tobuli\Helpers\SMS\CustomerSmsText::clean($this->expiryMessage($device, $expiryDay, $daysLeft));
 
                 if ($this->option('dry-run')) {
                     $this->debug("$utag -> WOULD SEND to {$user->phone_number} via " . $this->gatewayLabel($user));
@@ -166,10 +194,39 @@ class DeviceExpirySupervisorCommand extends Command
 
             if (!$isExpired) { $this->debug("$tag -> expired SMS: not expired yet"); continue; }
 
-            // MotoTrack: SMS only to the device's customers - never to admin / manager accounts
-            $recipients = \Tobuli\Helpers\SMS\CustomerSmsRecipients::forDevice($device);
+            // MotoTrack: notifications only to the device's customers - never to admin / manager accounts
+            $recipients     = \Tobuli\Helpers\SMS\CustomerSmsRecipients::forDevice($device);
+            $pushRecipients = \Tobuli\Helpers\SMS\CustomerSmsRecipients::customersForDevice($device);
 
-            if ($recipients->isEmpty()) { $this->debug("$tag -> expired SMS SKIP: no customer user with a phone number"); continue; }
+            if ($recipients->isEmpty() && $pushRecipients->isEmpty()) { $this->debug("$tag -> expired notice SKIP: no customer user"); continue; }
+
+            $body = \Tobuli\Helpers\SMS\CustomerSmsText::clean($this->expiredMessage($device, $expiryDay));
+
+            // MotoTrack: send FCM push notification when device expires (once per expiry date)
+            foreach ($pushRecipients as $user) {
+                $pushKey = "device_expired_push:{$device->id}:{$user->id}:" . $expiryDay->format('Y-m-d');
+                if (Cache::has($pushKey)) {
+                    continue;
+                }
+                if ($this->option('dry-run')) {
+                    $this->debug("$tag user #{$user->id} -> WOULD PUSH expired: {$body}");
+                    continue;
+                }
+                try {
+                    if (Cache::add($pushKey, 1, now()->addDays(10))) {
+                        app(\Tobuli\Services\FcmService::class)->send($user, 'Device Expired', $body, [
+                            'type'      => 'expired_device',
+                            'device_id' => (string) $device->id,
+                        ]);
+                    }
+                } catch (\Throwable $e) {
+                    \Log::warning('DeviceExpirySupervisor: expired push failed', [
+                        'device_id' => $device->id,
+                        'user_id'   => $user->id,
+                        'error'     => $e->getMessage(),
+                    ]);
+                }
+            }
 
             foreach ($recipients as $user) {
                 $utag = "$tag user #{$user->id} {$user->email}";
@@ -178,8 +235,6 @@ class DeviceExpirySupervisorCommand extends Command
 
                 $cacheKey = "device_expired_sms:{$device->id}:{$user->id}:" . $expiryDay->format('Y-m-d');
                 if (Cache::has($cacheKey)) { $this->debug("$utag -> expired SMS SKIP: already sent"); continue; }
-
-                $body = \Tobuli\Helpers\SMS\CustomerSmsText::clean($this->expiredMessage($device, $expiryDay));
 
                 if ($this->option('dry-run')) {
                     $this->debug("$utag -> WOULD SEND expired SMS to {$user->phone_number}: {$body}");

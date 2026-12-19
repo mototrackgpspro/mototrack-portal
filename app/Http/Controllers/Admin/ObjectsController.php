@@ -687,11 +687,6 @@ class ObjectsController extends BaseController
     {
         try {
             $user = $subscription->user;
-
-            if (!$user || empty($user->phone_number)) {
-                return;
-            }
-
             $order = $subscription->order;
             $plan = $order->plan;
             $planName = $plan ? $plan->title : 'Plan';
@@ -703,15 +698,26 @@ class ObjectsController extends BaseController
                 . "Transaction ID: {$txnId}\n"
                 . "Thank you for your payment.";
 
-            try {
-                if (\Cache::add('payment_push_sent_' . $txnId . '_' . $user->id, 1, now()->addDays(7))) {
-                    app(\Tobuli\Services\FcmService::class)->send($user, 'Payment Confirmed', $body, [
-                        'type'           => 'bill_payment',
-                        'transaction_id' => (string) $txnId,
-                    ]);
+            $pushUsers = \Tobuli\Helpers\SMS\CustomerSmsRecipients::customersForDevice(optional($order)->entity);
+            if ($pushUsers->isEmpty() && $user) {
+                $pushUsers = collect([$user]);
+            }
+
+            foreach ($pushUsers as $pushUser) {
+                try {
+                    if (\Cache::add('payment_push_sent_' . $txnId . '_' . $pushUser->id, 1, now()->addDays(7))) {
+                        app(\Tobuli\Services\FcmService::class)->send($pushUser, 'Payment Confirmed', $body, [
+                            'type'           => 'bill_payment',
+                            'transaction_id' => (string) $txnId,
+                        ]);
+                    }
+                } catch (\Throwable $e) {
+                    \Log::warning('ObjectsController: payment push failed', ['user_id' => $pushUser->id, 'error' => $e->getMessage()]);
                 }
-            } catch (\Throwable $e) {
-                \Log::warning('ObjectsController: payment push failed', ['user_id' => $user->id, 'error' => $e->getMessage()]);
+            }
+
+            if (!$user || empty($user->phone_number)) {
+                return;
             }
 
             $smsConfig = settings('sms_gateway');
@@ -735,6 +741,36 @@ class ObjectsController extends BaseController
         try {
             $user = $this->user;
 
+            $body = "Bulk payment successful!\n"
+                . "Plan: {$plan->title} ({$months} month(s))\n"
+                . "Devices: {$devices->count()}\n"
+                . "Total Amount: {$totalAmount}\n"
+                . "Thank you for your payment.";
+
+            // MotoTrack: send FCM payment confirmation to each customer whose device(s) were renewed
+            $byCustomer = [];
+            foreach ($devices as $device) {
+                foreach (\Tobuli\Helpers\SMS\CustomerSmsRecipients::customersForDevice($device) as $customer) {
+                    $byCustomer[$customer->id]['user'] = $customer;
+                    $byCustomer[$customer->id]['count'] = ($byCustomer[$customer->id]['count'] ?? 0) + 1;
+                }
+            }
+            foreach ($byCustomer as $entry) {
+                $customer = $entry['user'];
+                $cnt = $entry['count'];
+                $pushBody = "Payment successful!\n"
+                    . "Plan: {$plan->title} ({$months} month(s))\n"
+                    . ($cnt > 1 ? "Vehicles renewed: {$cnt}\n" : '')
+                    . "Thank you for your payment.";
+                try {
+                    app(\Tobuli\Services\FcmService::class)->send($customer, 'Payment Confirmed', $pushBody, [
+                        'type' => 'bill_payment',
+                    ]);
+                } catch (\Throwable $e) {
+                    \Log::warning('ObjectsController: bulk payment push failed', ['user_id' => $customer->id, 'error' => $e->getMessage()]);
+                }
+            }
+
             if (!$user || empty($user->phone_number)) {
                 return;
             }
@@ -743,12 +779,6 @@ class ObjectsController extends BaseController
             if (! $smsConfig || ! $smsConfig['enabled'] || ! $smsConfig['request_method']) {
                 return;
             }
-
-            $body = "Bulk payment successful!\n"
-                . "Plan: {$plan->title} ({$months} month(s))\n"
-                . "Devices: {$devices->count()}\n"
-                . "Total Amount: {$totalAmount}\n"
-                . "Thank you for your payment.";
 
             $smsManager = new \Tobuli\Helpers\SMS\SMSGatewayManager();
             $sender = $smsManager->loadSender($this->user, $smsConfig);
