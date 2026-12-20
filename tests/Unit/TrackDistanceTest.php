@@ -217,4 +217,24 @@ class TrackDistanceTest extends TestCase
         $this->assertGreaterThan(6.0, $km);   // never below the real 6.0 km
         $this->assertLessThan(7.2, $km);      // raw zig-zag gave ~7.7 km
     }
+
+    public function test_km_per_point_add_up_to_the_total_and_skip_gps_jumps()
+    {
+        $rows = [];
+        foreach ([
+            ['10:00:00', 23.800, 40],
+            ['10:00:30', 23.803, 40],
+            ['10:01:00', 23.950, 0],    // jumped ~16 km away
+            ['10:01:30', 23.806, 40],
+            ['10:02:00', 23.809, 40],
+        ] as $i => $r) {
+            $rows[] = $this->row('2026-12-06 ' . $r[0], $r[1], 90.400, $r[2]) + ['id' => $i + 1];
+        }
+
+        $km = TrackDistance::pointKm($rows);
+
+        $this->assertArrayNotHasKey(3, $km);
+        $this->assertEqualsWithDelta($this->total(TrackDistance::hourly($rows)), array_sum($km), 0.000001);
+        $this->assertEqualsWithDelta(1.0, array_sum($km), 0.02);
+    }
 }

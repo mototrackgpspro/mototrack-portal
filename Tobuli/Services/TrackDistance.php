@@ -83,6 +83,7 @@ class TrackDistance
         $other = (string) ($row['other'] ?? '');
 
         return [
+            'id'       => $row['id'] ?? null,
             'time'     => $time,
             'ts'       => $ts,
             'lat'      => (float) $lat,
@@ -230,8 +231,9 @@ class TrackDistance
      * 'ignored_jumps_km' => km, 'ignored_parked_km' => km], ...] in stored (Bangladesh) time.
      * 'points' counts every point with coordinates (also the ones without a GPS fix), so hours that only have
      * "no GPS" points are still listed (with 0 km).
+     * $onStep($point, $km) is called for every counted step with the point it ends at.
      */
-    public static function hourly(iterable $rows, $previous = null): array
+    public static function hourly(iterable $rows, $previous = null, ?callable $onStep = null): array
     {
         $hours = [];
         $prev = $previous ? self::usable($previous) : null;   // the last committed good point
@@ -254,11 +256,15 @@ class TrackDistance
             return $hour;
         };
 
-        $commit = function (array $a, array $b) use (&$hours, $ensureHour): void {
+        $commit = function (array $a, array $b) use (&$hours, $ensureHour, $onStep): void {
             $hour = $ensureHour($b['time']);
             list($drive, $gap) = self::step($a, $b);
             $hours[$hour]['drive'] += $drive;
             $hours[$hour]['gap']   += $gap;
+
+            if ($onStep && $drive + $gap > 0) {
+                $onStep($b, $drive + $gap);
+            }
 
             if ($drive == 0.0 && $gap == 0.0) {
                 $dt = $b['ts'] - $a['ts'];
@@ -341,6 +347,21 @@ class TrackDistance
         }
 
         return $hours;
+    }
+
+    /**
+     * [position id => km of the step ending there], by the same rules (and so the same total) as hourly(). Points that
+     * add nothing are left out. Used by the history reports (trips, travel sheet), which add km point by point.
+     */
+    public static function pointKm(iterable $rows, $previous = null): array
+    {
+        $km = [];
+
+        self::hourly($rows, $previous, function (array $point, float $step) use (&$km) {
+            $km[$point['id']] = $step;
+        });
+
+        return $km;
     }
 
     /**
