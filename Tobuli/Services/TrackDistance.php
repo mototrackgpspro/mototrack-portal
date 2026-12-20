@@ -46,6 +46,11 @@ class TrackDistance
     const SPIKE_NET_RATIO    = 0.25;
     const SPIKE_MIN_EXTRA_KM = 0.06;
 
+    /** a driving step counts at most (average of its two speeds + slack km/h) x factor x time */
+    const SPEED_CAP_SLACK_KMH = 1;
+    const SPEED_CAP_FACTOR    = 1.05;
+    const SPEED_CAP_MAX_DT    = 30;   // seconds
+
     /** low-speed micro-jitter threshold (5 m at <= 8 km/h) and hardware odometer step sanity bounds */
     const MICRO_JITTER_KM        = 0.005;
     const MICRO_JITTER_MAX_SPEED = 8;
@@ -189,6 +194,14 @@ class TrackDistance
         if (round($a['speed']) > self::MOVE_SPEED || round($b['speed']) > self::MOVE_SPEED) {
             if ($km < self::MICRO_JITTER_KM && max($a['speed'], $b['speed']) <= self::MICRO_JITTER_MAX_SPEED) {
                 return [0.0, 0.0];
+            }
+
+            // GPS zig-zag makes the straight line longer than the road driven (city traffic: ~+30% over the dash
+            // odometer). The tracker's own speed (Doppler) is not affected, so a step never counts more than the
+            // distance its speeds allow. Only short steps: over longer ones the two speeds say little about the
+            // time in between. dt > 0 here: dt <= 0 is a jump or the same place.
+            if ($dt > 0 && $dt <= self::SPEED_CAP_MAX_DT) {
+                $km = min($km, ((($a['speed'] + $b['speed']) / 2) + self::SPEED_CAP_SLACK_KMH) * self::SPEED_CAP_FACTOR * $dt / 3600);
             }
 
             // Use the tracker's Kalman-filtered hardware <odometer> delta when believable and <= Haversine,

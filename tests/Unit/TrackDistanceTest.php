@@ -202,4 +202,19 @@ class TrackDistanceTest extends TestCase
         ]);
         $this->assertSame(0.0, $this->total($jitter));
     }
+
+    public function test_gps_zigzag_does_not_count_more_than_the_speed_allows()
+    {
+        // 36 km/h = 0.1 km per 10 s; lateral +-80 m zig-zag makes each straight line 0.128 km (+28%)
+        $rows = [];
+        for ($i = 0; $i <= 60; $i++) {
+            $rows[] = $this->row('2026-12-06 10:' . sprintf('%02d:%02d', intdiv($i * 10, 60), ($i * 10) % 60),
+                23.800 + $i * 0.0009, 90.400 + ($i % 2 ? 0.0008 : 0), 36);
+        }
+
+        $km = $this->total(TrackDistance::hourly($rows));
+
+        $this->assertGreaterThan(6.0, $km);   // never below the real 6.0 km
+        $this->assertLessThan(7.2, $km);      // raw zig-zag gave ~7.7 km
+    }
 }
