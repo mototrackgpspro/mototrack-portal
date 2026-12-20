@@ -205,9 +205,27 @@ class DeviceDistance
             }
         }
 
+        $factor = self::factor((int) $device->id);
+
+        if ($factor != 1.0) {
+            foreach ($result as &$v) {
+                $v = ['drive' => $v['drive'] * $factor, 'gap' => $v['gap'] * $factor];
+            }
+            unset($v);
+        }
+
         ksort($result);
 
         return $result;
+    }
+
+    /** the vehicle's km correction (config/distance_correction.php), 1.0 = none */
+    public static function factor(int $deviceId): float
+    {
+        // no config without a booted app (unit tests)
+        $factor = app()->bound('config') ? (float) config('distance_correction.' . $deviceId, 1) : 1.0;
+
+        return $factor > 0 ? $factor : 1.0;
     }
 
     /** ['Y-m-d H:00:00' => km (driving + gaps)] - the shape the reports used for SUM(distance) per hour */
@@ -323,7 +341,7 @@ class DeviceDistance
             $live = $state->computed_through <= $now ? $this->total($device, $state->computed_through, $now)['km'] : 0.0;
         }
 
-        return round((float) $state->baseline_km + $stored + $live, 2);
+        return round((float) $state->baseline_km + $stored * self::factor($deviceId) + $live, 2);
     }
 
     /** the date the odometer counts from (first day the job counted), or null */

@@ -222,7 +222,8 @@ class PlaybackModalHelper extends ModalHelper
                 ];
             }, $points);
             $s = \Tobuli\Services\TrackDistance::summarize($shiftedRows);
-            $distance = ['km' => round($s['total'], 2), 'gap_km' => round($s['gap'], 2)];
+            $factor = \Tobuli\Services\DeviceDistance::factor((int) $device->id);
+            $distance = ['km' => round($s['total'] * $factor, 2), 'gap_km' => round($s['gap'] * $factor, 2)];
         }
 
         $count = count($points);

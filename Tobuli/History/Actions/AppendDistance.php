@@ -42,7 +42,7 @@ class AppendDistance extends ActionAppend
 
     public function proccess(&$position)
     {
-        $position->distance = $this->km[$position->id] ?? 0;
+        $position->distance = ($this->km[$position->id] ?? 0) * DeviceDistance::factor((int) $this->getDevice()->id);
     }
 
     /** the points of the period in time order, read in parts (little memory) */
