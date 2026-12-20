@@ -46,10 +46,9 @@ class TrackDistance
     const SPIKE_NET_RATIO    = 0.25;
     const SPIKE_MIN_EXTRA_KM = 0.06;
 
-    /** a driving step counts at most (average of its two speeds + slack km/h) x factor x time */
-    const SPEED_CAP_SLACK_KMH = 1;
-    const SPEED_CAP_FACTOR    = 1.05;
-    const SPEED_CAP_MAX_DT    = 30;   // seconds
+    /** points closer than this (50 m) to the last counted point (and < 5 min later) are GPS noise: skipped, not summed.
+     *  The tracker sends a point every 1-2 s with metres of noise, so summing every step added ~30% in slow traffic. */
+    const MIN_STEP_KM = 0.05;
 
     /** low-speed micro-jitter threshold (5 m at <= 8 km/h) and hardware odometer step sanity bounds */
     const MICRO_JITTER_KM        = 0.005;
@@ -197,14 +196,6 @@ class TrackDistance
                 return [0.0, 0.0];
             }
 
-            // GPS zig-zag makes the straight line longer than the road driven (city traffic: ~+30% over the dash
-            // odometer). The tracker's own speed (Doppler) is not affected, so a step never counts more than the
-            // distance its speeds allow. Only short steps: over longer ones the two speeds say little about the
-            // time in between. dt > 0 here: dt <= 0 is a jump or the same place.
-            if ($dt > 0 && $dt <= self::SPEED_CAP_MAX_DT) {
-                $km = min($km, ((($a['speed'] + $b['speed']) / 2) + self::SPEED_CAP_SLACK_KMH) * self::SPEED_CAP_FACTOR * $dt / 3600);
-            }
-
             // Use the tracker's Kalman-filtered hardware <odometer> delta when believable and <= Haversine,
             // eliminating lateral GPS zig-zag overcounting without ever exceeding the odometer.
             if (isset($a['odo'], $b['odo'])) {
@@ -295,6 +286,13 @@ class TrackDistance
             }
 
             $anchor = $buffered ?: $prev;
+
+            $fromAnchor = self::haversine($anchor['lat'], $anchor['lng'], $p['lat'], $p['lng']);
+
+            if ($p['ts'] - $anchor['ts'] <= self::GAP_SECONDS && $fromAnchor < self::MIN_STEP_KM) {
+                $hours[$hour]['ignored_parked_km'] += $fromAnchor;
+                continue;
+            }
 
             if (self::isJump($anchor, $p)) {
                 $hours[$hour]['ignored_jumps']++;

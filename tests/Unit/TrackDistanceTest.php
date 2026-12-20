@@ -153,7 +153,7 @@ class TrackDistanceTest extends TestCase
             $this->row('2026-12-06 10:00:40', 23.8000, 90.4000, 0) + ['other' => '<info><ignition>false</ignition></info>'],
         ]);
         $this->assertSame(0.0, $this->total($parked));
-        $this->assertGreaterThan(0.05, $parked['2026-12-06 10:00:00']['ignored_parked_km']);
+        $this->assertGreaterThan(0.03, $parked['2026-12-06 10:00:00']['ignored_parked_km']);
 
         // Being towed (or unwired ACC) at 35 km/h with ignition=false -> still counted
         $towed = TrackDistance::hourly([
@@ -203,19 +203,31 @@ class TrackDistanceTest extends TestCase
         $this->assertSame(0.0, $this->total($jitter));
     }
 
-    public function test_gps_zigzag_does_not_count_more_than_the_speed_allows()
+    public function test_one_second_points_with_gps_noise_count_the_real_distance()
     {
-        // 36 km/h = 0.1 km per 10 s; lateral +-80 m zig-zag makes each straight line 0.128 km (+28%)
+        // 10 min at 20 km/h (5.56 m/s) = 3.33 km, a point every second with +-3 m GPS noise
+        mt_srand(7);
         $rows = [];
-        for ($i = 0; $i <= 60; $i++) {
-            $rows[] = $this->row('2026-12-06 10:' . sprintf('%02d:%02d', intdiv($i * 10, 60), ($i * 10) % 60),
-                23.800 + $i * 0.0009, 90.400 + ($i % 2 ? 0.0008 : 0), 36);
+        for ($i = 0; $i <= 600; $i++) {
+            $lat = 23.800 + ($i * 5.556 + mt_rand(-300, 300) / 100) / 111195;
+            $lng = 90.400 + (mt_rand(-300, 300) / 100) / 102000;
+            $rows[] = $this->row('2026-12-06 10:' . sprintf('%02d:%02d', intdiv($i, 60), $i % 60), $lat, $lng, 20);
         }
 
-        $km = $this->total(TrackDistance::hourly($rows));
+        $this->assertEqualsWithDelta(3.33, $this->total(TrackDistance::hourly($rows)), 0.12);   // every 1 s step gave ~4.9 km
+    }
 
-        $this->assertGreaterThan(6.0, $km);   // never below the real 6.0 km
-        $this->assertLessThan(7.2, $km);      // raw zig-zag gave ~7.7 km
+    public function test_stop_and_go_gps_wander_is_not_counted()
+    {
+        // parked in a yard: 10 min of points wandering within 6 m, speed noise 5 km/h
+        mt_srand(3);
+        $rows = [];
+        for ($i = 0; $i <= 600; $i++) {
+            $rows[] = $this->row('2026-12-06 10:' . sprintf('%02d:%02d', intdiv($i, 60), $i % 60),
+                23.800 + mt_rand(-300, 300) / 100 / 111195, 90.400 + mt_rand(-300, 300) / 100 / 102000, 5);
+        }
+
+        $this->assertLessThan(0.03, $this->total(TrackDistance::hourly($rows)));
     }
 
     public function test_km_per_point_add_up_to_the_total_and_skip_gps_jumps()
