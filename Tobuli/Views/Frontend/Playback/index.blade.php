@@ -519,7 +519,7 @@
     var PARK_SEC   = 300;     // a stop this long or longer = parked
     var MAX_KMH     = 150;    // a step faster than this is a GPS jump: its distance is ignored (same in the Trip report)
     var GAP_MOVE_KM = 0.2;    // a GPS gap whose ends are this far apart counts its straight-line distance (same as the Trip report)
-    var MIN_TRIP_KM = 0.1;    // MotoTrack: a "drive" shorter than this between stops is GPS drift while parked, not a journey
+    var MIN_TRIP_KM = 0.25;   // MotoTrack: a "drive" shorter than this between stops is GPS drift while parked, not a journey
     var BASE_RATE  = 20;      // route seconds per real second at 1x
     var PB_HIDE_GAPS = {{ $pbHideGaps ? 'true' : 'false' }};   // MotoTrack: hide GPS-gap / unavailable-data UI from customers
 
@@ -730,6 +730,16 @@
             if (last && last.type === s.type && last.near === s.near) { last.to = s.to; last.i1 = s.i1; last.dist += s.dist; }
             else SEGS.push($.extend({}, s));
         });
+
+        // MotoTrack: the segments add raw straight lines (GPS zig-zag included), the server total is filtered.
+        // Scale the segments down to the server total so the timeline trips agree with "Total KM", and drift
+        // inside a yard (under MIN_TRIP_KM after scaling) is parking, not a trip.
+        var rawSum = 0;
+        SEGS.forEach(function (s) { if (s.type === 'drive' || s.type === 'gap') rawSum += s.dist; });
+        if (SERVER_DIST && rawSum > SERVER_DIST.km) {
+            var scale = SERVER_DIST.km / rawSum;
+            SEGS.forEach(function (s) { s.dist *= scale; });
+        }
 
         SEGS.forEach(function (s) {
             var len = s.to - s.from;
