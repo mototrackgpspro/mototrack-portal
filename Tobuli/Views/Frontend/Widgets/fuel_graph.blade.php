@@ -19,7 +19,8 @@
                 };
                 var graph_items = [];
                 $.each({!! json_encode($sensor['values']) !!}, function(index, value) {
-                    var date = moment.unix(value.t).toDate().getTime();
+                    // the chart labels its axis as UTC: shift by the server offset so it reads in Bangladesh time
+                    var date = moment.unix(value.t + {{ (int) date('Z') }}).toDate().getTime();
                     graph_items.push([date, value.v, 0, index]);
                 });
                 plots['{{ $sensor['id'] }}'] = $.plot("#sensor-graph-{{ $sensor['id'] }}", [graph_items], options);

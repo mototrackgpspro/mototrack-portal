@@ -107,7 +107,7 @@ class CustomerVehicleTransformer extends BaseTransformer {
 
     /**
      * Unix seconds of the last time the engine switched on or off (the "since" time of Engine Off / Idling),
-     * null when the tracker never reported a change. Traccar writes it in UTC, like the position time.
+     * null when the tracker never reported a change. Stored in Bangladesh time, like the position time.
      */
     public static function engineChangedStamp(Device $device)
     {
@@ -123,13 +123,14 @@ class CustomerVehicleTransformer extends BaseTransformer {
      */
     public static function positionAtExpiry(Device $device): array
     {
-        $key = "vehicle_position_at_expiry:{$device->id}:{$device->expiration_date}";
+        // v2: the values cached before were 6 hours early
+        $key = "vehicle_position_at_expiry:v2:{$device->id}:{$device->expiration_date}";
 
         return \Cache::rememberForever($key, function () use ($device) {
             try {
                 $position = $device->traccar
                     ? $device->positions()
-                        ->where('time', '<=', $device->expiresAt()->utc()->format('Y-m-d H:i:s')) // 12 PM BD, positions are UTC
+                        ->where('time', '<=', $device->expiresAt()->format('Y-m-d H:i:s')) // 12 PM BD, positions are stored in BD time
                         ->where('latitude', '!=', 0)
                         ->orderBy('time', 'desc')
                         ->first(['latitude', 'longitude'])
@@ -205,7 +206,7 @@ class CustomerVehicleTransformer extends BaseTransformer {
             // for the ones that are not cached yet.
             'address'             => self::cachedAddress($lat, $lng),
             'last_position_time'  => $positionTime,
-            // Traccar time is UTC: see utcStamp()
+            // see utcStamp()
             'last_position_stamp' => self::utcStamp($positionTime),
             // unix seconds the tracker last contacted the server (the portal's "Time"): moves on every heartbeat, even parked
             'last_connection_stamp' => self::utcStamp($device->traccar ? $device->traccar->server_time : null),
