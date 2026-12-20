@@ -249,4 +249,20 @@ class TrackDistanceTest extends TestCase
         $this->assertEqualsWithDelta($this->total(TrackDistance::hourly($rows)), array_sum($km), 0.000001);
         $this->assertEqualsWithDelta(1.0, array_sum($km), 0.02);
     }
+
+    public function test_a_step_is_never_longer_than_the_speed_explains(): void
+    {
+        // 10 s apart at 40 km/h = 0.111 km a step, but the GPS positions are 0.15 km apart (sideways wander)
+        $rows = [];
+        for ($i = 0; $i <= 10; $i++) {
+            $rows[] = $this->row(date('Y-m-d H:i:s', strtotime('2026-12-06 10:00:00') + $i * 10), 23.800 + $i * 0.00135, 90.400, 40);
+        }
+
+        $total = 0;
+        foreach (TrackDistance::hourly($rows) as $h) {
+            $total += $h['drive'] + $h['gap'];
+        }
+
+        $this->assertEqualsWithDelta(1.11, $total, 0.02);
+    }
 }

@@ -50,6 +50,10 @@ class TrackDistance
      *  The tracker sends a point every 1-2 s with metres of noise, so summing every step added ~30% in slow traffic. */
     const MIN_STEP_KM = 0.05;
 
+    /** a driving step (up to this many seconds) cannot be longer than the average of its two reported speeds x time:
+     *  longer means GPS wander sideways, so only the distance the speed explains is counted */
+    const SPEED_CAP_MAX_DT = 30;
+
     /** low-speed micro-jitter threshold (5 m at <= 8 km/h) and hardware odometer step sanity bounds */
     const MICRO_JITTER_KM        = 0.005;
     const MICRO_JITTER_MAX_SPEED = 8;
@@ -208,6 +212,10 @@ class TrackDistance
                 if ($odo > 0 && $odo <= $km && $odo >= $km * self::STEP_ODO_MIN_FACTOR) {
                     return [$odo, 0.0];
                 }
+            }
+
+            if ($dt <= self::SPEED_CAP_MAX_DT) {
+                $km = min($km, ($a['speed'] + $b['speed']) / 2 * $dt / 3600);
             }
 
             return [$km, 0.0];
