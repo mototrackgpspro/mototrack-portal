@@ -156,7 +156,7 @@ class DeviceDistance
     /**
      * ['Y-m-d H:00:00' => ['drive' => km, 'gap' => km], ...] of $device from $from to $to.
      */
-    public function hourly(Device $device, string $from, string $to, bool $corrected = true): array
+    public function hourly(Device $device, string $from, string $to): array
     {
         if (!$device->traccar || $from > $to) {
             return [];
@@ -205,24 +205,9 @@ class DeviceDistance
             }
         }
 
-        $factor = $corrected ? self::factor((int) $device->id) : 1.0;
-
-        if ($factor != 1.0) {
-            foreach ($result as &$v) {
-                $v = ['drive' => $v['drive'] * $factor, 'gap' => $v['gap'] * $factor];
-            }
-            unset($v);
-        }
-
         ksort($result);
 
         return $result;
-    }
-
-    /** the vehicle's km correction from its dashboard readings (KmCalibration), 1.0 = none */
-    public static function factor(int $deviceId): float
-    {
-        return KmCalibration::factor($deviceId);
     }
 
     /** ['Y-m-d H:00:00' => km (driving + gaps)] - the shape the reports used for SUM(distance) per hour */
@@ -338,7 +323,7 @@ class DeviceDistance
             $live = $state->computed_through <= $now ? $this->total($device, $state->computed_through, $now)['km'] : 0.0;
         }
 
-        return round((float) $state->baseline_km + $stored * self::factor($deviceId) + $live, 2);
+        return round((float) $state->baseline_km + $stored + $live, 2);
     }
 
     /** the date the odometer counts from (first day the job counted), or null */

@@ -294,8 +294,6 @@
             </div>
             <button type="button" class="pb-go" id="pbLoad"><i class="fa fa-play"></i> Show Playback</button>
             <a href="{{ route('playback.index') }}" class="pb-reset"><i class="fa fa-refresh"></i> Reset</a>
-            <a href="#" class="pb-reset" title="Match this vehicle's km to its dashboard odometer"
-               onclick="var id = document.getElementById('pbDevice').value; if (id) window.location = '{{ route('km_calibration.index') }}?device_id=' + id; return false;"><i class="fa fa-tachometer"></i> Odometer</a>
         </div>
 
         @foreach (['from' => 'From', 'to' => 'To'] as $p => $label)
@@ -528,7 +526,6 @@
     var map, baseLayers = {}, routeLine, doneLine, gapLines = [], carMarker, markers = [];
     var P = [], SEGS = [], PARKS = [], EVENTS = [], ADDR = {}, tzOffset = 0, deviceName = '';
     var PREV = null;   // MotoTrack: the last point before the period (its step to the first point counts, as in the reports)
-    var KM_FACTOR = 1;        // MotoTrack: the vehicle's odometer correction (already in SERVER_DIST)
     var SERVER_DIST = null;   // MotoTrack: the period's km from the server, measured over EVERY point (same as the reports)
     var t = 0, tStart = 0, tEnd = 0, playing = false, lastFrame = null, rafId = null;
     var heading = 0, doneIdx = -1, lastDoneUpdate = 0, chart = null, chartIdx = [], chartCur = -1, lastChartDraw = 0;
@@ -655,7 +652,6 @@
         var fromTs = localToTs(from.date, from.time, 0), toTs = localToTs(to.date, to.time, 59);
         PREV = null;
         // a long period comes as every n-th point only, so the total km is taken from the server (all points)
-        KM_FACTOR = parseFloat(res.km_factor) || 1;
         SERVER_DIST = (res.distance && isFinite(parseFloat(res.distance.km))) ? { km: parseFloat(res.distance.km), gap: parseFloat(res.distance.gap_km) || 0 } : null;
         if (res.previous && res.previous.timestamp && !isNaN(parseFloat(res.previous.lat)) && !isNaN(parseFloat(res.previous.lng))) {
             PREV = { ts: +res.previous.timestamp, lat: parseFloat(res.previous.lat), lng: parseFloat(res.previous.lng), speed: +res.previous.speed || 0 };
@@ -738,7 +734,6 @@
         // MotoTrack: the segments add raw straight lines (GPS zig-zag included), the server total is filtered.
         // Scale the segments down to the server total so the timeline trips agree with "Total KM", and drift
         // inside a yard (under MIN_TRIP_KM after scaling) is parking, not a trip.
-        SEGS.forEach(function (s) { s.dist *= KM_FACTOR; });   // odometer correction of this vehicle
         var rawSum = 0;
         SEGS.forEach(function (s) { if (s.type === 'drive' || s.type === 'gap') rawSum += s.dist; });
         if (SERVER_DIST && rawSum > SERVER_DIST.km) {

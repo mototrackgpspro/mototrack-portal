@@ -59,7 +59,7 @@ class CalcVirtualOdometerCommand extends Command
 
     protected function process($device, $time)
     {
-        static $select = ['id', 'latitude', 'longitude', 'time', 'distance'];
+        static $select = ['id', 'latitude', 'longitude', 'time', 'distance', 'speed', 'valid', 'other'];
 
         try {
             $positions = $device->positions()
@@ -81,6 +81,7 @@ class CalcVirtualOdometerCommand extends Command
         }
 
         $previous = $positions->shift();
+        $previousPoint = $previous;
 
         foreach ($positions as &$position) {
 
@@ -95,7 +96,8 @@ class CalcVirtualOdometerCommand extends Command
             $previous = $position;
         }
 
-        $distance = $positions->sum('distance');
+        // MotoTrack: km by the same rules as Playback (TrackDistance), not the raw sum of straight lines, which drifts high
+        $distance = \Tobuli\Services\TrackDistance::summarize($positions, $previousPoint)['total'];
 
         if (!$distance)
             return;
