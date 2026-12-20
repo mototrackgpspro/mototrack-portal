@@ -210,7 +210,7 @@ class TrackDistance
                 }
 
                 if ($odo > 0 && $odo <= $km && $odo >= $km * self::STEP_ODO_MIN_FACTOR) {
-                    return [$odo, 0.0];
+                    $km = $odo;   // not returned yet: the speed cap below applies to it too
                 }
             }
 

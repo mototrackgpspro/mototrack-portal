@@ -265,4 +265,22 @@ class TrackDistanceTest extends TestCase
 
         $this->assertEqualsWithDelta(1.11, $total, 0.02);
     }
+
+    public function test_the_speed_cap_also_applies_when_the_tracker_sends_its_odometer(): void
+    {
+        // same sideways wander as above, and the tracker's odometer (metres) follows the GPS positions
+        $rows = [];
+        for ($i = 0; $i <= 10; $i++) {
+            $row = $this->row(date('Y-m-d H:i:s', strtotime('2026-12-06 10:00:00') + $i * 10), 23.800 + $i * 0.00135, 90.400, 40);
+            $row['other'] = '<info><odometer>' . (5000000 + $i * 149) . '</odometer></info>';
+            $rows[] = $row;
+        }
+
+        $total = 0;
+        foreach (TrackDistance::hourly($rows) as $h) {
+            $total += $h['drive'] + $h['gap'];
+        }
+
+        $this->assertEqualsWithDelta(1.11, $total, 0.02);
+    }
 }
