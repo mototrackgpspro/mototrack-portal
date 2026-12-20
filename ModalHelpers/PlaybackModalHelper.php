@@ -258,6 +258,8 @@ class PlaybackModalHelper extends ModalHelper
             'previous'    => $previous,
             // ['km' => total, 'gap_km' => part of it while the GPS was offline], or null (see above)
             'distance'    => $distance,
+            // the vehicle's odometer correction, already included in 'distance' (1 = none)
+            'km_factor'   => \Tobuli\Services\DeviceDistance::factor((int) $device->id),
             'points'      => $points,
         ];
     }

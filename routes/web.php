@@ -262,6 +262,11 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::get('playback', ['as' => 'playback.index', 'uses' => 'PlaybackController@index']);
     Route::get('playback/data', ['as' => 'playback.data', 'uses' => 'PlaybackController@data']);
 
+    # Dashboard odometer readings of a vehicle (km correction)
+    Route::get('km-calibration', ['as' => 'km_calibration.index', 'uses' => 'KmCalibrationController@index']);
+    Route::post('km-calibration', ['as' => 'km_calibration.store', 'uses' => 'KmCalibrationController@store']);
+    Route::post('km-calibration/delete', ['as' => 'km_calibration.destroy', 'uses' => 'KmCalibrationController@destroy']);
+
     # Events
     Route::get('events', ['as' => 'events.index', 'uses' => 'EventsController@index']);
     Route::get('events/do_destroy', ['as' => 'events.do_destroy', 'uses' => 'EventsController@doDestroy']);

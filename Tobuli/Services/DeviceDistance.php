@@ -156,7 +156,7 @@ class DeviceDistance
     /**
      * ['Y-m-d H:00:00' => ['drive' => km, 'gap' => km], ...] of $device from $from to $to.
      */
-    public function hourly(Device $device, string $from, string $to): array
+    public function hourly(Device $device, string $from, string $to, bool $corrected = true): array
     {
         if (!$device->traccar || $from > $to) {
             return [];
@@ -205,7 +205,7 @@ class DeviceDistance
             }
         }
 
-        $factor = self::factor((int) $device->id);
+        $factor = $corrected ? self::factor((int) $device->id) : 1.0;
 
         if ($factor != 1.0) {
             foreach ($result as &$v) {
@@ -219,13 +219,10 @@ class DeviceDistance
         return $result;
     }
 
-    /** the vehicle's km correction (config/distance_correction.php), 1.0 = none */
+    /** the vehicle's km correction from its dashboard readings (KmCalibration), 1.0 = none */
     public static function factor(int $deviceId): float
     {
-        // no config without a booted app (unit tests)
-        $factor = app()->bound('config') ? (float) config('distance_correction.' . $deviceId, 1) : 1.0;
-
-        return $factor > 0 ? $factor : 1.0;
+        return KmCalibration::factor($deviceId);
     }
 
     /** ['Y-m-d H:00:00' => km (driving + gaps)] - the shape the reports used for SUM(distance) per hour */
