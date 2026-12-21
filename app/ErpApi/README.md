@@ -35,6 +35,7 @@ Answer:
 | 5 | `PUT /devices/{imei}` `{"plate_number": "...", "device_name": "..."}` | Device update |
 | 6 | Webhook (we POST to your URL) | Alerts |
 | 7 | `GET /mileage?imei=&date=YYYY-MM-DD[&tz=Asia/Dhaka]` | Daily km |
+| 8 | `GET /geofences[?imei=]`, `GET /geofences/{id}`, `POST /geofences`, `PUT /geofences/{id}`, `DELETE /geofences/{id}` | Geofences + enter / exit alerts |
 
 ### `GET /devices`
 `imei, plate_number, device_name, model, sim_number, activated_at, expires_at, enabled`
@@ -66,11 +67,31 @@ Send `plate_number` and / or `device_name` (max 100 characters). The answer is t
 `distance_km` for one calendar day. The day is a **Bangladesh day** unless `tz` is given (`tz=UTC` for a UTC day).
 The answer shows the exact `from` / `to` (UTC) that were used.
 
+### Geofences
+A geofence belongs to the account (the same geofences the user sees in MotoTrack).
+```json
+POST /geofences
+{ "name": "Gazipur depot", "type": "circle", "center": {"lat": 23.99, "lng": 90.42}, "radius": 300,
+  "color": "#ff4f01", "imeis": ["865..."], "alert": "both" }
+
+{ "name": "Factory yard", "type": "polygon",
+  "polygon": [{"lat": 23.80, "lng": 90.41}, {"lat": 23.81, "lng": 90.42}, {"lat": 23.79, "lng": 90.43}],
+  "imeis": ["865...", "866..."], "alert": "exit" }
+```
+* `radius` is in metres (10 - 200000). A polygon has 3 - 500 points.
+* `imeis` = devices to watch, `alert` = `enter`, `exit`, `both` or `none` (default `both` when `imeis` are given).
+  This is kept in one MotoTrack alert rule named `[ERP] <name>`; its alerts come to the webhook as
+  `geofence_enter` / `geofence_exit` (with `geofence_id` and `geofence_name`). Rules made by hand in MotoTrack are not changed.
+* `PUT` takes the same fields, all optional. `DELETE` removes the geofence and its `[ERP]` rule.
+* The answer (and every item of `GET /geofences`): `id, name, type, active, color, center, radius, polygon, alert, imeis, created_at, updated_at`.
+* `GET /geofences?imei=` = geofences that alert for that device.
+
 ### Alerts (webhook)
 Give us an `https://` URL. We POST JSON to it right after the alert is created:
 ```json
 { "event_id": 1234, "imei": "865...", "type": "power_cut", "time": "2026-11-01T08:30:00Z",
-  "lat": 24.47, "lng": 90.06, "message": "External Power Disconnected", "speed_kmh": 0 }
+  "lat": 24.47, "lng": 90.06, "message": "External Power Disconnected", "speed_kmh": 0,
+  "device_name": "DM TA 13-0013", "plate_number": "DM TA 13-0013", "geofence_id": null, "geofence_name": null }
 ```
 `type` is one of `power_cut` (power cut or tracker removed), `backup_battery_low`, `overspeed`, `long_idle`,
 `geofence_enter`, `geofence_exit`. Headers: `X-Event-Id`, `X-Signature: sha256=<HMAC-SHA256 of the body, key = webhook secret>`.
@@ -89,6 +110,7 @@ Always JSON: `{"error": {"code": "TOKEN_EXPIRED", "message": "..."}}`
 | 401 | `INVALID_CREDENTIALS` | wrong `client_id` / `client_secret` |
 | 403 | `CLIENT_DISABLED` | the API client is switched off |
 | 404 | `DEVICE_NOT_FOUND` | IMEI is not in this account |
+| 404 | `GEOFENCE_NOT_FOUND` | geofence id is not in this account |
 | 404 | `NOT_FOUND` | no such endpoint |
 | 422 | `INVALID_PARAMETER` | missing or wrong parameter (message says which) |
 | 422 | `RANGE_TOO_LARGE` | time range longer than allowed |

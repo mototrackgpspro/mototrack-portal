@@ -3,6 +3,7 @@
 use App\ErpApi\Http\AuthController;
 use App\ErpApi\Http\DeviceController;
 use App\ErpApi\Http\FallbackController;
+use App\ErpApi\Http\GeofenceController;
 use App\ErpApi\Http\LocationController;
 use App\ErpApi\Http\MileageController;
 use App\ErpApi\Http\ParkingController;
@@ -34,6 +35,13 @@ Route::prefix('erp-api/v1')->middleware([ErpErrorHandler::class])->group(functio
         Route::get('track', [TrackController::class, 'index']);
         Route::get('parking', [ParkingController::class, 'index']);
         Route::get('mileage', [MileageController::class, 'index']);
+
+        // geofences of the account + which devices are alerted on enter / exit
+        Route::get('geofences', [GeofenceController::class, 'index']);
+        Route::post('geofences', [GeofenceController::class, 'store']);
+        Route::get('geofences/{id}', [GeofenceController::class, 'show']);
+        Route::put('geofences/{id}', [GeofenceController::class, 'update']);
+        Route::delete('geofences/{id}', [GeofenceController::class, 'destroy']);
     });
 
     // unknown address under /erp-api/v1: JSON error, not an HTML page

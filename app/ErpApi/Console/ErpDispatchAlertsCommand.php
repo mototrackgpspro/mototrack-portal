@@ -64,7 +64,7 @@ class ErpDispatchAlertsCommand extends Command
                 ->where('events.id', '>', $client->last_event_id)
                 ->whereIn('events.device_id', $deviceIds)
                 ->where('events.created_at', '>', date('Y-m-d H:i:s', time() - 86400))
-                ->with('device')
+                ->with('device', 'geofence')
                 ->orderBy('events.id')
                 ->limit(200)
                 ->get();
@@ -110,6 +110,11 @@ class ErpDispatchAlertsCommand extends Command
             'lng'       => $event->longitude !== null ? (float)$event->longitude : null,
             'message'   => $event->getAttributes()['message'] ?? null,
             'speed_kmh' => $event->speed !== null ? round((float)$event->speed, 1) : null,
+            // added for VMS: readable names (old receivers can ignore them)
+            'device_name'   => $event->device ? $event->device->name : null,
+            'plate_number'  => $event->device ? $event->device->plate_number : null,
+            'geofence_id'   => $event->geofence_id ? (int)$event->geofence_id : null,
+            'geofence_name' => $event->geofence ? $event->geofence->name : null,
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         // checked again at send time (DNS can change): only the public internet, and we connect to the checked address
