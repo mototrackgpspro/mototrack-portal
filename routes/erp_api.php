@@ -8,6 +8,7 @@ use App\ErpApi\Http\LocationController;
 use App\ErpApi\Http\MileageController;
 use App\ErpApi\Http\ParkingController;
 use App\ErpApi\Http\TrackController;
+use App\ErpApi\Http\VmsProvisionController;
 use App\ErpApi\Middleware\ErpAuthenticate;
 use App\ErpApi\Middleware\ErpErrorHandler;
 use Illuminate\Support\Facades\Route;
@@ -26,6 +27,10 @@ Route::prefix('erp-api/v1')->middleware([ErpErrorHandler::class])->group(functio
     // login: client_id + client_secret -> access token; refresh token -> new access token
     Route::post('auth/token', [AuthController::class, 'token']);
     Route::post('auth/refresh', [AuthController::class, 'refresh']);
+
+    // VMS (multi-company app): creates / updates a company's API client automatically.
+    // Signed with VMS_PROVISION_SECRET, see VmsProvisionController.
+    Route::post('vms/provision', [VmsProvisionController::class, 'handle']);
 
     // everything below needs  Authorization: Bearer <access_token>
     Route::middleware([ErpAuthenticate::class])->group(function () {
