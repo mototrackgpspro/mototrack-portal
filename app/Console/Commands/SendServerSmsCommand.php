@@ -19,9 +19,6 @@ use Tobuli\Services\PermissionService;
  *   php artisan devices:server-sms                 # dry run: only shows how many devices would get the SMS
  *   php artisan devices:server-sms --send          # actually queue the SMS (up to --limit devices)
  *   php artisan devices:server-sms --send --limit=300
- *   php artisan devices:server-sms --send --command="SERVER,1,gps.mototrack24.com,6023,0#"
- *
- *   php artisan devices:server-sms --user=01714651012 --command="SERVER,1,bgd-gpsdev.tracksolidpro.com,21100,0#" --send
  *
  * Safe to repeat: a device that already got this SMS in the last --cooldown hours is skipped, so running it again
  * only reaches the devices that still have not come back.
@@ -32,8 +29,6 @@ class SendServerSmsCommand extends Command
         {--send : actually queue the SMS (without this flag nothing is sent, only counted)}
         {--limit=200 : the most devices to send to in one run}
         {--cooldown=24 : do not send again to a device that already got this SMS in the last N hours}
-        {--command=* : SMS text, repeat for several, sent in order (default: the SERVER command, then RESET#)}
-        {--user= : only this customer (username / phone, last 10 digits): ALL their active, non-expired devices, online or not, no cooldown}
         {--exclude= : extra customer phone numbers whose devices to skip, comma separated}';
 
     protected $description = 'Send the server-pointing SMS to offline / not-connected devices (queued, logged in the activation report)';
@@ -51,26 +46,11 @@ class SendServerSmsCommand extends Command
         $send     = (bool) $this->option('send');
         $limit    = max(1, (int) $this->option('limit'));
         $cooldown = max(0, (int) $this->option('cooldown'));
-        $userOpt  = trim((string) $this->option('user'));
-        $targetIds = null; // device ids of the chosen customer
-        if ($userOpt !== '') {
-            $targetIds = $this->customerDeviceIds($userOpt);
-            if ($targetIds === null) {
-                $this->error("No customer found for '{$userOpt}'.");
-                return self::FAILURE;
-            }
-            $cooldown = 0; // explicit one-customer run: always send
-            $this->line('Customer ' . $userOpt . ': ' . count($targetIds) . ' device(s) linked.');
-        }
         // two SMS per device, sent in this order by one queued job: point to the server, then reboot the tracker
-        $commands = array_values(array_filter(array_map('trim', (array) $this->option('command'))));
-        if (! $commands) {
-            $commands = [
-                trim((string) env('DEVICE_SERVER_SMS_COMMAND', 'SERVER,1,gps.mototrack24.com,6023,0#')),
-                trim((string) env('DEVICE_RESET_SMS_COMMAND', 'RESET#')),
-            ];
-            $commands = array_values(array_filter($commands));
-        }
+        $commands = array_values(array_filter([
+            trim((string) env('DEVICE_SERVER_SMS_COMMAND', 'SERVER,1,gps.mototrack24.com,6023,0#')),
+            trim((string) env('DEVICE_RESET_SMS_COMMAND', 'RESET#')),
+        ]));
 
         if (! $commands) {
             $this->error('No SMS command to send.');
@@ -126,13 +106,9 @@ class SendServerSmsCommand extends Command
             ->with('traccar')
             ->orderBy('id')
             ->chunkById(300, function ($devices) use (
-                &$offline, &$queued, &$skipped, &$excluded, $recent, $excludedDeviceIds, $offlineBefore, $send, $limit, $commands, $admin, $configService, $targetIds
+                &$offline, &$queued, &$skipped, &$excluded, $recent, $excludedDeviceIds, $offlineBefore, $send, $limit, $commands, $admin, $configService
             ) {
                 foreach ($devices as $device) {
-                    if ($targetIds !== null && ! isset($targetIds[$device->id])) {
-                        continue;
-                    }
-
                     // excluded customer: never send, whatever the device state
                     if (isset($excludedDeviceIds[$device->id])) {
                         $excluded++;
@@ -146,7 +122,7 @@ class SendServerSmsCommand extends Command
 
                     // offline = never reported, or last server contact older than the online timeout (same as the dashboard)
                     $serverTime = strtotime((string) $device->getServerTime());
-                    if ($targetIds === null && $serverTime >= $offlineBefore) {
+                    if ($serverTime >= $offlineBefore) {
                         continue; // online: leave it alone
                     }
 
@@ -233,27 +209,6 @@ class SendServerSmsCommand extends Command
             ->pluck('device_id')
             ->flip()
             ->all();
-    }
-
-    /** device ids (as keys) of one customer matched by phone / username, last 10 digits; null if no such user */
-    private function customerDeviceIds(string $phone): ?array
-    {
-        $digits = substr(preg_replace('/\D+/', '', $phone), -10);
-        if (strlen($digits) < 10) {
-            return null;
-        }
-        $clean = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone_number, ' ', ''), '-', ''), '+', ''), '(', ''), ')', ''), '.', '')";
-
-        $userIds = User::where(function ($q) use ($digits, $clean) {
-            $q->where(DB::raw("RIGHT($clean, 10)"), $digits)
-                ->orWhere(DB::raw('RIGHT(username, 10)'), $digits);
-        })->pluck('id')->all();
-
-        if (! $userIds) {
-            return null;
-        }
-
-        return DB::table('user_device_pivot')->whereIn('user_id', $userIds)->pluck('device_id')->flip()->all();
     }
 
     private function sender(User $admin)
