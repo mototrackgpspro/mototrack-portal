@@ -205,20 +205,8 @@ class Kernel extends ConsoleKernel {
             ->timezone('Asia/Dhaka')
             ->withoutOverlapping();
 
-        // MotoTrack: trackers online with the ignition on but no new GPS location for 30 min get one restart SMS
-        // (RESET#), through the "send" queue. Only active, not expired devices of an
-        // active customer. Every 5 hours (00:20, 05:20, 10:20, 15:20, 20:20); once per tracker per 6 hours, max 30 per run.
-        // Check by hand first: php artisan devices:auto_repair --dry-run
-        // AUTO_REPAIR_ENABLED=false in .env = never on this server (the command refuses too). Not set = runs.
-        $schedule
-            ->command('devices:auto_repair')
-            ->cron('20 */5 * * *')
-            ->timezone('Asia/Dhaka')
-            ->when(function () {
-                return (bool) env('AUTO_REPAIR_ENABLED', true);
-            })
-            ->withoutOverlapping()
-            ->runInBackground();
+        // devices:auto_repair (automatic RESET# SMS) is no longer scheduled: it caused issues.
+        // The command still exists for manual use: php artisan devices:auto_repair --dry-run
 
         // MotoTrack: a manager sees every vehicle of his region, also the ones added after he was saved
         $schedule
