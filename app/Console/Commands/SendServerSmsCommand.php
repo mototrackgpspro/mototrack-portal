@@ -12,8 +12,9 @@ use Tobuli\Services\DeviceConfigService;
 use Tobuli\Services\PermissionService;
 
 /**
- * Send the "point to this server" SMS to devices that are OFFLINE / not connected, so their trackers come back to
- * gps.mototrack24.com. The SMS is queued (queue "send"), and every device gets a row in the Device activation report.
+ * Send the "point to this server" SMS (SERVER,1,gps.mototrack24.com,6023,0#) followed by RESET# to devices that are
+ * OFFLINE / not connected, so their trackers come back to gps.mototrack24.com. Expired and inactive devices are skipped.
+ * The SMS is queued (queue "send"), and every device gets a row in the Device activation report.
  *
  *   php artisan devices:server-sms                 # dry run: only shows how many devices would get the SMS
  *   php artisan devices:server-sms --send          # actually queue the SMS (up to --limit devices)
@@ -29,7 +30,7 @@ class SendServerSmsCommand extends Command
         {--send : actually queue the SMS (without this flag nothing is sent, only counted)}
         {--limit=200 : the most devices to send to in one run}
         {--cooldown=24 : do not send again to a device that already got this SMS in the last N hours}
-        {--command= : the SMS text (default: the SERVER command, or env DEVICE_SERVER_SMS_COMMAND)}
+        {--command=* : SMS text, repeat for several, sent in order (default: the SERVER command, then RESET#)}
         {--exclude= : extra customer phone numbers whose devices to skip, comma separated}';
 
     protected $description = 'Send the server-pointing SMS to offline / not-connected devices (queued, logged in the activation report)';
@@ -47,13 +48,21 @@ class SendServerSmsCommand extends Command
         $send     = (bool) $this->option('send');
         $limit    = max(1, (int) $this->option('limit'));
         $cooldown = max(0, (int) $this->option('cooldown'));
-        $command  = trim((string) ($this->option('command')
-            ?: env('DEVICE_SERVER_SMS_COMMAND', 'SERVER,1,gps.mototrack24.com,6023,0#')));
+        // two SMS per device, sent in this order by one queued job: point to the server, then reboot the tracker
+        $commands = array_values(array_filter(array_map('trim', (array) $this->option('command'))));
+        if (! $commands) {
+            $commands = [
+                trim((string) env('DEVICE_SERVER_SMS_COMMAND', 'SERVER,1,gps.mototrack24.com,6023,0#')),
+                trim((string) env('DEVICE_RESET_SMS_COMMAND', 'RESET#')),
+            ];
+            $commands = array_values(array_filter($commands));
+        }
 
-        if ($command === '') {
+        if (! $commands) {
             $this->error('No SMS command to send.');
             return self::FAILURE;
         }
+        $command = implode(' | ', $commands); // for the messages below
 
         $admin = User::where('group_id', PermissionService::GROUP_ADMIN)->where('active', 1)->orderBy('id')->first();
         if (! $admin) {
@@ -103,12 +112,17 @@ class SendServerSmsCommand extends Command
             ->with('traccar')
             ->orderBy('id')
             ->chunkById(300, function ($devices) use (
-                &$offline, &$queued, &$skipped, &$excluded, $recent, $excludedDeviceIds, $offlineBefore, $send, $limit, $command, $admin, $configService
+                &$offline, &$queued, &$skipped, &$excluded, $recent, $excludedDeviceIds, $offlineBefore, $send, $limit, $commands, $admin, $configService
             ) {
                 foreach ($devices as $device) {
                     // excluded customer: never send, whatever the device state
                     if (isset($excludedDeviceIds[$device->id])) {
                         $excluded++;
+                        continue;
+                    }
+
+                    // expired devices are never sent to (same isExpired() rule as the Offline list / dashboard)
+                    if ($device->isExpired()) {
                         continue;
                     }
 
@@ -134,7 +148,7 @@ class SendServerSmsCommand extends Command
                     }
 
                     try {
-                        $configService->configureDevice($device->sim_number, [], [$command], [
+                        $configService->configureDevice($device->sim_number, [], $commands, [
                             'device'   => $device,
                             'user'     => $admin,
                             'source'   => self::SOURCE,
