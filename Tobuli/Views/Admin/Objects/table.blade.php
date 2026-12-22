@@ -86,6 +86,9 @@
                                 @if ($mtu->phone_number)
                                     <div style="font-size:12px;font-weight:bold;color:#000">{{ $mtu->phone_number }}</div>
                                 @endif
+                                <div style="font-size:11px;color:#6b7280" title="Last login">
+                                    Last login: {{ $mtu->isLoggedBefore() ? Formatter::time()->format($mtu->loged_at) : 'Never' }}
+                                </div>
                             </div>
                         @endforeach
                     </td>
