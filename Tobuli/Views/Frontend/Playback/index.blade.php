@@ -606,7 +606,10 @@
     }
 
     function clearMap() {
-        pause();
+        // stop playing without drawing: the old journey may be only half built
+        playing = false;
+        if (rafId) cancelAnimationFrame(rafId); rafId = null;
+        $('#pbPlayIcon').removeClass('fa-pause').addClass('fa-play');
         [routeLine, doneLine, carMarker].concat(gapLines, markers).forEach(function (l) { if (l) map.removeLayer(l); });
         routeLine = doneLine = carMarker = null; gapLines = []; markers = [];
         P = []; SEGS = []; PARKS = []; EVENTS = []; ADDR = {}; doneIdx = -1; addrRun++; PREV = null; SERVER_DIST = null;
@@ -1091,7 +1094,14 @@
     }
     var STATUS = { drive: 'Moving', stop: 'Idle', park: 'Parked', gap: 'Offline' };
 
+    // MotoTrack: true only when a journey has been fully drawn (car marker and route exist). A period with one point,
+    // or a load that stopped halfway, leaves P filled without a car marker: drawing then crashed and blocked the next load.
+    function canDraw() {
+        return !!(carMarker && doneLine && P.length >= 2);
+    }
+
     function render() {
+        if (!canDraw()) return;
         var i = idxAt(t), a = P[i], b = P[Math.min(i + 1, P.length - 1)], pos;
         var span = b.ts - a.ts;
         if (span > 0 && span <= GAP_SEC) {
@@ -1169,7 +1179,7 @@
     }
 
     function play() {
-        if (!P.length || playing) return;
+        if (!canDraw() || playing) return;
         if (t >= tEnd) seek(tStart);
         playing = true; lastFrame = null;
         $('#pbPlayIcon').removeClass('fa-play').addClass('fa-pause');
@@ -1179,7 +1189,7 @@
         playing = false;
         if (rafId) cancelAnimationFrame(rafId); rafId = null;
         $('#pbPlayIcon').removeClass('fa-pause').addClass('fa-play');
-        if (P.length) render();
+        render();   // draws nothing when no journey is drawn (see canDraw)
     }
     function changeRate(dir) {
         var $r = $('#pbRate'), opts = $r.find('option'), i = opts.index($r.find('option:selected'));
