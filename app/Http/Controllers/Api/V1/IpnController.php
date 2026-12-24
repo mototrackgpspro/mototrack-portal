@@ -576,6 +576,16 @@ class IpnController extends Controller
     private function authenticate($config)
     {
         $base_url = rtrim($config['base_url'], '/') . "/payment_gateway/authenticate";
+        $cacheKey = 'dgepay_jwt_token_' . md5($base_url . '|' . ($config['client_id'] ?? ''));
+
+        try {
+            $cached = \Cache::get($cacheKey);
+            if (is_string($cached) && $cached !== '') {
+                return $cached;
+            }
+        } catch (\Throwable $e) {
+            // fall through
+        }
 
         $basicAuth = base64_encode($config['client_id'] . ':' . $config['secret_key']);
 
@@ -585,6 +595,7 @@ class IpnController extends Controller
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT        => 12,
             CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_USERAGENT      => 'MotoTrackPortal/1.0',
             CURLOPT_HTTPHEADER     => [
                 'Authorization: Basic ' . $basicAuth,
                 'Content-Type: application/json',
@@ -609,11 +620,21 @@ class IpnController extends Controller
 
         $data = json_decode($auth_res, true);
 
-        return $data['token']
+        $token = $data['token']
             ?? $data['access_token']
             ?? $data['data']['access_token']
             ?? $data['data']['token']
             ?? null;
+
+        if (is_string($token) && $token !== '') {
+            try {
+                \Cache::put($cacheKey, $token, now()->addHours(12));
+            } catch (\Throwable $e) {
+                // non-blocking
+            }
+        }
+
+        return $token;
     }
 
     private function buildChecksumString($payload)

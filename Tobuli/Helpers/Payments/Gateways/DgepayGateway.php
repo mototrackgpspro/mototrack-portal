@@ -812,7 +812,7 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
     public function isConfigCorrect(Request $request)
     {
         $config = $request->only(['client_id', 'api_key', 'secret_key', 'base_url']);
-        $token = $this->authenticateWith($config);
+        $token = $this->authenticateWith($config, false);
 
         if (!$token) {
             throw new PaymentsConfigurationException('DGePay authentication failed. Check credentials.');
@@ -952,16 +952,29 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
             return $this->cachedToken;
         }
 
-        return $this->cachedToken = $this->authenticateWith($this->config);
+        return $this->cachedToken = $this->authenticateWith($this->config, true);
     }
 
-    private function authenticateWith($config)
+    private function authenticateWith($config, bool $useCache = true)
     {
-        $base_url = rtrim($config['base_url'], '/') . "/payment_gateway/authenticate";
-
+        $base_url   = rtrim($config['base_url'], '/') . "/payment_gateway/authenticate";
         $client_id  = $config['client_id'];
         $secret_key = $config['secret_key'];
         $api_key    = $config['api_key'];
+        $cacheKey   = 'dgepay_jwt_token_' . md5($base_url . '|' . $client_id);
+
+        // MotoTrack: DGePay JWT tokens are valid for 7 days. Reusing the token in shared Redis cache
+        // (12 h TTL) prevents hammering /payment_gateway/authenticate and triggering HTTP 403 WAF rate limits.
+        if ($useCache) {
+            try {
+                $cached = \Cache::get($cacheKey);
+                if (is_string($cached) && $cached !== '') {
+                    return $cached;
+                }
+            } catch (\Throwable $e) {
+                // fall through to live auth
+            }
+        }
 
         $basicAuth = base64_encode($client_id . ':' . $secret_key);
 
@@ -972,6 +985,7 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT        => 12,
             CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_USERAGENT      => 'MotoTrackPortal/1.0',
             CURLOPT_HTTPHEADER     => [
                 'Authorization: Basic ' . $basicAuth,
                 'Content-Type: application/json',
@@ -1005,11 +1019,21 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
 
         $data = json_decode($auth_res, true);
 
-        return $data['token']
+        $token = $data['token']
             ?? $data['access_token']
             ?? $data['data']['access_token']
             ?? $data['data']['token']
             ?? null;
+
+        if ($useCache && is_string($token) && $token !== '') {
+            try {
+                \Cache::put($cacheKey, $token, now()->addHours(12));
+            } catch (\Throwable $e) {
+                // non-blocking
+            }
+        }
+
+        return $token;
     }
 
     private function buildChecksumString($payload)
