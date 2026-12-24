@@ -150,6 +150,26 @@ class PlaybackModalHelper extends ModalHelper
             });
         }
 
+        // MotoTrack: drop invalid LBS/unfixed jumps, impossible >150 km/h GPS teleports, and 1-point out-and-back
+        // spikes so neither the web Playback nor the mobile app draws fake straight lines across the map.
+        if (count($points) > 1) {
+            $points = $this->filterJumpPoints($points);
+            $bounds = [
+                'min_lat' => null,
+                'max_lat' => null,
+                'min_lng' => null,
+                'max_lng' => null,
+            ];
+            foreach ($points as $pt) {
+                $lat = (float) $pt['lat'];
+                $lng = (float) $pt['lng'];
+                $bounds['min_lat'] = is_null($bounds['min_lat']) ? $lat : min($bounds['min_lat'], $lat);
+                $bounds['max_lat'] = is_null($bounds['max_lat']) ? $lat : max($bounds['max_lat'], $lat);
+                $bounds['min_lng'] = is_null($bounds['min_lng']) ? $lng : min($bounds['min_lng'], $lng);
+                $bounds['max_lng'] = is_null($bounds['max_lng']) ? $lng : max($bounds['max_lng'], $lng);
+            }
+        }
+
         // MotoTrack: if the vehicle never drove in this period (every point <= 3 km/h and every step < 200 m),
         // collapse stationary jitter points to the latest location so Playback does not draw a fake straight line.
         if (count($points) > 1) {
@@ -396,5 +416,83 @@ class PlaybackModalHelper extends ModalHelper
             return in_array(strtolower($value), ['1', 'true', 'on', 'yes'], true);
 
         return (bool) $value;
+    }
+
+    /**
+     * MotoTrack: remove GPS jump/teleport glitches and invalid (valid=0) off-position points from Playback so the
+     * route never draws fake straight lines across the map. Uses the same 150 km/h + 3-point reanchor and out-and-back
+     * spike rules as TrackDistance.
+     */
+    protected function filterJumpPoints(array $points): array
+    {
+        $toTd = function (array $pt): array {
+            return [
+                'ts'  => (int) $pt['utc_timestamp'],
+                'lat' => (float) $pt['lat'],
+                'lng' => (float) $pt['lng'],
+            ];
+        };
+
+        $clean = [];
+        $lastGoodTd = null;
+        $pendingTd = null;
+        $pendingRun = 0;
+
+        foreach ($points as $pt) {
+            $ptTd = $toTd($pt);
+
+            // Drop unfixed (valid=0) points that jump > 50m away from the last good GPS fix (e.g. cell-tower LBS)
+            if (empty($pt['valid']) && $lastGoodTd !== null) {
+                $dist = \Tobuli\Services\TrackDistance::haversine($lastGoodTd['lat'], $lastGoodTd['lng'], $ptTd['lat'], $ptTd['lng']);
+                if ($dist > \Tobuli\Services\TrackDistance::SAME_TIME_KM) {
+                    continue;
+                }
+            }
+
+            if ($lastGoodTd === null) {
+                $clean[] = $pt;
+                $lastGoodTd = $ptTd;
+                continue;
+            }
+
+            if (\Tobuli\Services\TrackDistance::isJump($lastGoodTd, $ptTd)) {
+                $pendingRun = ($pendingTd && !\Tobuli\Services\TrackDistance::isJump($pendingTd, $ptTd)) ? $pendingRun + 1 : 1;
+                $pendingTd = $ptTd;
+
+                if ($pendingRun >= \Tobuli\Services\TrackDistance::REANCHOR_POINTS) {
+                    $clean[] = $pt;
+                    $lastGoodTd = $ptTd;
+                    $pendingTd = null;
+                    $pendingRun = 0;
+                }
+                continue;
+            }
+
+            $pendingTd = null;
+            $pendingRun = 0;
+
+            $clean[] = $pt;
+            $lastGoodTd = $ptTd;
+        }
+
+        // Second pass: drop 1-point out-and-back GPS spikes (A -> B -> C where B jumps off-road and snaps back)
+        $n = count($clean);
+        if ($n < 3) {
+            return $clean;
+        }
+
+        $result = [$clean[0]];
+        for ($i = 1; $i < $n - 1; $i++) {
+            $a = $toTd($result[count($result) - 1]);
+            $b = $toTd($clean[$i]);
+            $c = $toTd($clean[$i + 1]);
+            if (\Tobuli\Services\TrackDistance::isOutAndBackSpike($a, $b, $c)) {
+                continue;
+            }
+            $result[] = $clean[$i];
+        }
+        $result[] = $clean[$n - 1];
+
+        return $result;
     }
 }

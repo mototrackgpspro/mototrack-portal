@@ -850,10 +850,21 @@
     }
 
     // ---------- route on the map ----------
+    // MotoTrack: break route / travelled polylines on GPS gaps (> GAP_SEC) or impossible GPS jumps (> MAX_KMH)
+    // so Playback never draws fake straight red lines across the map.
+    function isLineBreak(a, b) {
+        if (!a || !b) return false;
+        var dt = b.ts - a.ts;
+        if (dt > GAP_SEC) return true;
+        var d = hav(a, b);
+        if (dt <= 0) return d > 0.05;
+        return (d / (dt / 3600)) > MAX_KMH;
+    }
+
     function drawRoute() {
         var parts = [[]], i;
         for (i = 0; i < P.length; i++) {
-            if (i > 0 && P[i].ts - P[i - 1].ts > GAP_SEC) parts.push([]);
+            if (i > 0 && isLineBreak(P[i - 1], P[i])) parts.push([]);
             parts[parts.length - 1].push([P[i].lat, P[i].lng]);
         }
         routeLine = L.polyline(parts, { color: '#f3a4ab', weight: 5, opacity: .9 }).addTo(map);
@@ -1104,23 +1115,29 @@
         if (!canDraw()) return;
         var i = idxAt(t), a = P[i], b = P[Math.min(i + 1, P.length - 1)], pos;
         var span = b.ts - a.ts;
-        if (span > 0 && span <= GAP_SEC) {
+        var brokenStep = isLineBreak(a, b);
+        if (span > 0 && !brokenStep) {
             var f = (t - a.ts) / span;
             pos = [a.lat + (b.lat - a.lat) * f, a.lng + (b.lng - a.lng) * f];
         } else pos = [a.lat, a.lng];
 
-        if (a.lat !== b.lat || a.lng !== b.lng) heading = bearing(a, b);
+        if (!brokenStep && (a.lat !== b.lat || a.lng !== b.lng)) heading = bearing(a, b);
         carMarker.setLatLng(pos);
         var el = (carMarker.getElement && carMarker.getElement()) || carMarker._icon;
         if (el) { var inner = el.querySelector('.pb-car-in'); if (inner) inner.style.transform = 'rotate(' + heading + 'deg)'; }
 
-        // travelled line (throttled)
+        // travelled line (throttled) — split at gaps & jumps just like routeLine so no red straight line is drawn
         var now = Date.now();
         if (i !== doneIdx && (now - lastDoneUpdate > 120 || !playing)) {
-            var pts = [];
-            for (var k = 0; k <= i; k++) pts.push([P[k].lat, P[k].lng]);
-            pts.push(pos);
-            doneLine.setLatLngs(pts);
+            var doneParts = [[]];
+            for (var k = 0; k <= i; k++) {
+                if (k > 0 && isLineBreak(P[k - 1], P[k])) doneParts.push([]);
+                doneParts[doneParts.length - 1].push([P[k].lat, P[k].lng]);
+            }
+            if (!brokenStep) {
+                doneParts[doneParts.length - 1].push(pos);
+            }
+            doneLine.setLatLngs(doneParts);
             doneIdx = i; lastDoneUpdate = now;
         }
 
