@@ -1,7 +1,12 @@
+@php
+    require_once base_path('Tobuli/Views/Frontend/Objects/partials/mt_vehicle_types.php');
+    $mtVehicleRules = mt_vehicle_rules();
+@endphp
 <table class="table table-condensed">
     <tr class="">
         <th style="width:70px;text-align:center">Icon</th>
         {!! tableHeader('validation.attributes.title') !!}
+        <th>Vehicle type</th>
         {!! tableHeader('validation.attributes.imei') !!}
         @if (Auth::user()->can('view', new \Tobuli\Entities\Device(), 'sim_number'))
             {!! tableHeader('validation.attributes.sim_number') !!}
@@ -30,6 +35,14 @@
                 <div style="font-size:10px;color:#9ca3af;line-height:1.2">{{ $device->icon_id ? 'ID ' . $device->icon_id : '' }}</div>
             </td>
             <td>{{ $device->name }}</td>
+            <td>
+                @php
+                    $vTypeKey   = mt_vehicle_type_of($device);
+                    $vTypeLabel = $mtVehicleRules[$vTypeKey][0] ?? ucfirst($vTypeKey);
+                    $hwType     = $device->deviceType ? trim((string) $device->deviceType->title) : '';
+                @endphp
+                {{ $vTypeLabel }}@if ($hwType !== '') <span style="color:#6b7280">({{ $hwType }})</span>@endif
+            </td>
             <td>{{ $device->imei }}</td>
             @if (Auth::user()->can('view', $device, 'sim_number'))
                 <td>{{ $device->sim_number ?: '-' }}</td>
@@ -76,7 +89,7 @@
     @endforeach
 @else
     <tr>
-        <td class="no-data" colspan="10">
+        <td class="no-data" colspan="11">
             {{ trans('admin.no_data') }}
         </td>
     </tr>
