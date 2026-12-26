@@ -222,6 +222,18 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
                 'Content-Type: text/plain',
             ], $body);
 
+            // MotoTrack: if DGePay invalidated the cached token (HTTP 401), refresh once and retry
+            if ($resp['status'] === 401) {
+                $token = $this->authenticate(true);
+                if ($token) {
+                    $resp = $this->httpPost(rtrim($this->config['base_url'], '/') . '/payment_gateway/check_transaction_status', [
+                        'Authorization: Bearer ' . $token,
+                        'Signature: ' . $signature,
+                        'Content-Type: text/plain',
+                    ], $body);
+                }
+            }
+
             \Log::info('DgepayGateway: check_transaction_status', [
                 'unique_txn_id' => $txn,
                 'http'          => $resp['status'],
@@ -618,6 +630,15 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
 
         $resp = $this->httpPost($url, $headers, $encryptedBody);
 
+        // MotoTrack: if DGePay invalidated the cached token (HTTP 401), refresh once and retry
+        if ($resp['status'] === 401) {
+            $token = $this->authenticate(true);
+            if ($token) {
+                $headers[0] = "Authorization: Bearer " . $token;
+                $resp = $this->httpPost($url, $headers, $encryptedBody);
+            }
+        }
+
         \Log::info('DgepayGateway: initiate_payment (multiple) response', [
             'status' => $resp['status'],
             'body'   => $resp['body'],
@@ -946,13 +967,17 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
     /** token of this run: one login is enough for every check made by the same gateway object */
     private $cachedToken = null;
 
-    private function authenticate()
+    private function authenticate(bool $forceRefresh = false)
     {
-        if ($this->cachedToken) {
+        if (!$forceRefresh && $this->cachedToken) {
             return $this->cachedToken;
         }
 
-        return $this->cachedToken = $this->authenticateWith($this->config, true);
+        if ($forceRefresh) {
+            $this->cachedToken = null;
+        }
+
+        return $this->cachedToken = $this->authenticateWith($this->config, !$forceRefresh);
     }
 
     private function authenticateWith($config, bool $useCache = true)
@@ -961,10 +986,10 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
         $client_id  = $config['client_id'];
         $secret_key = $config['secret_key'];
         $api_key    = $config['api_key'];
-        $cacheKey   = 'dgepay_jwt_token_' . md5($base_url . '|' . $client_id);
+        $cacheKey   = 'dgepay_jwt_token_' . md5($base_url . '|' . $client_id . '|' . gethostname());
 
-        // MotoTrack: DGePay JWT tokens are valid for 7 days. Reusing the token in shared Redis cache
-        // (12 h TTL) prevents hammering /payment_gateway/authenticate and triggering HTTP 403 WAF rate limits.
+        // MotoTrack: cache per-server for 10 min so reconcile does not hammer /authenticate, while keeping
+        // tokens separate per server IP and automatically refreshing on HTTP 401.
         if ($useCache) {
             try {
                 $cached = \Cache::get($cacheKey);
@@ -973,6 +998,12 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
                 }
             } catch (\Throwable $e) {
                 // fall through to live auth
+            }
+        } else {
+            try {
+                \Cache::forget($cacheKey);
+            } catch (\Throwable $e) {
+                // ignore
             }
         }
 
@@ -1025,9 +1056,9 @@ class DgepayGateway extends PaymentGateway implements PaymentGatewayInterface
             ?? $data['data']['token']
             ?? null;
 
-        if ($useCache && is_string($token) && $token !== '') {
+        if (is_string($token) && $token !== '') {
             try {
-                \Cache::put($cacheKey, $token, now()->addHours(12));
+                \Cache::put($cacheKey, $token, now()->addMinutes(10));
             } catch (\Throwable $e) {
                 // non-blocking
             }

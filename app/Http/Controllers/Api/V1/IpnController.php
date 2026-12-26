@@ -533,6 +533,15 @@ class IpnController extends Controller
 
         $result = $this->httpPost($url, $headers, $encryptedBody);
 
+        // MotoTrack: if DGePay invalidated the cached token (HTTP 401), refresh once and retry
+        if ($result['status'] === 401) {
+            $token = $this->authenticate($config, true);
+            if ($token) {
+                $headers[0] = "Authorization: Bearer " . $token;
+                $result = $this->httpPost($url, $headers, $encryptedBody);
+            }
+        }
+
         \Log::info('IpnController: DGePay status check response', [
             'http_code' => $result['status'],
             'response'  => $result['body'],
@@ -573,18 +582,26 @@ class IpnController extends Controller
         ];
     }
 
-    private function authenticate($config)
+    private function authenticate($config, bool $forceRefresh = false)
     {
         $base_url = rtrim($config['base_url'], '/') . "/payment_gateway/authenticate";
-        $cacheKey = 'dgepay_jwt_token_' . md5($base_url . '|' . ($config['client_id'] ?? ''));
+        $cacheKey = 'dgepay_jwt_token_' . md5($base_url . '|' . ($config['client_id'] ?? '') . '|' . gethostname());
 
-        try {
-            $cached = \Cache::get($cacheKey);
-            if (is_string($cached) && $cached !== '') {
-                return $cached;
+        if (!$forceRefresh) {
+            try {
+                $cached = \Cache::get($cacheKey);
+                if (is_string($cached) && $cached !== '') {
+                    return $cached;
+                }
+            } catch (\Throwable $e) {
+                // fall through
             }
-        } catch (\Throwable $e) {
-            // fall through
+        } else {
+            try {
+                \Cache::forget($cacheKey);
+            } catch (\Throwable $e) {
+                // ignore
+            }
         }
 
         $basicAuth = base64_encode($config['client_id'] . ':' . $config['secret_key']);
@@ -628,7 +645,7 @@ class IpnController extends Controller
 
         if (is_string($token) && $token !== '') {
             try {
-                \Cache::put($cacheKey, $token, now()->addHours(12));
+                \Cache::put($cacheKey, $token, now()->addMinutes(10));
             } catch (\Throwable $e) {
                 // non-blocking
             }
