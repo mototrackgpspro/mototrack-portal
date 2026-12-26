@@ -95,7 +95,8 @@
 		],
 		"post-autoload-dump": [
 			"Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
-			"php artisan package:discover"
+			"php artisan package:discover",
+			"php scripts/patch-dompdf-php85.php"
 		]
 	},
 	"config": {
