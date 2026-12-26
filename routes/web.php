@@ -830,6 +830,7 @@ Route::group(['as' => 'admin.', 'prefix' => 'admin', 'middleware' => ['auth','au
     Route::post('billing/plan_store', ['as' => 'billing.plan_store', 'uses' => 'BillingController@planStore']);
     Route::get('billing/billing_plans_form', ['as' => 'billing.billing_plans_form', 'uses' => 'BillingController@billingPlansForm']);
     Route::get('billing/gateways', ['as' => 'billing.gateways', 'uses' => 'BillingController@gateways']);
+    Route::post('billing/gateways/payment_options', ['as' => 'billing.gateways.payment_options', 'uses' => 'BillingController@paymentOptionsStore']);
     Route::post('billing/gateways/config_store/{gateway}', ['as' => 'billing.gateways.config_store', 'uses' => 'BillingController@gatewayConfigStore']);
     Route::any('billing/destroy/{id?}', ['as' => 'billing.destroy', 'uses' => 'BillingController@destroy']);
     Route::any('billing/update/{id?}', ['as' => 'billing.update', 'uses' => 'BillingController@update']);

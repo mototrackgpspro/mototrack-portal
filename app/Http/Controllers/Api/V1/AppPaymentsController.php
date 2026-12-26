@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Response;
 use Tobuli\Entities\DevicePlan;
 use Tobuli\Entities\Order;
 use Tobuli\Helpers\Payments\Gateways\DgepayGateway;
+use Tobuli\Helpers\Payments\PaymentOptions;
 use Validator;
 
 /**
@@ -29,6 +30,11 @@ class AppPaymentsController extends Controller
      */
     public function checkout(Request $request)
     {
+        // DGePay switched off on Admin > Billing > Payment gateways: no new payments from the apps
+        if (!PaymentOptions::isEnabled('dgepay')) {
+            return Response::json(['status' => 0, 'message' => 'Online payment is turned off right now. Please contact MotoTrack to renew.'], 403);
+        }
+
         $input = $request->all();
 
         if (isset($input['device_id']) && !isset($input['device_ids'])) {

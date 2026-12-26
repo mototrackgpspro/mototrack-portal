@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Str;
 use Tobuli\Exceptions\ValidationException;
 use Tobuli\Helpers\Payments\Payments;
+use Tobuli\Helpers\Payments\PaymentOptions;
 use Tobuli\Helpers\Templates\Builders\BillingPlanTemplate;
 use Tobuli\Repositories\BillingPlan\BillingPlanRepositoryInterface as BillingPlan;
 use Tobuli\Repositories\Timezone\TimezoneRepositoryInterface as Timezone;
@@ -222,11 +223,40 @@ class BillingController extends BaseController
             $braintree_plan_ids = [];
         }
 
+        // DGePay has no box of its own in the list below: it is switched in the MotoTrack box at the top
+        $methods = [];
+        foreach ($visible as $gateway) {
+            $methods[$gateway] = PaymentOptions::APP_METHODS[$gateway] ?? ucfirst(str_replace('_', ' ', $gateway));
+        }
+
         return view('admin::Billing.gateways')->with([
-            'gateways'           => Arr::only(settings('payments.gateways'), $visible),
+            'gateways'           => Arr::except(Arr::only((array) settings('payments.gateways'), $visible), ['dgepay']),
             'plans'              => $plans,
             'braintree_plan_ids' => $braintree_plan_ids,
+            'paymentMethods'     => $methods,
+            'enabledMethods'     => PaymentOptions::enabled(),
+            'dgepayOn'           => PaymentOptions::isSwitchedOn('dgepay'),
+            'defaultGateway'     => PaymentOptions::defaultGateway(),
         ]);
+    }
+
+    /**
+     * MotoTrack box: DGePay on / off (website and mobile apps) and the default payment method (shown first and
+     * already chosen). The apps read both from GET /api/app-settings.
+     */
+    public function paymentOptionsStore(\Illuminate\Http\Request $request)
+    {
+        $visible = array_keys(array_filter(config('payments'), function ($config) { return !empty($config['visible']); }));
+
+        $default = (string) $request->input('default_gateway', '');
+        if ($default !== '' && !in_array($default, $visible, true)) {
+            return Redirect::route('admin.billing.gateways')->withBillingErrors(['default_gateway' => 'Unknown payment method']);
+        }
+
+        settings('payments.gateways.dgepay', $request->input('dgepay_active') ? 1 : 0);
+        settings('payments.default_gateway', $default);
+
+        return Redirect::route('admin.billing.gateways')->withBillingSuccess(trans('front.successfully_saved'));
     }
 
     public function gatewayConfigStore(\Illuminate\Http\Request $request, $gateway)

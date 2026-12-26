@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
 use Tobuli\Entities\BillingPlan;
 use Tobuli\Helpers\Payments\Payments;
+use Tobuli\Helpers\Payments\PaymentOptions;
 use Illuminate\Support\Facades\Config;
 use Tobuli\Entities\Device;
 use Tobuli\Entities\DevicePlan;
@@ -228,17 +229,8 @@ class PaymentsController extends Controller
 
         $this->checkException('orders', 'view', $order);
 
-        $visible  = [];
-        $gateways = settings('payments.gateways');
-
-
-        foreach (config('payments') as $gateway => $config) {
-            if ( ! $config['visible'])
-                continue;
-
-            if ($gateway === 'dgepay' || (isset($gateways[$gateway]) && $gateways[$gateway]))
-                $visible[] = $gateway;
-        }
+        // MotoTrack: only the methods switched on in admin (DGePay too), the default one first
+        $visible = PaymentOptions::enabled();
 
         return view('front::Subscriptions.gateways', [
             'gateways' => $visible,
@@ -254,7 +246,7 @@ class PaymentsController extends Controller
      */
     public function checkout(Request $request)
     {
-        if ($request->gateway !== 'dgepay' && ! settings('payments.gateways.' . $request->gateway)) {
+        if (! PaymentOptions::isEnabled((string) $request->gateway)) {
             return Redirect::back();
         }
 

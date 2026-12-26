@@ -13,6 +13,7 @@ use Tobuli\Entities\DevicePlan;
 use Tobuli\Entities\Order;
 use Tobuli\Entities\Subscription;
 use Tobuli\Helpers\Payments\Gateways\DgepayGateway;
+use Tobuli\Helpers\Payments\PaymentOptions;
 
 /**
  * Customer "Pay for Devices": the logged-in user selects one or more of his own devices,
@@ -169,6 +170,13 @@ class DevicePaymentsController extends Controller
             $gateway->notifyPaid($txn);
 
             return Redirect::route('payments.devices.success', ['txn' => $txn]);
+        }
+
+        // DGePay switched off on Admin > Billing > Payment gateways
+        if (! PaymentOptions::isEnabled('dgepay')) {
+            return Redirect::route('payments.devices')
+                ->withInput()
+                ->with('message', 'Online payment (DGePay) is turned off right now.');
         }
 
         $orders = $makeOrders();
