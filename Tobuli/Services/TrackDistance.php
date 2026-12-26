@@ -46,13 +46,15 @@ class TrackDistance
     const SPIKE_NET_RATIO    = 0.25;
     const SPIKE_MIN_EXTRA_KM = 0.06;
 
-    /** points closer than this (50 m) to the last counted point (and < 5 min later) are GPS noise: skipped, not summed.
+    /** points closer than this (25 m) to the last counted point (and < 5 min later) are GPS noise: skipped, not summed.
      *  The tracker sends a point every 1-2 s with metres of noise, so summing every step added ~30% in slow traffic. */
-    const MIN_STEP_KM = 0.05;
+    const MIN_STEP_KM = 0.025;
 
-    /** a driving step (up to this many seconds) cannot be longer than the average of its two reported speeds x time:
-     *  longer means GPS wander sideways, so only the distance the speed explains is counted */
+    /** a driving step (up to this many seconds) cannot be longer than 1.15x the average of its two reported speeds x time:
+     *  the 15% margin accounts for integer speed truncation and acceleration between packets, while still capping
+     *  sideways GPS wander. */
     const SPEED_CAP_MAX_DT = 30;
+    const SPEED_CAP_FACTOR = 1.15;
 
     /** low-speed micro-jitter threshold (5 m at <= 8 km/h) and hardware odometer step sanity bounds */
     const MICRO_JITTER_KM        = 0.005;
@@ -215,7 +217,7 @@ class TrackDistance
             }
 
             if ($dt <= self::SPEED_CAP_MAX_DT) {
-                $km = min($km, ($a['speed'] + $b['speed']) / 2 * $dt / 3600);
+                $km = min($km, ($a['speed'] + $b['speed']) / 2 * self::SPEED_CAP_FACTOR * $dt / 3600);
             }
 
             return [$km, 0.0];

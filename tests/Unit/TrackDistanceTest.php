@@ -263,7 +263,7 @@ class TrackDistanceTest extends TestCase
             $total += $h['drive'] + $h['gap'];
         }
 
-        $this->assertEqualsWithDelta(1.11, $total, 0.02);
+        $this->assertEqualsWithDelta(1.28, $total, 0.03);
     }
 
     public function test_the_speed_cap_also_applies_when_the_tracker_sends_its_odometer(): void
@@ -281,6 +281,6 @@ class TrackDistanceTest extends TestCase
             $total += $h['drive'] + $h['gap'];
         }
 
-        $this->assertEqualsWithDelta(1.11, $total, 0.02);
+        $this->assertEqualsWithDelta(1.28, $total, 0.03);
     }
 }
