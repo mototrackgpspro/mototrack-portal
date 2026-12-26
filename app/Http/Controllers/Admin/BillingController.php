@@ -223,37 +223,57 @@ class BillingController extends BaseController
             $braintree_plan_ids = [];
         }
 
-        // DGePay has no box of its own in the list below: it is switched in the MotoTrack box at the top
-        $methods = [];
-        foreach ($visible as $gateway) {
-            $methods[$gateway] = PaymentOptions::APP_METHODS[$gateway] ?? ucfirst(str_replace('_', ' ', $gateway));
+        // DGePay, bKash and Nagad have no box of their own in the list below: they are in the MotoTrack box at the top
+        $switches = [];
+        $saved    = [];
+        foreach (array_keys(PaymentOptions::METHODS) as $gateway) {
+            $switches[$gateway] = PaymentOptions::isSwitchedOn($gateway);
+            $saved[$gateway]    = (array) settings('payments.' . $gateway);
         }
 
         return view('admin::Billing.gateways')->with([
-            'gateways'           => Arr::except(Arr::only((array) settings('payments.gateways'), $visible), ['dgepay']),
+            'gateways'           => Arr::except(Arr::only((array) settings('payments.gateways'), $visible), array_keys(PaymentOptions::METHODS)),
             'plans'              => $plans,
             'braintree_plan_ids' => $braintree_plan_ids,
-            'paymentMethods'     => $methods,
-            'enabledMethods'     => PaymentOptions::enabled(),
-            'dgepayOn'           => PaymentOptions::isSwitchedOn('dgepay'),
-            'defaultGateway'     => PaymentOptions::defaultGateway(),
+            'methods'            => PaymentOptions::METHODS,
+            'readyMethods'       => PaymentOptions::READY,
+            'credentials'        => PaymentOptions::CREDENTIALS,
+            'switches'           => $switches,
+            'savedKeys'          => $saved,
+            'defaultGateway'     => settings('payments.default_gateway') ?: '',
         ]);
     }
 
     /**
-     * MotoTrack box: DGePay on / off (website and mobile apps) and the default payment method (shown first and
-     * already chosen). The apps read both from GET /api/app-settings.
+     * MotoTrack box: DGePay, bKash and Nagad on / off, their merchant keys and the default payment method (shown first
+     * and already chosen). The apps read the methods that are on and built from GET /api/app-settings.
      */
     public function paymentOptionsStore(\Illuminate\Http\Request $request)
     {
-        $visible = array_keys(array_filter(config('payments'), function ($config) { return !empty($config['visible']); }));
-
         $default = (string) $request->input('default_gateway', '');
-        if ($default !== '' && !in_array($default, $visible, true)) {
-            return Redirect::route('admin.billing.gateways')->withBillingErrors(['default_gateway' => 'Unknown payment method']);
+        if ($default !== '' && !in_array($default, PaymentOptions::READY, true)) {
+            return Redirect::route('admin.billing.gateways')->withBillingErrors(['default_gateway' => 'This payment method is not available yet']);
         }
 
-        settings('payments.gateways.dgepay', $request->input('dgepay_active') ? 1 : 0);
+        foreach (array_keys(PaymentOptions::METHODS) as $gateway) {
+            settings('payments.gateways.' . $gateway, $request->input($gateway . '_active') ? 1 : 0);
+        }
+
+        // Merchant keys: an empty secret field keeps the saved value (secrets are never shown again)
+        foreach (PaymentOptions::CREDENTIALS as $gateway => $fields) {
+            $values = (array) settings('payments.' . $gateway);
+            $input  = (array) $request->input($gateway, []);
+            foreach ($fields as $name => $field) {
+                $value = trim((string) ($input[$name] ?? ''));
+                if ($field['secret'] && $value === '') {
+                    continue;
+                }
+                $values[$name] = $value;
+            }
+            $values['environment'] = ($input['environment'] ?? '') === 'live' ? 'live' : 'sandbox';
+            settings('payments.' . $gateway, $values);
+        }
+
         settings('payments.default_gateway', $default);
 
         return Redirect::route('admin.billing.gateways')->withBillingSuccess(trans('front.successfully_saved'));

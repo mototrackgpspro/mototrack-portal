@@ -1,9 +1,11 @@
 <?php
 
+// MotoTrack: only Bangladeshi payment methods are offered. The international gateways below are kept in the code
+// but hidden ('visible' => 0): they are not listed on Admin > Billing > Payment gateways, on the website or in the apps.
 return [
     'paypal' => [
         'logo'         => 'assets/images/payments/paypal.png',
-        'visible'      => 1,
+        'visible'      => 0,
         'description'  => '',
         'environments' => [
             'live'    => 'Live',
@@ -19,14 +21,14 @@ return [
 
     'stripe' => [
         'logo'         => 'assets/images/payments/stripe.png',
-        'visible'      => 1,
+        'visible'      => 0,
         'description'  => 'Visa, MasterCard, American Express, Diners Club, JCB, and Discover',
         'environments' => [],
     ],
 
     'braintree' => [
         'logo'         => 'assets/images/payments/braintree.png',
-        'visible'      => 1,
+        'visible'      => 0,
         'description'  => 'Visa, Mastercard, Amex, Discover, JCB, Diners, Maestro, UnionPay and Paypal',
         'environments' => [
             'production' => 'Live',
@@ -36,7 +38,7 @@ return [
 
     'paydunya' => [
         'logo'         => 'assets/images/payments/paydunya.png',
-        'visible'      => 1,
+        'visible'      => 0,
         'description'  => 'Orange Money, Joni Joni, Vitfè, VISA, MasterCard and GIM-UEMOA',
         'environments' => [
             'live' => 'Live',
@@ -46,14 +48,14 @@ return [
 
     'mobile_direct_debit' => [
         'logo'         => 'assets/images/payments/mobile_direct_debit.png',
-        'visible'      => 1,
+        'visible'      => 0,
         'description'  => 'Mobile Direct Debit',
         'environments' => [],
     ],
 
     'paysera' => [
         'logo'         => 'assets/images/payments/paysera.png',
-        'visible'      => 1,
+        'visible'      => 0,
         'description'  => '',
         'environments' => [
             'production' => 'Live',
@@ -63,7 +65,7 @@ return [
 
     'twocheckout' => [
         'logo'         => 'assets/images/payments/2checkout.png',
-        'visible'      => 1,
+        'visible'      => 0,
         'description'  => '',
     ],
 
@@ -75,7 +77,7 @@ return [
 
     'asaas' => [
         'logo'         => 'assets/images/payments/asaas.png',
-        'visible'      => 1,
+        'visible'      => 0,
         'description'  => '',
         'environments' => [
             'production' => 'Production',

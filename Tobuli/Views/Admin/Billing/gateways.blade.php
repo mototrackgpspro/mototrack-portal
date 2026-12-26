@@ -23,39 +23,76 @@
         </div>
     </div>
 
-    {{-- MotoTrack: DGePay on / off and the default payment method, for the website and the mobile apps --}}
+    {{-- MotoTrack: DGePay, bKash and Nagad on / off, their merchant keys and the default payment method (website and apps) --}}
     <div class="row">
         <div class="col-lg-12 col-sm-12">
             <div class="panel panel-default">
                 <div class="panel-heading">
-                    <div class="panel-title">MotoTrack payment options (website and mobile apps)</div>
+                    <div class="panel-title">MotoTrack payment methods (website and mobile apps)</div>
                 </div>
-                <div class="panel-body">
-                    <form method="POST" action="{{ route('admin.billing.gateways.payment_options') }}">
-                        {{ csrf_field() }}
-                        <div class="form-group">
-                            <div class="checkbox">
-                                <input type="hidden" name="dgepay_active" value="0">
-                                <input type="checkbox" name="dgepay_active" value="1" id="dgepay_active" {{ $dgepayOn ? 'checked' : '' }}>
-                                <label for="dgepay_active">DGePay online payment is on</label>
-                            </div>
-                            <p class="help-block">Off: the Renew / Recharge / Pay buttons are hidden in the mobile apps and DGePay is not offered on the website.</p>
+                <form method="POST" action="{{ route('admin.billing.gateways.payment_options') }}" autocomplete="off">
+                    {{ csrf_field() }}
+                    <div class="panel-body">
+                        <div class="row">
+                            @foreach($methods as $key => $name)
+                                <?php $isReady = in_array($key, $readyMethods, true); $saved = $savedKeys[$key] ?? []; ?>
+                                <div class="col-md-4">
+                                    <h4>{{ $name }}</h4>
+                                    <div class="checkbox">
+                                        <input type="hidden" name="{{ $key }}_active" value="0">
+                                        <input type="checkbox" name="{{ $key }}_active" value="1" id="{{ $key }}_active" {{ $switches[$key] ? 'checked' : '' }}>
+                                        <label for="{{ $key }}_active">Active</label>
+                                    </div>
+                                    @if (!$isReady)
+                                        <p class="help-block">Payment not built yet: customers do not see {{ $name }} even when it is active. The keys are saved for later.</p>
+                                    @else
+                                        <p class="help-block">Keys are in the server's .env file. Off: Renew / Recharge / Pay are hidden in the apps.</p>
+                                    @endif
+
+                                    @if (isset($credentials[$key]))
+                                        <div class="form-group">
+                                            <label for="{{ $key }}_environment">Environment</label>
+                                            <select name="{{ $key }}[environment]" id="{{ $key }}_environment" class="form-control">
+                                                <option value="sandbox" {{ ($saved['environment'] ?? 'sandbox') === 'sandbox' ? 'selected' : '' }}>Sandbox</option>
+                                                <option value="live" {{ ($saved['environment'] ?? '') === 'live' ? 'selected' : '' }}>Live</option>
+                                            </select>
+                                        </div>
+                                        @foreach($credentials[$key] as $field => $info)
+                                            <div class="form-group">
+                                                <label for="{{ $key }}_{{ $field }}">{{ $info['label'] }}</label>
+                                                @if ($info['secret'])
+                                                    {{-- a secret is never shown again; leave empty to keep the saved one --}}
+                                                    <input type="password" name="{{ $key }}[{{ $field }}]" id="{{ $key }}_{{ $field }}" class="form-control" value=""
+                                                           placeholder="{{ !empty($saved[$field]) ? 'Saved - leave empty to keep' : '' }}" autocomplete="new-password">
+                                                @elseif (in_array($field, ['public_key'], true))
+                                                    <textarea name="{{ $key }}[{{ $field }}]" id="{{ $key }}_{{ $field }}" class="form-control" rows="3">{{ $saved[$field] ?? '' }}</textarea>
+                                                @else
+                                                    <input type="text" name="{{ $key }}[{{ $field }}]" id="{{ $key }}_{{ $field }}" class="form-control" value="{{ $saved[$field] ?? '' }}">
+                                                @endif
+                                            </div>
+                                        @endforeach
+                                    @endif
+                                </div>
+                            @endforeach
                         </div>
+
                         <div class="form-group">
                             <label for="default_gateway">Default payment method</label>
                             <select name="default_gateway" id="default_gateway" class="form-control">
-                                <option value="">First method that is on</option>
-                                @foreach($paymentMethods as $key => $name)
-                                    <option value="{{ $key }}" {{ $defaultGateway === $key ? 'selected' : '' }}>
-                                        {{ $name }}{{ in_array($key, $enabledMethods, true) ? '' : ' (off)' }}
+                                <option value="">First method that is active</option>
+                                @foreach($methods as $key => $name)
+                                    <option value="{{ $key }}" {{ $defaultGateway === $key ? 'selected' : '' }} {{ in_array($key, $readyMethods, true) ? '' : 'disabled' }}>
+                                        {{ $name }}{{ in_array($key, $readyMethods, true) ? '' : ' (not available yet)' }}
                                     </option>
                                 @endforeach
                             </select>
-                            <p class="help-block">Shown first and already chosen for customers. A method that is off is never used, even when it is the default.</p>
+                            <p class="help-block">Shown first and already chosen for customers. A method that is not active is never used.</p>
                         </div>
+                    </div>
+                    <div class="panel-footer">
                         <button type="submit" class="btn btn-action">{{ trans('global.save') }}</button>
-                    </form>
-                </div>
+                    </div>
+                </form>
             </div>
         </div>
     </div>

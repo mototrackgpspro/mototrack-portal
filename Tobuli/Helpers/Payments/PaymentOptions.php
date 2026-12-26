@@ -8,9 +8,41 @@ namespace Tobuli\Helpers\Payments;
  *
  *   settings('payments.gateways.<gateway>')  1 = on, 0 = off (the switch of each gateway)
  *   settings('payments.default_gateway')     the method shown first and already chosen
+ *   settings('payments.bkash' / 'payments.nagad')  merchant keys, saved for the coming direct checkouts
  */
 class PaymentOptions
 {
+    // The methods of the MotoTrack box on the admin page
+    const METHODS = [
+        'dgepay' => 'DGePay',
+        'bkash'  => 'bKash',
+        'nagad'  => 'Nagad',
+    ];
+
+    // Methods whose payment is built. bKash and Nagad only have their settings for now: customers never see them,
+    // even when switched on. When a checkout is built, add it here (and to config/payments.php for the website).
+    const READY = ['dgepay'];
+
+    // The merchant fields kept for each method; the secret ones are never shown again on the admin page
+    const CREDENTIALS = [
+        'bkash' => [
+            'app_key'    => ['label' => 'App key', 'secret' => false],
+            'app_secret' => ['label' => 'App secret', 'secret' => true],
+            'username'   => ['label' => 'Username', 'secret' => false],
+            'password'   => ['label' => 'Password', 'secret' => true],
+        ],
+        'nagad' => [
+            'merchant_id'     => ['label' => 'Merchant ID', 'secret' => false],
+            'merchant_number' => ['label' => 'Merchant number', 'secret' => false],
+            'public_key'      => ['label' => 'Nagad public key', 'secret' => false],
+            'private_key'     => ['label' => 'Merchant private key', 'secret' => true],
+        ],
+    ];
+
+    public static function isReady(string $gateway): bool
+    {
+        return in_array($gateway, self::READY, true) || !isset(self::METHODS[$gateway]);
+    }
     // The methods the mobile apps can pay with today. A method reaches the apps only when it is listed here AND on.
     const APP_METHODS = [
         'dgepay' => 'DGePay',
@@ -33,7 +65,7 @@ class PaymentOptions
     {
         $list = [];
         foreach (config('payments') as $gateway => $config) {
-            if (!empty($config['visible']) && self::isSwitchedOn($gateway)) {
+            if (!empty($config['visible']) && self::isSwitchedOn($gateway) && self::isReady($gateway)) {
                 $list[] = $gateway;
             }
         }
