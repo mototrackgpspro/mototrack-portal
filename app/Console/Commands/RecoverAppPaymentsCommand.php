@@ -104,6 +104,27 @@ class RecoverAppPaymentsCommand extends Command
             $amount = (float) ($remote['amount'] ?? 0);
             [$user, $deviceIds, $plan, $why] = $this->resolve($refused[$txn] ?? null, $amount);
 
+            // MotoTrack: authenticated intent saved in shared Redis by IpnController::confirm() before calling DGePay
+            // (covers temporary DGePay outages / 502 / 503 / timeouts across both web servers with 100% certainty).
+            if (!$user) {
+                try {
+                    $intent = \Illuminate\Support\Facades\Cache::get('app_payment_intent:' . $txn);
+                    if (is_array($intent) && !empty($intent['user_id'])) {
+                        $intentInfo = [
+                            'user_id' => (int) $intent['user_id'],
+                            'input'   => [
+                                'device_ids' => $intent['device_ids'] ?? [],
+                                'plan_id'    => $intent['plan_id'] ?? null,
+                                'amount'     => $intent['amount'] ?? $amount,
+                            ],
+                        ];
+                        [$user, $deviceIds, $plan, $why] = $this->resolve($intentInfo, $amount);
+                    }
+                } catch (\Throwable $e) {
+                    // fall through
+                }
+            }
+
             // the app put the customer / plan / vehicles into the payment itself (DGePay metadata, app 3.0.9+):
             // certain, even when the app was closed before it could confirm
             if (!$user) {

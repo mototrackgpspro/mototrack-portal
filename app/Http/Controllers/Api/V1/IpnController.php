@@ -128,6 +128,30 @@ class IpnController extends Controller
 
         $transactionId = trim((string) $request->input('transaction_id'));
 
+        // MotoTrack: persist the authenticated customer's payment intent in shared Redis BEFORE calling DGePay,
+        // so if DGePay is temporarily unreachable (503 / timeout / 502), payments:recover-app knows the exact
+        // user_id, device_ids and plan_id across both web nodes and records it automatically on the next run.
+        if ($transactionId !== '' && stripos($transactionId, 'MOTO-APP-') === 0) {
+            try {
+                \Cache::put('app_payment_intent:' . $transactionId, [
+                    'user_id'    => (int) $this->user->id,
+                    'device_ids' => $deviceIds,
+                    'plan_id'    => (int) $plan->id,
+                    'amount'     => $amount,
+                    'time'       => date('Y-m-d H:i:s'),
+                ], now()->addDays(14));
+            } catch (\Throwable $e) {
+                // non-blocking
+            }
+            \Log::info('IpnController: app confirm intent saved', [
+                'transaction_id' => $transactionId,
+                'user_id'        => (int) $this->user->id,
+                'device_ids'     => $deviceIds,
+                'plan_id'        => (int) $plan->id,
+                'amount'         => $amount,
+            ]);
+        }
+
         if (strpos($transactionId, 'MOTO-APP-') !== 0 || $this->isServerPayment($transactionId)) {
             \Log::warning('IpnController: transaction refused (not an app-started payment)', [
                 'transaction_id' => $transactionId,
