@@ -145,6 +145,10 @@ class AppPaymentsController extends Controller
      */
     public function devicePlans()
     {
+        if ($this->user && $this->user->isSubAccount()) {
+            return Response::json(['status' => 1, 'items' => (object) []]);
+        }
+
         $devices = $this->user->accessibleDevices()->with('plans')->get(['devices.id']);
 
         return Response::json(['status' => 1, 'items' => (object) $this->devicePlanIds($devices)]);

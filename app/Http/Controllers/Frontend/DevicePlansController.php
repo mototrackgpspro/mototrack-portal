@@ -21,6 +21,10 @@ class DevicePlansController extends Controller
 
     public function index($device_id = null)
     {
+        if ($this->user && $this->user->isSubAccount()) {
+            abort(403, 'Billing and monthly plans are managed by the main account.');
+        }
+
         $devices = $this->user->devices;
 
         $device = $this->user->devices()->find($device_id);
@@ -50,6 +54,10 @@ class DevicePlansController extends Controller
 
     public function plans($device_id)
     {
+        if ($this->user && $this->user->isSubAccount()) {
+            abort(403, 'Billing and monthly plans are managed by the main account.');
+        }
+
         $device = $this->user->devices()->find($device_id);
 
         $this->checkException('devices', 'view', $device);

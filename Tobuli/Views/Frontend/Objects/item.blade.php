@@ -156,7 +156,7 @@
                 </li>
                 @endif
 
-                @if ($item->isPlanAble())
+                @if ($item->isPlanAble() && ! Auth::User()->isSubAccount())
                     <li>
                         @if (Auth::User()->perm('custom_device_add', 'view'))
                         <a href="{!! route('register.step.create', ['step' => 'plan', 'device_id' => $item->id]) !!}">
@@ -169,7 +169,7 @@
                     </li>
                 @endif
 
-                @if ($item->isPlanAble() && ($item->isExpired() || $item->isExpiringSoon(7)))
+                @if ($item->isPlanAble() && ! Auth::User()->isSubAccount() && ($item->isExpired() || $item->isExpiringSoon(7)))
                     <li>
                         @if (Auth::User()->perm('custom_device_add', 'view'))
                         <a href="{!! route('register.step.create', ['step' => 'plan', 'device_id' => $item->id]) !!}">
