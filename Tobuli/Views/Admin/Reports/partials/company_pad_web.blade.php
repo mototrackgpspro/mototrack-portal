@@ -217,81 +217,107 @@
     wrapInCompanyPad();
   }
 
-  // Also inject the official MotoTrack company pad into every report's "Print" popup (window.open('', '_blank', ...))
+  // Intercept report "Print" popups (window.open('', '_blank', ...)) and print via a hidden
+  // same-page iframe on the official MotoTrack company pad (no extra browser window, crisp alignment).
   var origOpen = window.open;
   window.open = function (url, name, specs) {
-    var win = origOpen.apply(window, arguments);
-    if (!win || (url && String(url).trim() !== '' && String(url).trim() !== 'about:blank')) {
-      return win;
+    if (url && String(url).trim() !== '' && String(url).trim() !== 'about:blank') {
+      return origOpen.apply(window, arguments);
     }
 
-    try {
-      var origWrite = win.document.write.bind(win.document);
-      var origPrint = win.print.bind(win);
-      var padInjected = false;
+    var oldFrame = document.getElementById('mtPadPrintFrame');
+    if (oldFrame && oldFrame.parentNode) oldFrame.parentNode.removeChild(oldFrame);
 
-      win.document.write = function (html) {
-        var str = String(html || '');
-        if (!padInjected && /<body[\s>]/i.test(str) && PAD_BG_URL) {
-          padInjected = true;
-          var padCss =
-            '<style>' +
-            '@page { size: A4 portrait; margin: 0; }' +
-            'html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; ' +
-              '-webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; ' +
-              'font-family: Arial, Helvetica, sans-serif !important; color: #1e293b !important; }' +
-            '.mt-pad-bg { position: fixed; top: 0; left: 0; width: 100%; height: 100%; object-fit: fill; z-index: 0; pointer-events: none; }' +
-            'table.mt-pad-frame { position: relative; z-index: 1; width: 100%; border-collapse: collapse; border: 0 !important; }' +
-            'table.mt-pad-frame > thead td, table.mt-pad-frame > tfoot td, table.mt-pad-frame > tbody > tr > td { border: 0 !important; padding: 0 !important; background: transparent !important; }' +
-            '.mt-pad-top-space { height: 42mm; }' +
-            '.mt-pad-bot-space { height: 24mm; }' +
-            '.mt-pad-content-cell { padding: 0 14mm !important; }' +
-            '.mt-pad-content-cell h1, .mt-pad-content-cell h2 { margin: 0 0 4px !important; color: #0f172a !important; font-size: 17px !important; }' +
-            '.mt-pad-content-cell .meta, .mt-pad-content-cell p { color: #475569 !important; font-size: 11px !important; margin: 0 0 10px !important; }' +
-            '.mt-pad-content-cell table { width: 100% !important; border-collapse: collapse !important; margin-top: 6px !important; background: rgba(255,255,255,0.92) !important; }' +
-            '.mt-pad-content-cell table thead { display: table-header-group; }' +
-            '.mt-pad-content-cell table tr { page-break-inside: avoid; }' +
-            '.mt-pad-content-cell table th { background: #e11d2e !important; color: #ffffff !important; border: 1px solid #c81927 !important; padding: 6px 7px !important; font-size: 11px !important; font-weight: 700 !important; text-align: left; }' +
-            '.mt-pad-content-cell table td { border: 1px solid #cbd5e1 !important; padding: 5px 7px !important; font-size: 11px !important; color: #1e293b !important; }' +
-            '.mt-pad-content-cell table tbody tr:nth-child(even) td { background: rgba(248,250,252,0.88) !important; }' +
-            '</style>';
+    var iframe = document.createElement('iframe');
+    iframe.id = 'mtPadPrintFrame';
+    iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;pointer-events:none;';
+    document.body.appendChild(iframe);
 
-          str = str.replace(/<\/head>/i, padCss + '</head>');
-          str = str.replace(
-            /<body([^>]*)>/i,
-            '<body$1><img class="mt-pad-bg" id="mtPadPrintImg" src="' + PAD_BG_URL + '" alt="">' +
-            '<table class="mt-pad-frame">' +
-              '<thead><tr><td><div class="mt-pad-top-space"></div></td></tr></thead>' +
-              '<tfoot><tr><td><div class="mt-pad-bot-space"></div></td></tr></tfoot>' +
-              '<tbody><tr><td class="mt-pad-content-cell">'
-          );
-          str = str.replace(/<\/body>/i, '</td></tr></tbody></table></body>');
+    var frameWin = iframe.contentWindow;
+    var frameDoc = frameWin.document;
+    var buffer = '';
+    var padInjected = false;
+
+    function injectPad(html) {
+      var str = String(html || '');
+      if (padInjected || !/<body[\s>]/i.test(str) || !PAD_BG_URL) return str;
+      padInjected = true;
+
+      var padCss =
+        '<style>' +
+        '@page { size: A4 portrait; margin: 0; }' +
+        '* { box-sizing: border-box !important; }' +
+        'html, body { margin: 0 !important; padding: 0 !important; width: 210mm; background: #fff !important; ' +
+          '-webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; ' +
+          'font-family: Arial, Helvetica, sans-serif !important; color: #1e293b !important; }' +
+        '.mt-pad-bg { position: fixed; top: 0; left: 0; width: 210mm; height: 297mm; object-fit: fill; z-index: 0; pointer-events: none; }' +
+        'table.mt-pad-frame { position: relative; z-index: 1; width: 100% !important; border-collapse: collapse !important; border: 0 !important; background: transparent !important; }' +
+        'table.mt-pad-frame > thead > tr > td, table.mt-pad-frame > tfoot > tr > td, table.mt-pad-frame > tbody > tr > td { border: 0 !important; padding: 0 !important; background: transparent !important; }' +
+        '.mt-pad-top-space { height: 46mm; }' +
+        '.mt-pad-bot-space { height: 26mm; }' +
+        '.mt-pad-inner-wrap { padding: 0 14mm !important; width: 100% !important; }' +
+        '.mt-pad-inner-wrap h1, .mt-pad-inner-wrap h2 { margin: 0 0 4px !important; color: #0f172a !important; font-size: 16px !important; font-weight: 800 !important; line-height: 1.3 !important; }' +
+        '.mt-pad-inner-wrap .meta, .mt-pad-inner-wrap p { color: #475569 !important; font-size: 11px !important; margin: 0 0 12px !important; padding-bottom: 8px !important; border-bottom: 2px solid #e11d2e !important; }' +
+        '.mt-pad-inner-wrap table { width: 100% !important; border-collapse: collapse !important; margin-top: 8px !important; background: rgba(255,255,255,0.92) !important; }' +
+        '.mt-pad-inner-wrap table thead { display: table-header-group; }' +
+        '.mt-pad-inner-wrap table tr { page-break-inside: avoid; }' +
+        '.mt-pad-inner-wrap table th { background: #e11d2e !important; color: #ffffff !important; border: 1px solid #c81927 !important; padding: 7px 8px !important; font-size: 11px !important; font-weight: 700 !important; text-align: left !important; white-space: nowrap; }' +
+        '.mt-pad-inner-wrap table td { border: 1px solid #cbd5e1 !important; padding: 6px 8px !important; font-size: 11px !important; color: #1e293b !important; text-align: left !important; vertical-align: top; }' +
+        '.mt-pad-inner-wrap table tbody tr:nth-child(even) td { background: rgba(248,250,252,0.88) !important; }' +
+        '.mt-pad-inner-wrap table tfoot td { background: #fef2f2 !important; color: #991b1b !important; font-weight: 700 !important; border-top: 1.5px solid #e11d2e !important; }' +
+        '</style>';
+
+      str = str.replace(/<\/head>/i, padCss + '</head>');
+      str = str.replace(
+        /<body([^>]*)>/i,
+        '<body$1><img class="mt-pad-bg" id="mtPadPrintImg" src="' + PAD_BG_URL + '" alt="">' +
+        '<table class="mt-pad-frame">' +
+          '<thead><tr><td><div class="mt-pad-top-space"></div></td></tr></thead>' +
+          '<tfoot><tr><td><div class="mt-pad-bot-space"></div></td></tr></tfoot>' +
+          '<tbody><tr><td><div class="mt-pad-inner-wrap">'
+      );
+      str = str.replace(/<\/body>/i, '</div></td></tr></tbody></table></body>');
+      return str;
+    }
+
+    var printed = false;
+    function triggerPrint() {
+      if (printed) return;
+      try {
+        var img = frameDoc.getElementById('mtPadPrintImg');
+        if (img && !img.complete) {
+          var go = function () {
+            if (printed) return;
+            printed = true;
+            setTimeout(function () {
+              try { frameWin.focus(); frameWin.print(); } catch (e) {}
+            }, 80);
+          };
+          img.addEventListener('load', go);
+          img.addEventListener('error', go);
+          setTimeout(go, 1500);
+          return;
         }
-        return origWrite(str);
-      };
+      } catch (e) {}
+      printed = true;
+      try { frameWin.focus(); frameWin.print(); } catch (e) {}
+    }
 
-      // Wait until the company pad image is loaded before triggering print so it never prints blank
-      win.print = function () {
-        try {
-          var img = win.document.getElementById('mtPadPrintImg');
-          if (img && !img.complete) {
-            var printed = false;
-            var go = function () {
-              if (printed) return;
-              printed = true;
-              setTimeout(function () { origPrint(); }, 80);
-            };
-            img.addEventListener('load', go);
-            img.addEventListener('error', go);
-            setTimeout(go, 1500);
-            return;
-          }
-        } catch (e) {}
-        return origPrint();
-      };
-    } catch (e) {}
-
-    return win;
+    return {
+      document: {
+        open: function () { buffer = ''; padInjected = false; },
+        write: function (chunk) { buffer += String(chunk || ''); },
+        writeln: function (chunk) { buffer += String(chunk || '') + '\n'; },
+        close: function () {
+          frameDoc.open();
+          frameDoc.write(injectPad(buffer));
+          frameDoc.close();
+        }
+      },
+      focus: function () {},
+      print: triggerPrint,
+      close: function () {}
+    };
   };
 })();
 </script>
