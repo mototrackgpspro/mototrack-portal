@@ -216,5 +216,82 @@
   } else {
     wrapInCompanyPad();
   }
+
+  // Also inject the official MotoTrack company pad into every report's "Print" popup (window.open('', '_blank', ...))
+  var origOpen = window.open;
+  window.open = function (url, name, specs) {
+    var win = origOpen.apply(window, arguments);
+    if (!win || (url && String(url).trim() !== '' && String(url).trim() !== 'about:blank')) {
+      return win;
+    }
+
+    try {
+      var origWrite = win.document.write.bind(win.document);
+      var origPrint = win.print.bind(win);
+      var padInjected = false;
+
+      win.document.write = function (html) {
+        var str = String(html || '');
+        if (!padInjected && /<body[\s>]/i.test(str) && PAD_BG_URL) {
+          padInjected = true;
+          var padCss =
+            '<style>' +
+            '@page { size: A4 portrait; margin: 0; }' +
+            'html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; ' +
+              '-webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; ' +
+              'font-family: Arial, Helvetica, sans-serif !important; color: #1e293b !important; }' +
+            '.mt-pad-bg { position: fixed; top: 0; left: 0; width: 100%; height: 100%; object-fit: fill; z-index: 0; pointer-events: none; }' +
+            'table.mt-pad-frame { position: relative; z-index: 1; width: 100%; border-collapse: collapse; border: 0 !important; }' +
+            'table.mt-pad-frame > thead td, table.mt-pad-frame > tfoot td, table.mt-pad-frame > tbody > tr > td { border: 0 !important; padding: 0 !important; background: transparent !important; }' +
+            '.mt-pad-top-space { height: 42mm; }' +
+            '.mt-pad-bot-space { height: 24mm; }' +
+            '.mt-pad-content-cell { padding: 0 14mm !important; }' +
+            '.mt-pad-content-cell h1, .mt-pad-content-cell h2 { margin: 0 0 4px !important; color: #0f172a !important; font-size: 17px !important; }' +
+            '.mt-pad-content-cell .meta, .mt-pad-content-cell p { color: #475569 !important; font-size: 11px !important; margin: 0 0 10px !important; }' +
+            '.mt-pad-content-cell table { width: 100% !important; border-collapse: collapse !important; margin-top: 6px !important; background: rgba(255,255,255,0.92) !important; }' +
+            '.mt-pad-content-cell table thead { display: table-header-group; }' +
+            '.mt-pad-content-cell table tr { page-break-inside: avoid; }' +
+            '.mt-pad-content-cell table th { background: #e11d2e !important; color: #ffffff !important; border: 1px solid #c81927 !important; padding: 6px 7px !important; font-size: 11px !important; font-weight: 700 !important; text-align: left; }' +
+            '.mt-pad-content-cell table td { border: 1px solid #cbd5e1 !important; padding: 5px 7px !important; font-size: 11px !important; color: #1e293b !important; }' +
+            '.mt-pad-content-cell table tbody tr:nth-child(even) td { background: rgba(248,250,252,0.88) !important; }' +
+            '</style>';
+
+          str = str.replace(/<\/head>/i, padCss + '</head>');
+          str = str.replace(
+            /<body([^>]*)>/i,
+            '<body$1><img class="mt-pad-bg" id="mtPadPrintImg" src="' + PAD_BG_URL + '" alt="">' +
+            '<table class="mt-pad-frame">' +
+              '<thead><tr><td><div class="mt-pad-top-space"></div></td></tr></thead>' +
+              '<tfoot><tr><td><div class="mt-pad-bot-space"></div></td></tr></tfoot>' +
+              '<tbody><tr><td class="mt-pad-content-cell">'
+          );
+          str = str.replace(/<\/body>/i, '</td></tr></tbody></table></body>');
+        }
+        return origWrite(str);
+      };
+
+      // Wait until the company pad image is loaded before triggering print so it never prints blank
+      win.print = function () {
+        try {
+          var img = win.document.getElementById('mtPadPrintImg');
+          if (img && !img.complete) {
+            var printed = false;
+            var go = function () {
+              if (printed) return;
+              printed = true;
+              setTimeout(function () { origPrint(); }, 80);
+            };
+            img.addEventListener('load', go);
+            img.addEventListener('error', go);
+            setTimeout(go, 1500);
+            return;
+          }
+        } catch (e) {}
+        return origPrint();
+      };
+    } catch (e) {}
+
+    return win;
+  };
 })();
 </script>
