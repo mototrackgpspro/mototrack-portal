@@ -18,6 +18,13 @@ class DevicePlansController extends Controller
 
     protected function buildIndex()
     {
+        if ($this->user && $this->user->isSubAccount()) {
+            return response()->json([
+                'status' => 1,
+                'items'  => [],
+            ], 200);
+        }
+
         // MotoTrack: admin / manager see every plan; a normal user sees the plans assigned to them
         // (Admin -> Users -> Device plans), or every plan when none is assigned (DevicePlan::scopeForUser)
         $items = DevicePlan::active()

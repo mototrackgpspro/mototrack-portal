@@ -18,7 +18,16 @@ class CustomerSmsRecipients
 
     public static function isCustomer($user): bool
     {
-        return $user && ! in_array((int) $user->group_id, self::STAFF_GROUPS, true);
+        if (! $user || in_array((int) $user->group_id, self::STAFF_GROUPS, true)) {
+            return false;
+        }
+
+        // MotoTrack: billing / expiry / payment SMS and push go only to the main account, never sub-accounts
+        if (method_exists($user, 'isSubAccount') && $user->isSubAccount()) {
+            return false;
+        }
+
+        return true;
     }
 
     /** Customer users of a device that have a phone number (unique by number). */

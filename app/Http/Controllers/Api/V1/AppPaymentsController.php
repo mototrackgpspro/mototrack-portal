@@ -30,6 +30,10 @@ class AppPaymentsController extends Controller
      */
     public function checkout(Request $request)
     {
+        if ($this->user && $this->user->isSubAccount()) {
+            return Response::json(['status' => 0, 'message' => 'Billing is managed by the main account.'], 403);
+        }
+
         // DGePay switched off on Admin > Billing > Payment gateways: no new payments from the apps
         if (!PaymentOptions::isEnabled('dgepay')) {
             return Response::json(['status' => 0, 'message' => 'Online payment is turned off right now. Please contact MotoTrack to renew.'], 403);
@@ -176,6 +180,10 @@ class AppPaymentsController extends Controller
      */
     public function status(Request $request)
     {
+        if ($this->user && $this->user->isSubAccount()) {
+            return Response::json(['status' => 0, 'message' => 'Billing is managed by the main account.'], 403);
+        }
+
         $txn = trim((string) $request->input('transaction_id', ''));
 
         if ($txn === '') {

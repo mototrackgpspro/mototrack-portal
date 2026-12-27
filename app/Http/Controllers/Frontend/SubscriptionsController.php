@@ -14,6 +14,10 @@ class SubscriptionsController extends Controller
 {
     public function index()
     {
+        if ($this->user && $this->user->isSubAccount()) {
+            abort(403, 'Billing is managed by the main account.');
+        }
+
         $user = $this->user;
 
         $time = new DateTime(date('Y-m-d H:i:s'));
@@ -25,6 +29,10 @@ class SubscriptionsController extends Controller
 
     public function renew()
     {
+        if ($this->user && $this->user->isSubAccount()) {
+            abort(403, 'Billing is managed by the main account.');
+        }
+
         $plan = BillingPlan::findOrFail($this->user->billing_plan_id);
 
         $order = Order::create([

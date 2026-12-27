@@ -215,6 +215,14 @@ Route::group(['middleware' => ['auth', 'active_subscription'], 'namespace' => 'F
     Route::get('devices/{device_id}/users', ['as' => 'devices.users.get', 'uses' => 'DeviceUsersController@get']);
     Route::resource('devices', 'DevicesController', ['except' => ['edit', 'update']]);
 
+    # Sub Accounts (main customer accounts manage their own sub-accounts and vehicle assignments)
+    Route::get('sub-accounts', ['as' => 'sub_accounts.index', 'uses' => 'SubAccountsController@index']);
+    Route::post('sub-accounts', ['as' => 'sub_accounts.store', 'uses' => 'SubAccountsController@store']);
+    Route::put('sub-accounts/{id}', ['as' => 'sub_accounts.update', 'uses' => 'SubAccountsController@update'])->where('id', '[0-9]+');
+    Route::delete('sub-accounts/{id}', ['as' => 'sub_accounts.destroy', 'uses' => 'SubAccountsController@destroy'])->where('id', '[0-9]+');
+    Route::post('sub-accounts/{id}/devices', ['as' => 'sub_accounts.sync_devices', 'uses' => 'SubAccountsController@syncDevices'])->where('id', '[0-9]+');
+    Route::post('sub-accounts/move-device', ['as' => 'sub_accounts.move_device', 'uses' => 'SubAccountsController@moveDevice']);
+
     # Beacons
     Route::put('beacons/update/{id?}', ['as' => 'beacons.update', 'uses' => 'BeaconsController@update']);
     Route::resource('beacons', 'BeaconsController', ['except' => ['index', 'update', 'destroy']]);

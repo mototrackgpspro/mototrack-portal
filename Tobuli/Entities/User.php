@@ -324,6 +324,40 @@ class User extends AbstractEntity implements
         return (int) $this->group_id === 2 && $this->user_type === 'corporate';
     }
 
+    /**
+     * MotoTrack: customer sub-account created by a main customer account.
+     * Distinguished from normal customers under a reseller/manager (group 3/5) by checking that manager is also group 2.
+     */
+    public function isSubAccount(): bool
+    {
+        if ((int) $this->group_id !== 2 || empty($this->manager_id)) {
+            return false;
+        }
+
+        static $managerGroups = [];
+        $mid = (int) $this->manager_id;
+
+        if (!array_key_exists($mid, $managerGroups)) {
+            $managerGroups[$mid] = (int) DB::table('users')->where('id', $mid)->value('group_id');
+        }
+
+        return $managerGroups[$mid] === 2;
+    }
+
+    /**
+     * MotoTrack: main customer account (group 2, not a sub-account) can create and manage sub-accounts from the portal.
+     */
+    public function canManageSubAccounts(): bool
+    {
+        return (int) $this->group_id === 2 && ! $this->isSubAccount();
+    }
+
+    /** MotoTrack: customer sub-accounts belonging to this main customer account. */
+    public function customerSubAccounts()
+    {
+        return $this->hasMany(self::class, 'manager_id', 'id')->where('group_id', 2);
+    }
+
     /** MotoTrack: subquery (device_id) of the vehicles of corporate customers. */
     public static function corporateDeviceIdsQuery($query): void
     {
@@ -883,7 +917,7 @@ class User extends AbstractEntity implements
 
     public function isExpiredWithoutExtra()
     {
-        if ($this->isCorporateCustomer())
+        if ($this->isCorporateCustomer() || $this->isSubAccount())
             return false;
 
         if (!$this->hasExpiration())

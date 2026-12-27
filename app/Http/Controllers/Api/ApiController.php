@@ -264,9 +264,10 @@ class ApiController extends Controller
             ? $this->user->billing_plan->title
             : trans('admin.group_' . $this->user->group_id);
 
-        // MotoTrack: a corporate account never expires, so the app gets no date and no days left
+        // MotoTrack: a corporate account or customer sub-account never shows account expiry in the app
         $hasExpiry = $this->user->subscription_expiration != '0000-00-00 00:00:00'
-            && ! $this->user->isCorporateCustomer();
+            && ! $this->user->isCorporateCustomer()
+            && ! $this->user->isSubAccount();
 
         return [
             'email' => $this->user->email,

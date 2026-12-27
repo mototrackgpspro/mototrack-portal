@@ -13,6 +13,13 @@ class PaymentReportController extends Controller
 {
     public function index()
     {
+        if ($this->user && $this->user->isSubAccount()) {
+            return response()->json([
+                'status'  => 0,
+                'message' => 'Billing and payment reports are managed by the main account.',
+            ], 403);
+        }
+
         // the app sends `per_page`, older callers `limit`
         $limit = (int) request('limit', request('per_page', 25));
 

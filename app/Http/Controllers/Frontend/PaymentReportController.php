@@ -29,6 +29,10 @@ class PaymentReportController extends Controller
 
     public function index()
     {
+        if ($this->user && $this->user->isSubAccount()) {
+            abort(403, 'Billing and payment reports are managed by the main account.');
+        }
+
         $search = trim(request('search_phrase', ''));
         $limit  = (int) request('limit', 25);
 

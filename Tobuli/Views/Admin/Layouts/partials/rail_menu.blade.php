@@ -73,23 +73,28 @@
             </li>
             @endif
             --}}
-            @if (Auth::User()->perm('rpt_device_activation', 'view'))
+            @if (Auth::User()->perm('rpt_device_activation', 'view') && ! Auth::User()->isSubAccount())
             <li class="{{ Route::currentRouteName() == 'reports.device_activation_report' ? 'active' : '' }}">
                 <a href="{{ route('reports.device_activation_report') }}"><i class="fa fa-paper-plane"></i>Device Activation</a>
             </li>
             @endif
-            @if (Auth::User()->perm('rpt_payment', 'view'))
+            @if (Auth::User()->perm('rpt_payment', 'view') && ! Auth::User()->isSubAccount())
             <li class="{{ Route::currentRouteName() == 'reports.payment_report' ? 'active' : '' }}">
                 <a href="{{ route('reports.payment_report') }}"><i class="fa fa-credit-card"></i>Payment Report</a>
             </li>
             @endif
-            @if (Auth::User()->perm('rpt_due', 'view'))
+            @if (Auth::User()->perm('rpt_due', 'view') && ! Auth::User()->isSubAccount())
             <li class="{{ Route::currentRouteName() == 'reports.due_report' ? 'active' : '' }}">
                 <a href="{{ route('reports.due_report') }}"><i class="fa fa-hourglass-half"></i>Due Report</a>
             </li>
             @endif
         </ul>
     </div>
+@endif
+
+{{-- Sub Accounts: main customer accounts only --}}
+@if (Auth::User()->canManageSubAccounts())
+    <a class="rail-item {{ request()->routeIs('sub_accounts.*') ? 'active' : '' }}" href="{{ route('sub_accounts.index') }}" title="Sub Accounts"><i class="fa fa-users"></i><span class="rail-label">Sub Accounts</span></a>
 @endif
 
 {{-- Pay for Devices: admin only --}}

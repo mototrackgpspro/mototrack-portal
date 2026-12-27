@@ -18,6 +18,10 @@ class DueReportController extends Controller
 {
     public function index()
     {
+        if ($this->user && $this->user->isSubAccount()) {
+            abort(403, 'Billing and due reports are managed by the main account.');
+        }
+
         $search     = trim(request('search_phrase', ''));
         $status     = request('status', 'all');            // all | due | expiring_soon
         $days       = (int) request('days', 30);           // "expiring soon" window

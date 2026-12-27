@@ -31,6 +31,10 @@ class IpnController extends Controller
      */
     public function confirm(Request $request)
     {
+        if ($this->user && $this->user->isSubAccount()) {
+            return Response::json(['status' => 0, 'message' => 'Billing is managed by the main account.'], 403);
+        }
+
         $input = $this->normalizeDeviceInput($request->all());
 
         $validator = Validator::make($input, [
