@@ -19,6 +19,12 @@
         var safePath = String(path || '').replace(/"/g, '%22').replace(/'/g, '%27').replace(/[()\s]/g, encodeURIComponent);
         var img = '<img src="' + safePath + '" />';
 
+        // MotoTrack: pre-colored top-down map icons (moving/idle/online/offline) need no CSS color tint wash;
+        // still wrap in .ico-object-arrow so Leaflet marker.rotate.js rotates them cleanly by heading.
+        if (safePath.indexOf('/mt-straight-icons/') !== -1) {
+            return '<i class="ico-object-arrow mt-tint-icon">' + img + '</i>';
+        }
+
         if (!color || !/^[#a-zA-Z0-9(),.%\s]+$/.test(color))
             return img;
 

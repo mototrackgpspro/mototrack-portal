@@ -255,6 +255,63 @@
 </style>
 <script src="{{ asset_resource('assets/js/core.js') }}" type="text/javascript"></script>
 <script src="{{ asset_resource('assets/js/app.js') }}" type="text/javascript"></script>
+<script type="text/javascript">
+(function () {
+    // MotoTrack: use pre-colored 108x144 (3:4) top-down vehicle icons on the Overview/Map markers ONLY
+    // (the 3D side-view pictures in the device list and detail panel stay untouched).
+    if (typeof window.Device !== 'function') return;
+    var OrigDevice = window.Device;
+    var straightBase = "{{ asset('images/mt-straight-icons') }}/";
+    var TYPE_TO_STRAIGHT = {
+        easy_bike: 'auto', rickshaw: 'auto', auto: 'auto',
+        bike: 'bike',
+        bus: 'bus', minibus: 'bus',
+        cng: 'cng',
+        tanker: 'tanker',
+        tractor: 'tructor',
+        truck: 'truck', covered_van: 'truck', pickup: 'truck',
+        car: 'car', jeep: 'car', microbus: 'car', ambulance: 'car'
+    };
+    var STATE_TO_FILE = {
+        running: 'moving',
+        idle: 'idle',
+        stopped: 'online',
+        offline: 'offline'
+    };
+    function resolveStraightIcon(opts) {
+        var v = window.mtVehicle;
+        var li = (opts && opts.id) ? document.querySelector('#ajax-items li[data-device-id="' + opts.id + '"]') : null;
+        var nameStr = ((opts && opts.name) || '') + ' ' + ((opts && opts.plate_number) || '');
+        var vtype = (v && typeof v.type === 'function') ? v.type(li, nameStr) : 'car';
+        var straightType = TYPE_TO_STRAIGHT[vtype] || 'car';
+        var state = (v && typeof v.state === 'function') ? v.state(opts || {}) : 'offline';
+        var fileState = STATE_TO_FILE[state] || 'offline';
+        return straightBase + 'straight_' + straightType + '_' + fileState + '.png';
+    }
+    function applyStraightIcon(opts) {
+        if (!opts || !opts.icon) return;
+        opts.icon.type = 'rotating';
+        opts.icon.path = resolveStraightIcon(opts);
+        opts.icon.width = 36;
+        opts.icon.height = 48;
+    }
+    window.Device = function (data) {
+        try { if (data && data.icon) applyStraightIcon(data); } catch (e) {}
+        var dev = new OrigDevice(data);
+        if (dev && typeof dev.updateLayer === 'function') {
+            var origUpdateLayer = dev.updateLayer;
+            dev.updateLayer = function () {
+                try {
+                    var opts = typeof dev.options === 'function' ? dev.options() : null;
+                    applyStraightIcon(opts);
+                } catch (e) {}
+                return origUpdateLayer.apply(this, arguments);
+            };
+        }
+        return dev;
+    };
+})();
+</script>
 
 <div id="bottombar">
     @include('Frontend.History.bottom')
