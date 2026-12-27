@@ -363,7 +363,8 @@
                     <thead>
                         <tr>
                             <th>Vehicle</th>
-                            <th>IMEI</th>
+                            <th>Status &amp; Last Update</th>
+                            <th>Monthly Plan</th>
                             <th>Currently Assigned Sub-Account(s)</th>
                             <th style="width:320px;">Assign / Move to Sub-Account</th>
                         </tr>
@@ -373,6 +374,16 @@
                             @php
                                 $assignedSubs = $deviceAssignments[(int) $dev->id] ?? [];
                                 $firstSubId = count($assignedSubs) === 1 ? (int) $assignedSubs[0]->id : 0;
+                                $statusKey = $dev->getStatus();
+                                $isOnline = in_array($statusKey, [\Tobuli\Entities\Device::STATUS_ONLINE, \Tobuli\Entities\Device::STATUS_ACK, \Tobuli\Entities\Device::STATUS_ENGINE], true);
+                                $rawTime = optional($dev->traccar)->server_time ?: optional($dev->traccar)->time;
+                                $lastUpdate = ($rawTime && strpos((string) $rawTime, '0000-00-00') !== 0)
+                                    ? \Carbon\Carbon::parse($rawTime)->format('d M Y h:i A')
+                                    : 'No data yet';
+                                $planLabels = $dev->plans->map(function ($p) {
+                                    $price = $p->price !== null ? rtrim(rtrim(number_format((float) $p->price, 2, '.', ''), '0'), '.') : null;
+                                    return $p->title . ($price !== null ? ' (' . $price . ' TK)' : '');
+                                })->filter()->values()->all();
                             @endphp
                             <tr>
                                 <td>
@@ -381,7 +392,28 @@
                                         <div style="font-size:12px;color:#64748b;">{{ $dev->plate_number }}</div>
                                     @endif
                                 </td>
-                                <td style="font-family:monospace;font-size:12.5px;color:#475569;">{{ $dev->imei }}</td>
+                                <td>
+                                    @if ($isOnline)
+                                        <span class="sa-badge sa-badge-ok">Online</span>
+                                    @else
+                                        <span class="sa-badge sa-badge-off">Offline</span>
+                                    @endif
+                                    <div style="font-size:12px;color:#64748b;margin-top:3px;">
+                                        <i class="fa fa-clock-o"></i> {{ $lastUpdate }}
+                                    </div>
+                                </td>
+                                <td>
+                                    @if (!empty($planLabels))
+                                        <span style="font-weight:600;color:#1e293b;">{{ implode(', ', $planLabels) }}</span>
+                                    @else
+                                        <span style="color:#94a3b8;font-size:12.5px;">Standard</span>
+                                    @endif
+                                    @if (!$dev->isCorporate() && $dev->expiration_date && strpos((string) $dev->expiration_date, '0000-00-00') !== 0)
+                                        <div style="font-size:11.5px;color:#64748b;margin-top:2px;">
+                                            Exp: {{ \Carbon\Carbon::parse($dev->expiration_date)->format('d M Y') }}
+                                        </div>
+                                    @endif
+                                </td>
                                 <td>
                                     @if (empty($assignedSubs))
                                         <span style="color:#94a3b8;font-size:12.5px;">Main account only</span>
@@ -469,7 +501,7 @@
                                 @foreach ($devices as $dev)
                                     <label class="sa-dev-check">
                                         <input type="checkbox" name="device_ids[]" value="{{ $dev->id }}">
-                                        <span><strong>{{ $dev->name }}</strong> <small class="text-muted">({{ $dev->imei }})</small></span>
+                                        <span><strong>{{ $dev->name }}</strong>@if ($dev->plate_number && $dev->plate_number !== $dev->name) <small class="text-muted">({{ $dev->plate_number }})</small>@endif</span>
                                     </label>
                                 @endforeach
                             </div>
@@ -546,7 +578,7 @@
                         @foreach ($devices as $dev)
                             <label class="sa-dev-check">
                                 <input type="checkbox" class="js-assign-dev-cb" name="device_ids[]" value="{{ $dev->id }}">
-                                <span><strong>{{ $dev->name }}</strong> <small class="text-muted">({{ $dev->imei }})</small></span>
+                                <span><strong>{{ $dev->name }}</strong>@if ($dev->plate_number && $dev->plate_number !== $dev->name) <small class="text-muted">({{ $dev->plate_number }})</small>@endif</span>
                             </label>
                         @endforeach
                     </div>

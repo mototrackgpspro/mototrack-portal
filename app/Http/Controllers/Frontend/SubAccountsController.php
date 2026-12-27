@@ -32,12 +32,13 @@ class SubAccountsController extends Controller
         $this->ensureMainAccount();
 
         $devices = $this->user->devices()
+            ->with(['traccar', 'plans', 'icon'])
             ->reorder('devices.name', 'asc')
-            ->get(['devices.id', 'devices.name', 'devices.imei', 'devices.plate_number', 'devices.active']);
+            ->get(['devices.id', 'devices.name', 'devices.plate_number', 'devices.traccar_device_id', 'devices.icon_id', 'devices.expiration_date', 'devices.active']);
 
         $subAccounts = $this->user->customerSubAccounts()
             ->with(['client', 'devices' => function ($q) {
-                $q->select('devices.id', 'devices.name', 'devices.imei', 'devices.plate_number');
+                $q->select('devices.id', 'devices.name', 'devices.plate_number');
             }])
             ->orderBy('users.id', 'desc')
             ->get();
