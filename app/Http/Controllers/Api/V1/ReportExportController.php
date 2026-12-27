@@ -45,8 +45,8 @@ class ReportExportController extends Controller
     // The company pad: a full A4 page picture (logo, watermark, footer bar) drawn behind every page of a PDF, one for
     // each page direction. The margins keep the report clear of the logo and the footer bar (measured on the pad).
     const PADS = [
-        'portrait'  => ['file' => 'images/report-pad.png', 'width' => '210mm', 'height' => '297mm', 'top' => '40mm', 'bottom' => '20mm', 'sides' => '15mm'],
-        'landscape' => ['file' => 'images/report-pad-landscape.png', 'width' => '297mm', 'height' => '210mm', 'top' => '40mm', 'bottom' => '22mm', 'sides' => '15mm'],
+        'portrait'  => ['file' => 'images/report-pad.png', 'width' => '210mm', 'height' => '297mm', 'top' => '42mm', 'bottom' => '24mm', 'sides' => '14mm'],
+        'landscape' => ['file' => 'images/report-pad-landscape.png', 'width' => '297mm', 'height' => '210mm', 'top' => '42mm', 'bottom' => '24mm', 'sides' => '14mm'],
     ];
 
     const TYPES = [
