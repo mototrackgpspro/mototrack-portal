@@ -795,6 +795,9 @@
             @endif
 
             @yield('content')
+            @if (request()->routeIs('reports.distance_report_*', 'reports.alert_report', 'reports.fuel_alert_report', 'reports.payment_report', 'reports.due_report', 'reports.device_activation_report'))
+                @include('admin::Reports.partials.company_pad_web')
+            @endif
         </div>
     </div>
 
