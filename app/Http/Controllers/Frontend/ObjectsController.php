@@ -43,7 +43,8 @@ class ObjectsController extends Controller {
         $user_panel_all = null;
         $selected_user_id = null;
 
-        if ($this->user->isAdmin() || $this->user->perm('users', 'view')) {
+        // MotoTrack: Account List panel is for Admin / Staff only (never shown on customer accounts, group_id = 2)
+        if ((int) $this->user->group_id !== 2 && ($this->user->isAdmin() || $this->user->perm('users', 'view'))) {
             $user_panel_users = $this->buildUserPanelTree();
             $user_panel_all = $this->userPanelAllCounts();
 
