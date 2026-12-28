@@ -1339,8 +1339,17 @@
 
     // ---------- print / pdf / csv ----------
     function printReport() {
-        var win = window.open('', '_blank', 'width=1000,height=760');
-        if (!win) return;
+        var oldFrame = document.getElementById('pbPadPrintFrame');
+        if (oldFrame && oldFrame.parentNode) oldFrame.parentNode.removeChild(oldFrame);
+
+        var iframe = document.createElement('iframe');
+        iframe.id = 'pbPadPrintFrame';
+        iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;pointer-events:none;';
+        document.body.appendChild(iframe);
+
+        var frameWin = iframe.contentWindow;
+        var frameDoc = frameWin.document;
+        var padUrl = @json(is_file(public_path('images/report-pad.png')) ? asset('images/report-pad.png') : '');
         var from = getRow('from'), to = getRow('to');
         var stats = [['Total KM', '#stDist'], ['Driving Time', '#stDrive'], ['Stopped Time', '#stStop'], ['Total Parking Time', '#stPark'],
                      ['Unknown Time', '#stGap'], ['Average Speed', '#stAvg'], ['Max Recorded Speed', '#stMax']]
@@ -1349,16 +1358,67 @@
             return '<tr><td>' + dmy(e.ts) + ' ' + ampm(e.ts) + '</td><td>' + esc(e.title) + '</td><td>' +
                 (e.kind === 'gap' && !e.near ? '' : esc(e.address || (P[e.i].lat.toFixed(5) + ', ' + P[e.i].lng.toFixed(5)))) + '</td><td>' + esc(e.extra || '') + '</td></tr>';
         }).join('');
-        var css = 'body{font-family:Arial,Helvetica,sans-serif;font-size:12px;margin:22px;color:#1f2937;} h2{margin:0;color:#e11d2e;} .meta{color:#6b7280;margin:4px 0 14px;}' +
-            'table{border-collapse:collapse;width:100%;margin-bottom:16px;} td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top;} th{background:#fdecee;} small{color:#6b7280;}';
-        win.document.open();
-        win.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Playback Report</title><style>' + css + '</style></head><body>' +
-            '<h2>Playback Report</h2><div class="meta">' + esc(deviceName) + ' &middot; ' + from.date + ' ' + from.time + ' to ' + to.date + ' ' + to.time + '</div>' +
-            '<table><tr>' + stats + '</tr></table>' +
-            '<table><thead><tr><th>Time</th><th>Event</th><th>Location</th><th>Details</th></tr></thead><tbody>' + tl + '</tbody></table>' +
-            '</body></html>');
-        win.document.close(); win.focus();
-        setTimeout(function () { win.print(); }, 250);
+
+        var css =
+            '@page { size: A4 portrait; margin: 0; }' +
+            '* { box-sizing: border-box !important; }' +
+            'html, body { margin: 0 !important; padding: 0 !important; width: 210mm; background: #fff !important; ' +
+                '-webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; ' +
+                'font-family: Arial, Helvetica, sans-serif !important; color: #1e293b !important; }' +
+            '.mt-pad-bg { position: fixed; top: 0; left: 0; width: 210mm; height: 297mm; object-fit: fill; z-index: 0; pointer-events: none; }' +
+            'table.mt-pad-frame { position: relative; z-index: 1; width: 100% !important; border-collapse: collapse !important; border: 0 !important; background: transparent !important; }' +
+            'table.mt-pad-frame > thead > tr > td, table.mt-pad-frame > tfoot > tr > td, table.mt-pad-frame > tbody > tr > td { border: 0 !important; padding: 0 !important; background: transparent !important; }' +
+            '.mt-pad-top-space { height: 46mm; }' +
+            '.mt-pad-bot-space { height: 26mm; }' +
+            '.mt-pad-inner-wrap { padding: 0 14mm !important; width: 100% !important; }' +
+            '.mt-pad-inner-wrap h2 { margin: 0 0 4px !important; color: #0f172a !important; font-size: 16px !important; font-weight: 800 !important; line-height: 1.3 !important; }' +
+            '.mt-pad-inner-wrap .meta { color: #475569 !important; font-size: 11px !important; margin: 0 0 12px !important; padding-bottom: 8px !important; border-bottom: 2px solid #e11d2e !important; }' +
+            '.mt-pad-inner-wrap table.pb-stats-tbl { width: 100% !important; border-collapse: collapse !important; margin-bottom: 12px !important; background: rgba(248,250,252,0.92) !important; }' +
+            '.mt-pad-inner-wrap table.pb-stats-tbl td { border: 1px solid #cbd5e1 !important; padding: 6px 6px !important; text-align: center !important; vertical-align: middle !important; }' +
+            '.mt-pad-inner-wrap table.pb-stats-tbl small { color: #64748b !important; font-size: 9.5px !important; display: block; }' +
+            '.mt-pad-inner-wrap table.pb-stats-tbl b { color: #0f172a !important; font-size: 11.5px !important; }' +
+            '.mt-pad-inner-wrap table.pb-tl-tbl { width: 100% !important; border-collapse: collapse !important; background: rgba(255,255,255,0.92) !important; }' +
+            '.mt-pad-inner-wrap table.pb-tl-tbl thead { display: table-header-group; }' +
+            '.mt-pad-inner-wrap table.pb-tl-tbl tr { page-break-inside: avoid; }' +
+            '.mt-pad-inner-wrap table.pb-tl-tbl th { background: #e11d2e !important; color: #ffffff !important; border: 1px solid #c81927 !important; padding: 7px 8px !important; font-size: 11px !important; font-weight: 700 !important; text-align: left !important; white-space: nowrap; }' +
+            '.mt-pad-inner-wrap table.pb-tl-tbl td { border: 1px solid #cbd5e1 !important; padding: 6px 8px !important; font-size: 10.5px !important; color: #1e293b !important; text-align: left !important; vertical-align: top !important; }' +
+            '.mt-pad-inner-wrap table.pb-tl-tbl tbody tr:nth-child(even) td { background: rgba(248,250,252,0.88) !important; }';
+
+        var bgHtml = padUrl ? '<img class="mt-pad-bg" id="pbPadPrintImg" src="' + padUrl + '" alt="">' : '';
+        var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Playback Report - ' + esc(deviceName) + '</title><style>' + css + '</style></head><body>' +
+            bgHtml +
+            '<table class="mt-pad-frame">' +
+                '<thead><tr><td><div class="mt-pad-top-space"></div></td></tr></thead>' +
+                '<tfoot><tr><td><div class="mt-pad-bot-space"></div></td></tr></tfoot>' +
+                '<tbody><tr><td><div class="mt-pad-inner-wrap">' +
+                    '<h2>Playback Report</h2>' +
+                    '<div class="meta">' + esc(deviceName) + ' &middot; ' + from.date + ' ' + from.time + ' to ' + to.date + ' ' + to.time + '</div>' +
+                    '<table class="pb-stats-tbl"><tr>' + stats + '</tr></table>' +
+                    '<table class="pb-tl-tbl"><thead><tr><th>Time</th><th>Event</th><th>Location</th><th>Details</th></tr></thead><tbody>' + tl + '</tbody></table>' +
+                '</div></td></tr></tbody>' +
+            '</table></body></html>';
+
+        frameDoc.open();
+        frameDoc.write(html);
+        frameDoc.close();
+
+        var printed = false;
+        function goPrint() {
+            if (printed) return;
+            printed = true;
+            setTimeout(function () {
+                try { frameWin.focus(); frameWin.print(); } catch (e) {}
+            }, 80);
+        }
+
+        var img = frameDoc.getElementById('pbPadPrintImg');
+        if (img && !img.complete) {
+            img.addEventListener('load', goPrint);
+            img.addEventListener('error', goPrint);
+            setTimeout(goPrint, 1500);
+        } else {
+            goPrint();
+        }
     }
 
     function exportCsv() {
