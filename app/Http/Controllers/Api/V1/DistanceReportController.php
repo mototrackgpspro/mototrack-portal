@@ -551,13 +551,21 @@ class DistanceReportController extends Controller
         $rows = [];
 
         if ($selectedDevice && $selectedDevice->traccar) {
+            $minMoveSpeed = \Tobuli\Services\TrackDistance::MIN_SPEED_KMH;
             try {
-                // hourly groups, then local days (so a day follows the user's time zone); first / last time per day
+                // hourly groups, then local days (so a day follows the user's time zone); first / last moving time per day
                 $hours = $selectedDevice->positions()
                     ->where('valid', '>', 0)
                     ->where('time', '>=', $utcFrom)
                     ->where('time', '<=', $utcTo)
-                    ->selectRaw('DATE_FORMAT(time, "%Y-%m-%d %H:00:00") AS h, MIN(time) AS start_time, MAX(time) AS end_time')
+                    ->selectRaw(
+                        'DATE_FORMAT(time, "%Y-%m-%d %H:00:00") AS h, '
+                        . 'MIN(CASE WHEN speed >= ? THEN time END) AS move_start, '
+                        . 'MAX(CASE WHEN speed >= ? THEN time END) AS move_end, '
+                        . 'MIN(time) AS any_start, '
+                        . 'MAX(time) AS any_end',
+                        [$minMoveSpeed, $minMoveSpeed]
+                    )
                     ->groupBy('h')
                     ->orderBy('h')
                     ->get();
@@ -570,26 +578,35 @@ class DistanceReportController extends Controller
 
             $byDay = [];
             foreach ($hours as $h) {
-                $start = \App\Support\ReportTime::show($h->start_time, 'Y-m-d H:i:s');
-                $end   = \App\Support\ReportTime::show($h->end_time, 'Y-m-d H:i:s');
-                $day   = substr($start, 0, 10);
+                $anyStart = \App\Support\ReportTime::show($h->any_start, 'Y-m-d H:i:s');
+                $anyEnd   = \App\Support\ReportTime::show($h->any_end, 'Y-m-d H:i:s');
+                $day      = substr($anyStart, 0, 10);
 
                 if (!isset($byDay[$day])) {
                     $byDay[$day] = [
-                        'km'     => $kmByDay[$day]['km'] ?? 0,
-                        'gap_km' => $kmByDay[$day]['gap_km'] ?? 0,
-                        'start'  => $start,
-                        'end'    => $end,
+                        'km'        => $kmByDay[$day]['km'] ?? 0,
+                        'gap_km'    => $kmByDay[$day]['gap_km'] ?? 0,
+                        'start'     => null,
+                        'end'       => null,
+                        'any_start' => $anyStart,
+                        'any_end'   => $anyEnd,
                     ];
                 }
-                $byDay[$day]['start'] = min($byDay[$day]['start'], $start);
-                $byDay[$day]['end']   = max($byDay[$day]['end'], $end);
+                $byDay[$day]['any_start'] = min($byDay[$day]['any_start'], $anyStart);
+                $byDay[$day]['any_end']   = max($byDay[$day]['any_end'], $anyEnd);
+
+                if (!empty($h->move_start)) {
+                    $mStart = \App\Support\ReportTime::show($h->move_start, 'Y-m-d H:i:s');
+                    $mEnd   = \App\Support\ReportTime::show($h->move_end, 'Y-m-d H:i:s');
+                    $byDay[$day]['start'] = $byDay[$day]['start'] === null ? $mStart : min($byDay[$day]['start'], $mStart);
+                    $byDay[$day]['end']   = $byDay[$day]['end'] === null ? $mEnd : max($byDay[$day]['end'], $mEnd);
+                }
             }
 
             // a day with km but no valid point of its own (same km as the Monthly report and Playback)
             foreach ($kmByDay as $day => $d) {
                 if (!isset($byDay[$day]) && $d['km'] > 0) {
-                    $byDay[$day] = ['km' => $d['km'], 'gap_km' => $d['gap_km'], 'start' => $day . ' 00:00:00', 'end' => $day . ' 00:00:00'];
+                    $byDay[$day] = ['km' => $d['km'], 'gap_km' => $d['gap_km'], 'start' => $day . ' 00:00:00', 'end' => $day . ' 00:00:00', 'any_start' => $day . ' 00:00:00', 'any_end' => $day . ' 00:00:00'];
                 }
             }
 
@@ -597,8 +614,8 @@ class DistanceReportController extends Controller
             foreach ($byDay as $day => $d) {
                 if ($d['km'] <= 0) continue;
 
-                $start = Carbon::parse($d['start']);
-                $end   = Carbon::parse($d['end']);
+                $start = Carbon::parse($d['start'] ?: $d['any_start']);
+                $end   = Carbon::parse($d['end'] ?: $d['any_end']);
 
                 $rows[] = [
                     'date'       => Carbon::parse($day),
