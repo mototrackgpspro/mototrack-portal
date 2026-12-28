@@ -22,10 +22,16 @@ return [
             'note'     => 'Every 10 s while moving, every 60 s while parked, heartbeat every minute, GPS on for 30 min after stopping, then restart.',
         ],
         'server' => [
-            'label'    => 'Point to MotoTrack server',
+            'label'    => 'Point to MotoTrack server (Domain)',
             'commands' => ['SERVER,1,gps.mototrack24.com,6023,0#', 'RESET#'],
             'menu'     => true,
-            'note'     => 'Use when the tracker sends to a wrong server or was moved to another platform.',
+            'note'     => 'Points the tracker to gps.mototrack24.com:6023 (domain mode), then restarts.',
+        ],
+        'server_ip' => [
+            'label'    => 'Point to MotoTrack server (Direct IP)',
+            'commands' => ['SERVER,0,104.207.82.75,6023,0#', 'RESET#'],
+            'menu'     => true,
+            'note'     => 'Points the tracker directly to 104.207.82.75:6023 (bypasses SIM/carrier DNS), then restarts. Use if domain mode does not come online.',
         ],
         'timezone' => [
             'label'    => 'Set Bangladesh time zone',
