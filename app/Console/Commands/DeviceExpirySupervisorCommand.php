@@ -324,7 +324,7 @@ class DeviceExpirySupervisorCommand extends Command
     }
 
     /**
-     * "Renew now: https://mototrack24.com/p/1d-3fa9c2e1" (per-device DGePay link, no price/rate in SMS).
+     * "Pay Tk 500: https://mototrack24.com/p/1d-3fa9c2e1" (per-device DGePay link).
      * Falls back to the bKash number when the device has no plan / no customer.
      */
     private function renewText(Device $device): string
@@ -334,7 +334,9 @@ class DeviceExpirySupervisorCommand extends Command
             $plan  = $links->planFor($device);
 
             if ($plan && $links->payer($device)) {
-                return "Renew now: " . $links->url($device);
+                $amount = rtrim(rtrim(number_format((float) $plan->price, 2, '.', ''), '0'), '.');
+
+                return "Pay Tk {$amount}: " . $links->url($device);
             }
         } catch (\Throwable $e) {
             \Log::warning('ExpirySupervisor: payment link failed', ['device_id' => $device->id, 'error' => $e->getMessage()]);
