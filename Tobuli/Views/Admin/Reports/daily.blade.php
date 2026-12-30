@@ -45,11 +45,11 @@
     #dlrep .dl-input:focus-within{ border-color:var(--dl-red); box-shadow:0 0 0 3px rgba(225,29,46,.12); }
 
     #dlrep .dl-top{ display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.2fr) auto auto; gap:14px; align-items:end; }
-    #dlrep .dl-apply{ height:44px; padding:0 26px; border:none; border-radius:9px; background:var(--dl-red); color:#fff; font-weight:700; font-size:14px;
-        display:inline-flex; align-items:center; gap:10px; box-shadow:0 8px 18px -6px rgba(225,29,46,.55); cursor:pointer; white-space:nowrap; }
+    #dlrep .dl-apply{ height:42px; padding:0 18px; border:none; border-radius:9px; background:var(--dl-red); color:#fff; font-weight:700; font-size:13.5px;
+        display:inline-flex; align-items:center; gap:8px; box-shadow:0 8px 18px -6px rgba(225,29,46,.55); cursor:pointer; white-space:nowrap; }
     #dlrep .dl-apply:hover{ background:var(--dl-red-dark); }
-    #dlrep .dl-reset{ height:44px; padding:0 18px; border:1px solid var(--dl-line); border-radius:9px; background:#fff; color:var(--dl-ink); font-weight:700; font-size:14px;
-        display:inline-flex; align-items:center; gap:8px; white-space:nowrap; text-decoration:none; }
+    #dlrep .dl-reset{ height:42px; padding:0 14px; border:1px solid var(--dl-line); border-radius:9px; background:#fff; color:var(--dl-ink); font-weight:700; font-size:13.5px;
+        display:inline-flex; align-items:center; gap:6px; white-space:nowrap; text-decoration:none; }
     #dlrep .dl-reset:hover{ border-color:var(--dl-red); color:var(--dl-red); text-decoration:none; }
 
     #dlrep .dl-quick{ display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; margin-top:16px; }
@@ -122,13 +122,15 @@
     #dlrep .dl-foot .pagination > .active > span,
     #dlrep .dl-foot .pagination > .active > a{ background:var(--dl-red); border-color:var(--dl-red); color:#fff; }
 
-    #dlrep .dl-filters{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px; margin-top:16px; }
-    #dlrep .dl-filters2{ display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) auto auto; gap:14px; align-items:end; margin-top:14px; }
+    #dlrep .dl-filters-inline{ display:grid; grid-template-columns:minmax(180px, 1.35fr) repeat(2, minmax(135px, 1fr)) repeat(2, minmax(115px, .85fr)) auto auto; gap:10px; align-items:end; margin-top:16px; }
     #dlrep .dl-dur{ display:inline-block; background:var(--dl-red-soft2); color:var(--dl-red); font-weight:700; border-radius:6px; padding:2px 10px; }
     #dlrep table.dl-table td.dl-km{ color:var(--dl-red); font-weight:800; }
     #dlrep table.dl-table thead th, #dlrep table.dl-table tbody td, #dlrep table.dl-table tfoot td{ text-align:left; }
+    @media (max-width:1199px){
+        #dlrep .dl-filters-inline{ grid-template-columns:repeat(3, minmax(0, 1fr)); }
+    }
     @media (max-width:991px){
-        #dlrep .dl-filters, #dlrep .dl-filters2{ grid-template-columns:1fr 1fr; }
+        #dlrep .dl-filters-inline{ grid-template-columns:1fr 1fr; }
         #dlrep .dl-top{ grid-template-columns:1fr 1fr; }
         #dlrep .dl-quick{ grid-template-columns:1fr 1fr; }
         #dlrep .dl-row{ grid-template-columns:1fr 1fr; }
@@ -154,7 +156,7 @@
             </div>
         </div>
 
-        <div class="dl-filters">
+        <div class="dl-filters-inline">
             <div>
                 <label class="dl-label">Vehicle</label>
                 <div class="dl-input"><i class="fa fa-car"></i>
@@ -177,9 +179,6 @@
                     <input type="date" name="end_date" value="{{ $endDate }}" class="dl-date">
                 </div>
             </div>
-        </div>
-
-        <div class="dl-filters2">
             <div>
                 <label class="dl-label">Start Time</label>
                 <div class="dl-input"><i class="fa fa-clock-o"></i>
