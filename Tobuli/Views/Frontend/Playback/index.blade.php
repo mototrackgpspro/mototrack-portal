@@ -671,6 +671,26 @@
             P.push({ ts: +p.timestamp, lat: lat, lng: lng, speed: +p.speed || 0, ign: p.ignition, raw: raw });
         });
 
+        // MotoTrack: drop isolated out-and-back fake GPS teleports (e.g. parked/stale jumps >= 1 km that snap back)
+        if (P.length >= 3) {
+            var cleanP = [];
+            for (var pi = 0; pi < P.length; pi++) {
+                var curP = P[pi];
+                if (pi > 0 && pi + 1 < P.length && cleanP.length > 0) {
+                    var prevP = cleanP[cleanP.length - 1], nextP = P[pi + 1];
+                    var ab = hav(prevP, curP), bc = hav(curP, nextP), ac = hav(prevP, nextP);
+                    var dtTotal = nextP.ts - prevP.ts;
+                    var dtBc = Math.max(1, nextP.ts - curP.ts);
+                    var bcKmh = bc / (dtBc / 3600);
+                    if (ab >= 1.0 && bc >= 1.0 && (ac <= 0.3 || ac < (ab + bc) * 0.05) && (curP.speed <= MOVE_SPEED || bcKmh > MAX_KMH) && dtTotal <= 7200) {
+                        continue;
+                    }
+                }
+                cleanP.push(curP);
+            }
+            P = cleanP;
+        }
+
         if (P.length < 2) {
             if (P.length) {
                 $('#pbEmpty').show().find('div').text('Only one position in this period — nothing to play.');

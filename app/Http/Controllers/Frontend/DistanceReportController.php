@@ -1355,6 +1355,28 @@ class DistanceReportController extends Controller
         $rows = [];
         $trip = null;
 
+        // Filter out isolated out-and-back teleports (fast spikes or parked/stale jumps >= 1 km that snap back)
+        $cleanPoints = [];
+        $totalPts = count($points);
+        for ($idx = 0; $idx < $totalPts; $idx++) {
+            $cur = $points[$idx];
+            if ($idx > 0 && $idx + 1 < $totalPts && count($cleanPoints) > 0) {
+                $prevPt = $cleanPoints[count($cleanPoints) - 1];
+                $nextPt = $points[$idx + 1];
+                $ab = $this->haversine($prevPt->latitude, $prevPt->longitude, $cur->latitude, $cur->longitude);
+                $bc = $this->haversine($cur->latitude, $cur->longitude, $nextPt->latitude, $nextPt->longitude);
+                $ac = $this->haversine($prevPt->latitude, $prevPt->longitude, $nextPt->latitude, $nextPt->longitude);
+                $dtTotal = strtotime($nextPt->time) - strtotime($prevPt->time);
+                $dtBc    = max(1, strtotime($nextPt->time) - strtotime($cur->time));
+                $bcKmh   = $bc / ($dtBc / 3600);
+                if ($ab >= 1.0 && $bc >= 1.0 && ($ac <= 0.3 || $ac < ($ab + $bc) * 0.05) && (round((float) $cur->speed) <= $moveSpeed || $bcKmh > $maxKmh) && $dtTotal <= 7200) {
+                    continue;
+                }
+            }
+            $cleanPoints[] = $cur;
+        }
+        $points = $cleanPoints;
+
         for ($i = 1; $i < count($points); $i++) {
             $a  = $points[$i - 1];
             $b  = $points[$i];
@@ -1365,7 +1387,19 @@ class DistanceReportController extends Controller
             }
 
             if ($dt > $gapSec) {
-                $type = $km >= $gapMoveKm ? 'gap' : 'stop';
+                // Ignore fake parked/stale gap jumps where both ends are stationary (<= 3 km/h) and odometer didn't advance or jumped > 150 km/h
+                $fakeGap = false;
+                if ($km >= $gapMoveKm) {
+                    $aOdo = (!empty($a->other) && preg_match('/<odometer>\s*([0-9.]+)\s*</i', (string) $a->other, $ma)) ? ((float) $ma[1] / 1000) : null;
+                    $bOdo = (!empty($b->other) && preg_match('/<odometer>\s*([0-9.]+)\s*</i', (string) $b->other, $mb)) ? ((float) $mb[1] / 1000) : null;
+                    if ($aOdo !== null && $bOdo !== null && $aOdo > 1.0 && $bOdo > 1.0) {
+                        $odoDiff = $bOdo - $aOdo;
+                        if ($odoDiff <= 0.0 || ($dt > 0 && $odoDiff / ($dt / 3600) > $maxKmh)) {
+                            $fakeGap = true;
+                        }
+                    }
+                }
+                $type = (!$fakeGap && $km >= $gapMoveKm) ? 'gap' : 'stop';
             } elseif (round((float) $a->speed) > $moveSpeed || round((float) $b->speed) > $moveSpeed) {
                 $type = 'drive';
             } else {
