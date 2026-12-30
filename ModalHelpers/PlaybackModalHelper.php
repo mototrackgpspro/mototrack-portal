@@ -427,9 +427,10 @@ class PlaybackModalHelper extends ModalHelper
     {
         $toTd = function (array $pt): array {
             return [
-                'ts'  => (int) $pt['utc_timestamp'],
-                'lat' => (float) $pt['lat'],
-                'lng' => (float) $pt['lng'],
+                'ts'    => (int) $pt['utc_timestamp'],
+                'lat'   => (float) $pt['lat'],
+                'lng'   => (float) $pt['lng'],
+                'speed' => (float) ($pt['speed'] ?? 0),
             ];
         };
 
