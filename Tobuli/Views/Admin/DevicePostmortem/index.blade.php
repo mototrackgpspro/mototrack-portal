@@ -19,7 +19,7 @@
     #pm .pm-btn.pm-light{background:#f3f4f6;color:#1f2937;border:1px solid #e5e7eb}
     #pm .pm-presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
     #pm .pm-presets button{border:1px solid #e5e7eb;background:#fff;border-radius:14px;padding:3px 12px;font-size:12px;cursor:pointer}
-    #pm .pm-presets button:hover{border-color:#ff4f01;color:#ff4f01}
+    #pm .pm-presets button:hover,#pm .pm-presets button.pm-preset-active{border-color:#ff4f01;color:#ff4f01;background:#fff7f2;font-weight:600}
     #pm .pm-alert{border-radius:8px;padding:10px 14px;margin-bottom:14px}
     #pm .pm-alert.pm-err{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5}
     #pm .pm-alert.pm-note{background:#fef3c7;color:#92400e;border:1px solid #fcd34d}
@@ -48,7 +48,9 @@
     #pm .pm-tag.no_gps{background:#e5e7eb;color:#374151}
     #pm .pm-tag.drift{background:#ffedd5;color:#c2410c}
     #pm .pm-tag.impossible{background:#fee2e2;color:#b91c1c}
+    #pm .pm-tag.fake_gap{background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5}
     #pm .pm-tag.gap{background:#dbeafe;color:#1d4ed8}
+    #pm table.pm-t tr.pm-fake-row td{background:#fef2f2}
     #pm .pm-tag.late{background:#ede9fe;color:#6d28d9}
     #pm .pm-tag.weak{background:#fef9c3;color:#a16207}
     #pm .pm-tag.zero{background:#fce7f3;color:#be185d}
@@ -67,6 +69,7 @@
     <div class="pm-box">
         <div class="pm-body">
             <form class="pm-form" method="get" action="{{ route('admin.device_postmortem.index') }}">
+                <input type="hidden" id="pm-preset" name="preset" value="{{ request('preset', '') }}">
                 <div class="pm-field">
                     <label for="pm-q">Device (IMEI, name, plate or SIM)</label>
                     <input id="pm-q" type="text" name="q" value="{{ $device ? $device->imei : $q }}" placeholder="e.g. 359339077..." required>
@@ -217,6 +220,7 @@
                     <div class="pm-tile">Parked drift<b>{{ $s['drift_points'] }}</b><span class="pm-muted">max {{ number_format($s['max_drift_km'], 2) }} km from the stop</span></div>
                     <div class="pm-tile">Impossible jumps<b>{{ $s['impossible'] }}</b><span class="pm-muted">max {{ number_format($s['max_jump_km'], 2) }} km</span></div>
                     <div class="pm-tile">Offline gaps (10+ min)<b>{{ $s['gaps'] }}</b><span class="pm-muted">longest {{ $s['longest_gap_s'] ? \Tobuli\Services\DevicePostmortem::fmtDuration($s['longest_gap_s']) : '-' }}</span></div>
+                    <div class="pm-tile" style="{{ $s['fake_gaps'] > 0 ? 'background:#fef2f2;border-color:#fca5a5' : '' }}">Fake GPS gaps<b style="{{ $s['fake_gaps'] > 0 ? 'color:#b91c1c' : '' }}">{{ number_format($s['fake_gap_km'], 2) }} km</b><span class="pm-muted">{{ $s['fake_gaps'] }} fake gap(s), excluded</span></div>
                     <div class="pm-tile">Max speed<b>{{ round($s['max_speed']) }} km/h</b><span class="pm-muted">GPS points</span></div>
                     <div class="pm-tile">Avg satellites<b>{{ $s['avg_sat'] ?? 'n/a' }}</b><span class="pm-muted">{{ $s['weak_points'] }} weak-signal points</span></div>
                     <div class="pm-tile">Late uploads<b>{{ $s['late_points'] }}</b><span class="pm-muted">stored offline, sent later</span></div>
@@ -244,17 +248,24 @@
                 <h4>Offline gaps (longest first)</h4>
                 <div class="pm-scroll" style="max-height:300px">
                     <table class="pm-t">
-                        <thead><tr><th>From</th><th>To</th><th>Duration</th><th>Moved meanwhile</th></tr></thead>
+                        <thead><tr><th>From</th><th>To</th><th>Duration</th><th>Moved meanwhile</th><th>Status</th></tr></thead>
                         <tbody>
                         @forelse (array_slice($result['gaps'], 0, 50) as $g)
-                            <tr>
+                            <tr class="{{ !empty($g['is_fake']) ? 'pm-fake-row' : '' }}">
                                 <td>{{ $g['from'] }}</td>
                                 <td>{{ $g['to'] }}</td>
                                 <td>{{ \Tobuli\Services\DevicePostmortem::fmtDuration($g['seconds']) }}</td>
                                 <td>{{ $g['moved_km'] === null ? '-' : number_format($g['moved_km'], 2) . ' km' }}</td>
+                                <td>
+                                    @if (!empty($g['is_fake']))
+                                        <span class="pm-tag fake_gap">Fake GPS gap ({{ number_format($g['moved_km'], 2) }} km)</span>
+                                    @else
+                                        <span class="pm-muted">Normal</span>
+                                    @endif
+                                </td>
                             </tr>
                         @empty
-                            <tr><td colspan="4" class="pm-muted">No gap of 10 minutes or more.</td></tr>
+                            <tr><td colspan="5" class="pm-muted">No gap of 10 minutes or more.</td></tr>
                         @endforelse
                         </tbody>
                     </table>
@@ -314,6 +325,7 @@
                     <li><span class="pm-tag no_gps">no GPS</span> the device had no satellite fix; the location is a guess.</li>
                     <li><span class="pm-tag weak">weak</span> fewer than 4 satellites or HDOP above 5.</li>
                     <li><span class="pm-tag gap">gap</span> nothing received for 10+ minutes before this point (power cut, no network, sleep).</li>
+                    <li><span class="pm-tag fake_gap">fake GPS gap</span> an offline gap where the location jumped while parked/stale or disagreed with the tracker odometer (not counted in real distance).</li>
                     <li><span class="pm-tag late">late</span> received 5+ minutes after its GPS time: stored offline and sent later.</li>
                     <li><span class="pm-tag zero">0,0</span> no location at all.</li>
                 </ul>
@@ -332,10 +344,24 @@
     function local(d) {
         return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
     }
+    var presetInput = document.getElementById('pm-preset');
+    var fromInput = document.getElementById('pm-from');
+    var toInput = document.getElementById('pm-to');
+    function markPreset(name) {
+        if (presetInput) presetInput.value = name || '';
+        document.querySelectorAll('#pm [data-preset]').forEach(function (b) {
+            b.classList.toggle('pm-preset-active', !!name && b.getAttribute('data-preset') === name);
+        });
+    }
+    if (presetInput && presetInput.value) markPreset(presetInput.value);
+    if (fromInput) fromInput.addEventListener('change', function () { markPreset(''); });
+    if (toInput) toInput.addEventListener('change', function () { markPreset(''); });
+
     document.querySelectorAll('#pm [data-preset]').forEach(function (btn) {
         btn.addEventListener('click', function () {
+            var preset = btn.getAttribute('data-preset');
             var now = new Date(), from = new Date(now), to = new Date(now);
-            switch (btn.getAttribute('data-preset')) {
+            switch (preset) {
                 case 'night':
                     // yesterday 8 PM to today 8 AM (before 8 AM: to now)
                     from.setDate(from.getDate() - 1); from.setHours(20, 0, 0, 0);
@@ -355,8 +381,9 @@
                     from = new Date(now.getTime() - 7 * 86400000);
                     break;
             }
-            document.getElementById('pm-from').value = local(from);
-            document.getElementById('pm-to').value = local(to);
+            fromInput.value = local(from);
+            toInput.value = local(to);
+            markPreset(preset);
         });
     });
 
@@ -396,7 +423,7 @@
     else if (tracker.lat && tracker.lng) { map.setView([tracker.lat, tracker.lng], 15); }
 
     // ---- points table (drawn here so a long period does not make a huge page) ----
-    var tags = {no_gps: 'no GPS', drift: 'drift', impossible: 'impossible', gap: 'gap', late: 'late', weak: 'weak', zero: '0,0'};
+    var tags = {no_gps: 'no GPS', drift: 'drift', impossible: 'impossible', fake_gap: 'fake GPS gap', gap: 'gap', late: 'late', weak: 'weak', zero: '0,0'};
     var body = document.getElementById('pm-rows'), more = document.getElementById('pm-more');
     var onlyBox = document.getElementById('pm-only-problems'), count = document.getElementById('pm-count');
     var PAGE = 500, shown = 0, list = [];

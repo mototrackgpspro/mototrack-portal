@@ -56,6 +56,8 @@ class DevicePostmortem
             'impossible'      => 0,
             'gaps'            => 0,
             'longest_gap_s'   => 0,
+            'fake_gaps'       => 0,
+            'fake_gap_km'     => 0.0,
             'max_drift_km'    => 0.0,
             'max_drift_time'  => null,
             'max_jump_km'     => 0.0,
@@ -107,12 +109,6 @@ class DevicePostmortem
                     $flags[] = 'gap';
                     $s['gaps']++;
                     $s['longest_gap_s'] = max($s['longest_gap_s'], $gapS);
-                    $gaps[] = [
-                        'from'     => $prev['time'],
-                        'to'       => $p['time'],
-                        'seconds'  => $gapS,
-                        'moved_km' => $jumpM === null ? null : round($jumpM / 1000, 2),
-                    ];
                 }
             }
 
@@ -203,6 +199,54 @@ class DevicePostmortem
 
             $s['last_point'] = ['time' => $p['time'], 'lat' => $lat, 'lng' => $lng, 'valid' => $valid];
 
+            if ($prev && $gapS !== null && $gapS >= $gapSeconds) {
+                $movedKm = $jumpM === null ? null : round($jumpM / 1000, 2);
+                $isFakeGap = false;
+                $fakeReason = null;
+
+                if ($movedKm !== null && $movedKm >= self::MIN_JUMP_KM) {
+                    $prevOdo = $prev['odometer'] ?? null;
+                    $curOdo  = ($odometer !== null && $odometer > 0) ? $odometer : null;
+                    $odoInvalid = false;
+
+                    if ($prevOdo !== null && $curOdo !== null && $prevOdo > 1000 && $curOdo > 1000) {
+                        $odoDiffKm = ($curOdo - $prevOdo) / 1000.0;
+                        if ($odoDiffKm <= 0.0 || ($gapS > 0 && ($odoDiffKm / ($gapS / 3600)) > self::MAX_SPEED)) {
+                            $odoInvalid = true;
+                        }
+                    }
+
+                    if (in_array('impossible', $flags, true)) {
+                        $isFakeGap = true;
+                        $fakeReason = 'impossible jump';
+                    } elseif (in_array('drift', $flags, true) || ($speed <= self::MOVING_SPEED && ($prev['speed'] ?? 0) <= self::MOVING_SPEED)) {
+                        $isFakeGap = true;
+                        $fakeReason = 'parked / stale jump';
+                    } elseif (! $valid) {
+                        $isFakeGap = true;
+                        $fakeReason = 'no GPS fix';
+                    } elseif ($odoInvalid) {
+                        $isFakeGap = true;
+                        $fakeReason = 'odometer mismatch';
+                    }
+                }
+
+                if ($isFakeGap) {
+                    $flags[] = 'fake_gap';
+                    $s['fake_gaps']++;
+                    $s['fake_gap_km'] += $movedKm;
+                }
+
+                $gaps[] = [
+                    'from'        => $prev['time'],
+                    'to'          => $p['time'],
+                    'seconds'     => $gapS,
+                    'moved_km'    => $movedKm,
+                    'is_fake'     => $isFakeGap,
+                    'fake_reason' => $fakeReason,
+                ];
+            }
+
             $rows[] = [
                 'id'          => $p['id'] ?? null,
                 'time'        => $p['time'],
@@ -224,7 +268,15 @@ class DevicePostmortem
                 'flags'       => $flags,
             ];
 
-            $prev = ['lat' => $lat, 'lng' => $lng, 'ts' => $ts, 'zero' => $zero, 'time' => $p['time']];
+            $prev = [
+                'lat'      => $lat,
+                'lng'      => $lng,
+                'ts'       => $ts,
+                'zero'     => $zero,
+                'time'     => $p['time'],
+                'speed'    => $speed,
+                'odometer' => ($odometer !== null && $odometer > 0) ? $odometer : null,
+            ];
         }
 
         $s['avg_sat'] = $s['sat_count'] ? round($s['sat_sum'] / $s['sat_count'], 1) : null;
@@ -233,7 +285,7 @@ class DevicePostmortem
             ? round(($s['odometer_last'] - $s['odometer_first']) / 1000, 2)
             : null;
 
-        foreach (['real_km', 'raw_km', 'system_km', 'max_drift_km', 'max_jump_km'] as $key) {
+        foreach (['real_km', 'raw_km', 'system_km', 'max_drift_km', 'max_jump_km', 'fake_gap_km'] as $key) {
             $s[$key] = round($s[$key], 2);
         }
 
@@ -297,6 +349,13 @@ class DevicePostmortem
             $out[] = ['level' => 'warn', 'text' => sprintf(
                 'Reports count %s km, less than the real %s km: some moves were not counted (for example after an offline gap).',
                 self::fmtKm($s['system_km']), self::fmtKm($s['real_km'])
+            )];
+        }
+
+        if ($s['fake_gaps'] > 0) {
+            $out[] = ['level' => 'bad', 'text' => sprintf(
+                '%d fake GPS gap(s) totalling %s km detected (parked/stale teleport or odometer mismatch). Excluded from real distance.',
+                $s['fake_gaps'], self::fmtKm($s['fake_gap_km'])
             )];
         }
 

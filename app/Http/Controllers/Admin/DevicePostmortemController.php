@@ -93,12 +93,31 @@ class DevicePostmortemController extends BaseController
     private function period(): array
     {
         $note = null;
-        $to = strtotime((string) Request::input('to', '')) ?: time();
-        $from = strtotime((string) Request::input('from', '')) ?: $to - 86400;
+        $rawFrom = trim((string) Request::input('from', ''));
+        $rawTo   = trim((string) Request::input('to', ''));
 
-        if ($from >= $to) {
+        $to   = $rawTo !== '' ? strtotime($rawTo) : false;
+        $from = $rawFrom !== '' ? strtotime($rawFrom) : false;
+
+        if (! $to && ! $from) {
+            $to   = time();
             $from = $to - 86400;
-            $note = 'The start was after the end, so the last 24 hours before the end are shown.';
+        } elseif (! $to) {
+            $to = strtotime(date('Y-m-d 23:59:59', $from));
+        } elseif (! $from) {
+            $from = $to - 86400;
+        }
+
+        // If the user selected the exact same date & time on both inputs (common with datetime-local),
+        // analyse that full calendar day (00:00:00 to 23:59:59) instead of jumping back to yesterday.
+        if ($from === $to) {
+            $day  = date('Y-m-d', $from);
+            $from = strtotime($day . ' 00:00:00');
+            $to   = strtotime($day . ' 23:59:59');
+        } elseif ($from > $to) {
+            // Keep both dates the user picked by swapping them instead of discarding their start date.
+            [$from, $to] = [$to, $from];
+            $note = 'Start was after end, so From and To were swapped.';
         }
 
         if ($to - $from > self::MAX_DAYS * 86400) {
