@@ -126,32 +126,41 @@ class TrackDistance
     }
 
     /**
-     * true when $b is a single-point out-and-back GPS spike between $a and $c
-     * (jumps >=40 m off the road and snaps back within 45 s, adding >=60 m of fake detour).
+     * true when $b is a single-point out-and-back GPS spike between $a and $c:
+     *  - fast spike: jumps >=40 m off the road and snaps back within 45 s, adding >=60 m of fake detour
+     *  - parked/stale gap teleport: jumps >=1 km away at <=3 km/h and returns to the same spot within 2 hours
      */
     public static function isOutAndBackSpike(array $a, array $b, array $c): bool
     {
         $dtTotal = $c['ts'] - $a['ts'];
 
-        if ($dtTotal <= 0 || $dtTotal > self::SPIKE_MAX_SPAN_SEC) {
+        if ($dtTotal <= 0) {
             return false;
         }
 
         $ab = self::haversine($a['lat'], $a['lng'], $b['lat'], $b['lng']);
         $bc = self::haversine($b['lat'], $b['lng'], $c['lat'], $c['lng']);
-
-        if ($ab < self::SPIKE_MIN_LEG_KM || $bc < self::SPIKE_MIN_LEG_KM) {
-            return false;
-        }
-
         $ac = self::haversine($a['lat'], $a['lng'], $c['lat'], $c['lng']);
         $detour = $ab + $bc;
 
-        if ($detour - $ac < self::SPIKE_MIN_EXTRA_KM) {
-            return false;
+        if ($dtTotal <= self::SPIKE_MAX_SPAN_SEC) {
+            if ($ab < self::SPIKE_MIN_LEG_KM || $bc < self::SPIKE_MIN_LEG_KM) {
+                return false;
+            }
+
+            if ($detour - $ac < self::SPIKE_MIN_EXTRA_KM) {
+                return false;
+            }
+
+            return $ac <= self::SPIKE_MAX_NET_KM || $ac < $detour * self::SPIKE_NET_RATIO;
         }
 
-        return $ac <= self::SPIKE_MAX_NET_KM || $ac < $detour * self::SPIKE_NET_RATIO;
+        // Parked/stale single-point teleport across a gap (up to 2 hours): jumps >=1 km at <=3 km/h and snaps back
+        if ($dtTotal <= 7200 && $ab >= 1.0 && $bc >= 1.0 && round($b['speed']) <= self::MOVE_SPEED) {
+            return $ac <= 0.3 || $ac < $detour * 0.05;
+        }
+
+        return false;
     }
 
     /**
@@ -181,11 +190,17 @@ class TrackDistance
                 return [0.0, 0.0];
             }
 
-            // the road is longer than the straight line: use the tracker's odometer when it is believable
-            if (isset($a['odo'], $b['odo'])) {
+            // Use the tracker's hardware odometer to validate and refine gap distance.
+            // If both points carry a non-reset odometer and the odometer didn't move, went backwards,
+            // or jumped faster than MAX_KMH, the gap is a stale/corrupt teleport — not real driving.
+            if (isset($a['odo'], $b['odo']) && $a['odo'] > 1.0 && $b['odo'] > 1.0) {
                 $odo = $b['odo'] - $a['odo'];
 
-                if ($odo >= $km && $odo <= $km * self::GAP_ODO_MAX_FACTOR && $odo / ($dt / 3600) <= self::MAX_KMH) {
+                if ($odo <= 0.0 || $odo / ($dt / 3600) > self::MAX_KMH) {
+                    return [0.0, 0.0];
+                }
+
+                if ($odo >= $km && $odo <= $km * self::GAP_ODO_MAX_FACTOR) {
                     $km = $odo;
                 }
             }
@@ -305,6 +320,23 @@ class TrackDistance
             }
 
             if (self::isJump($anchor, $p)) {
+                // If $buffered was an isolated teleport away from $prev and $p is right back near $prev,
+                // drop $buffered as the fake jump instead of rejecting real point $p.
+                if ($buffered && !self::isJump($prev, $p)) {
+                    $prevToBuf = self::haversine($prev['lat'], $prev['lng'], $buffered['lat'], $buffered['lng']);
+                    $prevToP   = self::haversine($prev['lat'], $prev['lng'], $p['lat'], $p['lng']);
+
+                    if ($prevToBuf >= self::GAP_MOVE_KM && ($prevToP <= self::GAP_MOVE_KM || $prevToP < $prevToBuf * 0.25)) {
+                        $spikeHour = $ensureHour($buffered['time']);
+                        $hours[$spikeHour]['ignored_jumps']++;
+                        $hours[$spikeHour]['ignored_jumps_km'] += $prevToBuf;
+                        $buffered = $p;
+                        $pending = null;
+                        $pendingRun = 0;
+                        continue;
+                    }
+                }
+
                 $hours[$hour]['ignored_jumps']++;
                 $hours[$hour]['ignored_jumps_km'] += self::haversine($anchor['lat'], $anchor['lng'], $p['lat'], $p['lng']);
 
@@ -314,7 +346,12 @@ class TrackDistance
                 if ($pendingRun >= self::REANCHOR_POINTS) {
                     // the points agree with each other: the last good point was the wrong one
                     if ($buffered) {
-                        $commit($prev, $buffered);
+                        $prevToBuf = self::haversine($prev['lat'], $prev['lng'], $buffered['lat'], $buffered['lng']);
+                        $prevToP   = self::haversine($prev['lat'], $prev['lng'], $p['lat'], $p['lng']);
+                        // Only commit $buffered if it wasn't itself the outlier that caused the re-anchor
+                        if ($prevToBuf < self::GAP_MOVE_KM || $prevToP >= $prevToBuf * 0.5) {
+                            $commit($prev, $buffered);
+                        }
                         $buffered = null;
                     }
                     $prev = $p;
