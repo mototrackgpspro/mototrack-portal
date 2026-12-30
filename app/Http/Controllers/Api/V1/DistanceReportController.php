@@ -551,7 +551,7 @@ class DistanceReportController extends Controller
         $rows = [];
 
         if ($selectedDevice && $selectedDevice->traccar) {
-            $minMoveSpeed = \Tobuli\Services\TrackDistance::MIN_SPEED_KMH;
+            $minMoveSpeed = \Tobuli\Services\TrackDistance::MOVE_SPEED;
             try {
                 // hourly groups, then local days (so a day follows the user's time zone); first / last moving time per day
                 $hours = $selectedDevice->positions()
