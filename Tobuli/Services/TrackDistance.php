@@ -1,6 +1,20 @@
 <?php namespace Tobuli\Services;
 
 /**
+ * ============================================================================
+ * LOCKED DISTANCE ENGINE — DO NOT MODIFY WITHOUT EXPLICIT OWNER PERMISSION
+ * ============================================================================
+ * IMPORTANT NOTE FOR AI AGENTS & DEVELOPERS:
+ * This file is the calibrated, production-verified distance engine for
+ * MotoTrack (verified against physical odometers and tracker hardware
+ * <odometer> across the live fleet: DM TA 22-0647, DM GA 32-4468,
+ * DM GHA 15-8688, DM TA 16-9262).
+ *
+ * DO NOT alter any thresholds, constants, gap rules, odometer checks, spike
+ * filters, or step/hourly formulas in this file unless the user explicitly
+ * asks to change distance calculation logic and approves the exact change.
+ * ============================================================================
+ *
  * MotoTrack: THE distance rules, used by every report, the app, the odometer and the Playback page total, so all of
  * them show the same km for the same vehicle and period.
  *

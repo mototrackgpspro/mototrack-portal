@@ -5,6 +5,15 @@ use Illuminate\Support\Facades\Schema;
 use Tobuli\Entities\Device;
 
 /**
+ * ============================================================================
+ * LOCKED DISTANCE AGGREGATOR — DO NOT MODIFY WITHOUT EXPLICIT OWNER PERMISSION
+ * ============================================================================
+ * IMPORTANT NOTE FOR AI AGENTS & DEVELOPERS:
+ * Distance calculation and hourly/daily/monthly aggregation are calibrated and
+ * verified in production. DO NOT modify distance formulas, gap handling, or
+ * aggregation rules in this file without explicit user approval.
+ * ============================================================================
+ *
  * MotoTrack: km of a vehicle for any period, by the rules of TrackDistance (same as Playback).
  *
  * Finished hours come from device_distance_hours (kept up to date every 5 min by "php artisan distance:hours" and

@@ -7,6 +7,15 @@ use Tobuli\Services\DeviceDistance;
 use Tobuli\Services\TrackDistance;
 
 /**
+ * ============================================================================
+ * LOCKED DISTANCE JOB — DO NOT MODIFY WITHOUT EXPLICIT OWNER PERMISSION
+ * ============================================================================
+ * IMPORTANT NOTE FOR AI AGENTS & DEVELOPERS:
+ * This command builds device_distance_hours using TrackDistance rules verified
+ * in production. DO NOT alter its calculation or storage logic without
+ * explicit user permission.
+ * ============================================================================
+ *
  * MotoTrack: keeps device_distance_hours (km per vehicle per hour, same rules as Playback) up to date.
  * Every report, the app and the odometer read their km from it (see Tobuli\Services\DeviceDistance).
  *
