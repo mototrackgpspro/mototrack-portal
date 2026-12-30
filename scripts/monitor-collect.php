@@ -241,7 +241,8 @@ try {
     // Local host (or not set) = exactly as before: local services, root socket, no password.
     $envFile = $APP . '/.env';
     $dbHost = env_value($envFile, 'DB_HOST');
-    $dbRemote = !is_local_host($dbHost);
+    $dbPort = env_value($envFile, 'DB_PORT') ?: '3306';
+    $dbRemote = !is_local_host($dbHost) || (int) $dbPort !== 3306;
     $redisHost = env_value($envFile, 'REDIS_HOST');
     $redisRemote = !is_local_host($redisHost);
     $workersOff = in_array(strtolower((string) env_value($envFile, 'WORKERS_ENABLED')), ['false', '0', 'no', 'off'], true);
@@ -271,7 +272,7 @@ try {
     if ($dbRemote) {
         $cnf = tempnam(sys_get_temp_dir(), 'mtmon');
         @chmod($cnf, 0600);
-        file_put_contents($cnf, "[client]\nhost=" . $dbHost . "\nport=" . (env_value($envFile, 'DB_PORT') ?: '3306')
+        file_put_contents($cnf, "[client]\nprotocol=TCP\nhost=" . $dbHost . "\nport=" . $dbPort
             . "\nuser=" . (env_value($envFile, 'web_username') ?: env_value($envFile, 'DB_USERNAME'))
             . "\npassword=\"" . addcslashes((string) (env_value($envFile, 'web_password') ?: env_value($envFile, 'DB_PASSWORD')), "\"\\") . "\"\n");
         register_shutdown_function(function () use ($cnf) { @unlink($cnf); });

@@ -97,7 +97,7 @@ class Authenticate {
     {
         $user = Auth::User();
 
-        if ($user && strtotime($user->loged_at) < (time() - 1)) {
+        if ($user && strtotime($user->loged_at) < (time() - 60)) {
             User::where('id', $user->id)->update([
                 'loged_at' => date('Y-m-d H:i:s')
             ]);
