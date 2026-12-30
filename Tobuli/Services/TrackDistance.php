@@ -156,7 +156,7 @@ class TrackDistance
         }
 
         // Parked/stale single-point teleport across a gap (up to 2 hours): jumps >=1 km at <=3 km/h and snaps back
-        if ($dtTotal <= 7200 && $ab >= 1.0 && $bc >= 1.0 && round($b['speed']) <= self::MOVE_SPEED) {
+        if ($dtTotal <= 7200 && $ab >= 1.0 && $bc >= 1.0 && round((float) ($b['speed'] ?? 0)) <= self::MOVE_SPEED) {
             return $ac <= 0.3 || $ac < $detour * 0.05;
         }
 
