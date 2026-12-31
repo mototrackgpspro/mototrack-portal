@@ -58,6 +58,11 @@ class BkashGateway extends PaymentGateway implements PaymentGatewayInterface
             throw new Exception('bKash is not available for this account');
         }
 
+        // a test account sees bKash before its keys work: do not use up the few token calls an hour on it
+        if (!$this->client->isVerified()) {
+            throw new Exception('bKash has not accepted the keys saved on Admin > Billing > Payment gateways');
+        }
+
         $amount = round(array_sum(array_map([$this, 'orderAmount'], $orders)), 2);
         $transactionId = ($this->client->isSandbox() ? 'TEST-' : 'MOTO-') . $orders[0]->id . '-' . uniqid();
 

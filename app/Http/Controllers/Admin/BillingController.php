@@ -241,6 +241,7 @@ class BillingController extends BaseController
             'switches'           => $switches,
             'savedKeys'          => $saved,
             'defaultGateway'     => settings('payments.default_gateway') ?: '',
+            'bkashTesters'       => \Tobuli\Entities\User::whereIn('id', PaymentOptions::bkashTesters())->pluck('email', 'id'),
             'isBkashVerified'    => \Tobuli\Helpers\Payments\Bkash\BkashClient::fromSettings()->isVerified(),
         ]);
     }

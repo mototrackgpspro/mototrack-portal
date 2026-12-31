@@ -127,12 +127,18 @@ class PaymentOptions
         return ['ids' => array_values(array_unique($ids)), 'unknown' => $unknown];
     }
 
-    /** Can this user pay with bKash: keys accepted by bKash, and live - or sandbox and a test account. */
+    /**
+     * Is bKash shown to this user (when it is switched on)?
+     * Sandbox: to the test accounts, also before bKash accepted the keys. Never to others: sandbox money is not real.
+     * Live: to everyone, once bKash accepted the keys. Before that every payment would fail for the customers.
+     */
     public static function isBkashOpenFor($user): bool
     {
         $client = Bkash\BkashClient::fromSettings();
 
-        return $client->isVerified() && (!$client->isSandbox() || self::isBkashTester($user->id ?? null));
+        return $client->isSandbox()
+            ? $client->isConfigured() && self::isBkashTester($user->id ?? null)
+            : $client->isVerified();
     }
 
     /** Is this gateway switched on? DGePay counts as on until its switch is saved, like before the switch existed. */
