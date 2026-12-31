@@ -241,6 +241,7 @@ class BillingController extends BaseController
             'switches'           => $switches,
             'savedKeys'          => $saved,
             'defaultGateway'     => settings('payments.default_gateway') ?: '',
+            'isBkashVerified'    => \Tobuli\Helpers\Payments\Bkash\BkashClient::fromSettings()->isVerified(),
         ]);
     }
 
@@ -253,6 +254,14 @@ class BillingController extends BaseController
         $default = (string) $request->input('default_gateway', '');
         if ($default !== '' && !in_array($default, PaymentOptions::READY, true)) {
             return Redirect::route('admin.billing.gateways')->withBillingErrors(['default_gateway' => 'This payment method is not available yet']);
+        }
+
+        // bKash sandbox: who may test. Checked first, so a typing mistake saves nothing
+        $testers = PaymentOptions::findTesters((string) $request->input('bkash_testers', ''));
+        if ($testers['unknown']) {
+            return Redirect::route('admin.billing.gateways')->withInput($request->only('bkash_testers'))->withBillingErrors([
+                'bkash_testers' => 'Nothing was saved. Test account not found, or more than one user has it: ' . e(implode(', ', $testers['unknown'])),
+            ]);
         }
 
         foreach (array_keys(PaymentOptions::METHODS) as $gateway) {
@@ -270,13 +279,49 @@ class BillingController extends BaseController
                 }
                 $values[$name] = $field['secret'] ? PaymentOptions::protect($value) : $value;
             }
+            if ($gateway === 'bkash') {
+                $values['testers'] = $testers['ids'];
+            }
             $values['environment'] = ($input['environment'] ?? '') === 'live' ? 'live' : 'sandbox';
             settings('payments.' . $gateway, $values);
         }
 
         settings('payments.default_gateway', $default);
 
+        $problem = $request->input('bkash_active') ? $this->verifyBkashKeys() : null;
+        if ($problem) {
+            return Redirect::route('admin.billing.gateways')->withBillingErrors(['bkash' => 'Saved, but customers do not see bKash yet. ' . e($problem)]);
+        }
+
         return Redirect::route('admin.billing.gateways')->withBillingSuccess(trans('front.successfully_saved'));
+    }
+
+    /**
+     * MotoTrack: try new or changed bKash keys at bKash and remember which API version accepts them. Keys that were
+     * already accepted are not asked about again (bKash allows only a few token calls an hour).
+     *
+     * @return string|null what is wrong, null when bKash is ready
+     */
+    private function verifyBkashKeys(): ?string
+    {
+        $client = \Tobuli\Helpers\Payments\Bkash\BkashClient::fromSettings();
+
+        if (!$client->isConfigured()) {
+            return 'Fill in all four bKash keys.';
+        }
+
+        if ($client->isVerified()) {
+            return null;
+        }
+
+        $result = $client->verify();
+
+        settings('payments.bkash', array_merge((array) settings('payments.bkash'), [
+            'version'  => $result['version'],
+            'verified' => $result['fingerprint'],
+        ]));
+
+        return $result['ok'] ? null : 'bKash did not accept the keys for ' . $client->environment() . '. ' . $result['message'];
     }
 
     public function gatewayConfigStore(\Illuminate\Http\Request $request, $gateway)

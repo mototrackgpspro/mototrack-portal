@@ -34,6 +34,8 @@
     .pl-btn{ display:block; width:100%; margin-top:14px; padding:14px; border:0; border-radius:12px; font-size:16px; font-weight:700;
              color:#fff; background:#dc2626; cursor:pointer; text-align:center; text-decoration:none; box-shadow:0 6px 16px rgba(220,38,38,.28); }
     .pl-btn:hover{ background:#b91c1c; }
+    .pl-btn-bkash{ background:#e2136e; box-shadow:0 6px 16px rgba(226,19,110,.28); }
+    .pl-btn-bkash:hover{ background:#b80f59; }
     .pl-note{ margin-top:10px; font-size:12px; color:#94a3b8; text-align:center; }
 
     /* result page */

@@ -46,7 +46,12 @@
                                     @if (!$isReady)
                                         <p class="help-block">Payment not built yet: customers do not see {{ $name }} even when it is active. The keys are saved for later.</p>
                                     @elseif ($key === 'bkash')
-                                        <p class="help-block">Sandbox: only the test accounts in BKASH_SANDBOX_USERS (.env) see bKash; a test payment is not real money but renews the vehicle. Live: every customer sees it.</p>
+                                        <p class="help-block">Sandbox: only the test accounts below see bKash in the app; a test payment is not real money but renews the vehicle. Live: every customer sees it.</p>
+                                        @if ($isBkashVerified)
+                                            <p class="text-success"><b>Keys accepted by bKash.</b></p>
+                                        @elseif (!empty($saved['app_key']))
+                                            <p class="text-danger"><b>Keys not accepted by bKash yet: customers do not see bKash.</b> Tick Active and save to check them.</p>
+                                        @endif
                                     @else
                                         <p class="help-block">Keys are in the server's .env file. Off: Renew / Recharge / Pay are hidden in the apps.</p>
                                     @endif
@@ -73,6 +78,14 @@
                                                 @endif
                                             </div>
                                         @endforeach
+                                    @endif
+                                    @if ($key === 'bkash')
+                                        <div class="form-group">
+                                            <label for="bkash_testers">Test accounts (sandbox)</label>
+                                            <textarea name="bkash_testers" id="bkash_testers" class="form-control" rows="3"
+                                                      placeholder="User id, login or phone, one per line">{{ old('bkash_testers', implode("\n", $saved['testers'] ?? [])) }}</textarea>
+                                            <p class="help-block">Saved as user ids. Not used when the environment is Live.</p>
+                                        </div>
                                     @endif
                                 </div>
                             @endforeach

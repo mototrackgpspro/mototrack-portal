@@ -12,6 +12,8 @@ use Tobuli\Helpers\Payments\PaymentOptions;
  *
  * Every call returns bKash's answer as an array, or null when there is no clear answer (timeout, no connection, HTTP 5xx,
  * not JSON). Null means "unknown", never "not paid".
+ *
+ * Works with both API versions of bKash (config/bkash.php). Answers of v2 are given back with the field names of v1.
  */
 class BkashClient
 {
@@ -22,7 +24,7 @@ class BkashClient
 
     private $config;
 
-    /** @param array $config app_key, app_secret, username, password, environment (sandbox | live) */
+    /** @param array $config app_key, app_secret, username, password, environment (sandbox | live), version, verified */
     public function __construct(array $config)
     {
         $this->config = $config;
@@ -32,7 +34,11 @@ class BkashClient
     public static function fromSettings(): self
     {
         $saved = (array) settings('payments.bkash');
-        $config = ['environment' => ($saved['environment'] ?? '') === 'live' ? 'live' : 'sandbox'];
+        $config = [
+            'environment' => ($saved['environment'] ?? '') === 'live' ? 'live' : 'sandbox',
+            'version'     => $saved['version'] ?? 'v1',
+            'verified'    => $saved['verified'] ?? '',
+        ];
 
         foreach (['app_key', 'app_secret', 'username', 'password'] as $name) {
             $config[$name] = PaymentOptions::reveal($saved[$name] ?? '');
@@ -62,33 +68,104 @@ class BkashClient
         return $this->environment() === 'sandbox';
     }
 
+    /** Did bKash accept exactly these keys in this environment (see verify)? Customers see bKash only then. */
+    public function isVerified(): bool
+    {
+        return $this->isConfigured() && hash_equals($this->fingerprint(), (string) ($this->config['verified'] ?? ''));
+    }
+
+    /**
+     * Ask bKash for a token with the saved keys, on both API versions until one accepts them. Always a new token: an
+     * older one that still works says nothing about keys that were just changed.
+     *
+     * @return array ['ok' => bool, 'version' => string, 'fingerprint' => string, 'message' => string] message: why not
+     */
+    public function verify(): array
+    {
+        $first = $this->version();
+        $refused = [];
+
+        foreach (array_unique([$first, 'v1', 'v2']) as $version) {
+            $this->config['version'] = $version;
+
+            if (!$this->mayAskForToken()) {
+                $refused[] = 'bKash allows ' . self::TOKEN_CALLS_PER_HOUR . ' checks an hour, so nothing more was tried. Save again in an hour.';
+                break;
+            }
+
+            $answer = $this->grantToken('grant');
+
+            if ($answer['token']) {
+                return ['ok' => true, 'version' => $version, 'fingerprint' => $this->fingerprint(), 'message' => ''];
+            }
+
+            $refused[] = 'API ' . $version . ': ' . $answer['message'];
+        }
+
+        $this->config['version'] = $first;
+
+        return ['ok' => false, 'version' => $first, 'fingerprint' => '', 'message' => implode('; ', $refused)];
+    }
+
+    /** Changes when any key or the environment changes. One way: the keys cannot be read from it. */
+    private function fingerprint(): string
+    {
+        return hash_hmac('sha256', $this->keysAsText(), (string) config('app.key'));
+    }
+
+    private function keysAsText(): string
+    {
+        return implode('|', [
+            $this->environment(), $this->config['app_key'], $this->config['app_secret'], $this->config['username'], $this->config['password'],
+        ]);
+    }
+
+    public function version(): string
+    {
+        return ($this->config['version'] ?? '') === 'v2' ? 'v2' : 'v1';
+    }
+
     /** @return array|null { statusCode: "0000", paymentID, bkashURL, ... } */
     public function createPayment(float $amount, string $invoice, string $payerReference, string $callbackUrl): ?array
     {
-        return $this->call('create', [
-            'mode'                  => '0011', // checkout without a saved wallet
+        $body = [
             'payerReference'        => $payerReference,
             'callbackURL'           => $callbackUrl,
             'amount'                => number_format($amount, 2, '.', ''),
             'currency'              => 'BDT',
             'intent'                => 'sale',
             'merchantInvoiceNumber' => $invoice,
-        ]);
+        ];
+
+        if ($this->version() === 'v1') {
+            $body['mode'] = '0011'; // checkout without a saved wallet
+        }
+
+        return $this->call('create', $body, $invoice);
     }
 
     /** Takes the money of a payment the customer approved. Never repeat it after a null answer: use queryPayment(). */
     public function executePayment(string $paymentId): ?array
     {
-        return $this->call('execute', ['paymentID' => $paymentId]);
+        return $this->call('execute', [$this->paymentIdField() => $paymentId], $paymentId);
     }
 
     /** @return array|null { transactionStatus: "Initiated"|"Completed", trxID, amount, currency, merchantInvoice... } */
     public function queryPayment(string $paymentId): ?array
     {
-        return $this->call('payment/status', ['paymentID' => $paymentId]);
+        return $this->call('query', [$this->paymentIdField() => $paymentId], $paymentId);
     }
 
-    private function call(string $path, array $body): ?array
+    private function paymentIdField(): string
+    {
+        return $this->version() === 'v2' ? 'paymentId' : 'paymentID';
+    }
+
+    /**
+     * @param string $path create | execute | query
+     * @param string $about our invoice or bKash's payment id, for the log
+     */
+    private function call(string $path, array $body, string $about): ?array
     {
         $token = $this->token();
 
@@ -107,8 +184,8 @@ class BkashClient
 
         Log::info('bKash: ' . $path, [
             'http'          => $answer['http'],
-            'paymentID'     => $data['paymentID'] ?? ($body['paymentID'] ?? null),
-            'invoice'       => $body['merchantInvoiceNumber'] ?? null,
+            'about'         => $about,
+            'paymentID'     => $data['paymentID'] ?? null,
             'status'        => $data['transactionStatus'] ?? null,
             'trxID'         => $data['trxID'] ?? null,
             'statusCode'    => $data['statusCode'] ?? ($data['errorCode'] ?? null),
@@ -123,12 +200,42 @@ class BkashClient
 
     private function send(string $path, array $body, string $token): array
     {
-        return $this->post($this->url($path), ['Authorization: ' . $token, 'X-APP-Key: ' . $this->config['app_key']], $body);
+        $answer = $this->post($this->url($path), ['Authorization: ' . $token, 'X-APP-Key: ' . $this->config['app_key']], $body);
+        $answer['data'] = self::withV1Names($answer['data']);
+
+        return $answer;
+    }
+
+    /** v2 uses other names for the same fields: add the v1 names, which the rest of the code reads. */
+    public static function withV1Names(?array $data): ?array
+    {
+        if ($data === null) {
+            return null;
+        }
+
+        $names = [
+            'paymentId'      => 'paymentID',
+            'trxId'          => 'trxID',
+            'bKashURL'       => 'bkashURL',
+            'payerAccount'   => 'customerMsisdn',
+            'externalCode'   => 'statusCode',
+            'errorMessageEn' => 'statusMessage',
+        ];
+
+        foreach ($names as $v2 => $v1) {
+            if (isset($data[$v2]) && !isset($data[$v1])) {
+                $data[$v1] = $data[$v2];
+            }
+        }
+
+        return $data;
     }
 
     private function url(string $path): string
     {
-        return config('bkash.hosts.' . $this->environment()) . '/' . config('bkash.version') . '/tokenized/checkout/' . $path;
+        $version = config('bkash.versions.' . $this->version());
+
+        return config('bkash.hosts.' . $this->environment()) . $version['base'] . $version['paths'][$path];
     }
 
     /**
@@ -136,7 +243,7 @@ class BkashClient
      */
     private function token(bool $wasRefused = false): ?string
     {
-        $key = 'bkash_' . md5($this->environment() . '|' . $this->config['app_key'] . '|' . $this->config['username']);
+        $key = $this->cacheKey();
         $saved = $this->savedToken($key . '_token');
 
         if ($saved && !$wasRefused) {
@@ -162,48 +269,92 @@ class BkashClient
 
     private function requestToken(string $key): ?string
     {
-        $refresh = $this->savedToken($key . '_refresh');
-        $attempts = $refresh ? ['token/refresh', 'token/grant'] : ['token/grant'];
+        $attempts = $this->savedToken($key . '_refresh') ? ['refresh', 'grant'] : ['grant'];
 
         foreach ($attempts as $path) {
-            Cache::add($key . '_calls', 0, now()->addHour());
-
-            if (Cache::increment($key . '_calls') > self::TOKEN_CALLS_PER_HOUR) {
-                Log::error('bKash: token not requested, the limit of ' . self::TOKEN_CALLS_PER_HOUR . ' calls an hour is reached');
-
+            if (!$this->mayAskForToken()) {
                 return null;
             }
 
-            $body = ['app_key' => $this->config['app_key'], 'app_secret' => $this->config['app_secret']];
-            if ($path === 'token/refresh') {
-                $body['refresh_token'] = $refresh;
+            $answer = $this->grantToken($path);
+
+            if ($answer['token']) {
+                return $answer['token'];
             }
-
-            $answer = $this->post($this->url($path), [
-                'username: ' . $this->config['username'],
-                'password: ' . $this->config['password'],
-            ], $body);
-            $data = $answer['data'];
-
-            if (!empty($data['id_token'])) {
-                Cache::put($key . '_token', Crypt::encryptString($data['id_token']), now()->addMinutes(self::TOKEN_KEEP_MINUTES));
-                if (!empty($data['refresh_token'])) {
-                    Cache::put($key . '_refresh', Crypt::encryptString($data['refresh_token']), now()->addDays(self::REFRESH_TOKEN_KEEP_DAYS));
-                }
-
-                return $data['id_token'];
-            }
-
-            // never log the body here: it holds the keys / tokens
-            Log::error('bKash: ' . $path . ' failed', [
-                'http'          => $answer['http'],
-                'statusCode'    => $data['statusCode'] ?? null,
-                'statusMessage' => $data['statusMessage'] ?? ($data['message'] ?? null),
-            ]);
-            Cache::forget($key . '_refresh');
         }
 
         return null;
+    }
+
+    /**
+     * One call to bKash for a token; a token we get is saved.
+     *
+     * @param string $path grant | refresh
+     * @return array ['token' => string|null, 'message' => string] message: why not, safe to show to the admin
+     */
+    private function grantToken(string $path): array
+    {
+        $key = $this->cacheKey();
+        $body = ['app_key' => $this->config['app_key'], 'app_secret' => $this->config['app_secret']];
+
+        if ($path === 'refresh') {
+            $body['refresh_token'] = $this->savedToken($key . '_refresh');
+        }
+
+        $answer = $this->post($this->url($path), [
+            'username: ' . $this->config['username'],
+            'password: ' . $this->config['password'],
+        ], $body);
+        $data = self::withV1Names($answer['data']);
+        $token = $data['id_token'] ?? ($data['idToken'] ?? null);
+
+        if ($token) {
+            Cache::put($key . '_token', Crypt::encryptString($token), now()->addMinutes(self::TOKEN_KEEP_MINUTES));
+
+            $refresh = $data['refresh_token'] ?? ($data['refreshToken'] ?? null);
+            if ($refresh) {
+                Cache::put($key . '_refresh', Crypt::encryptString($refresh), now()->addDays(self::REFRESH_TOKEN_KEEP_DAYS));
+            }
+
+            return ['token' => $token, 'message' => ''];
+        }
+
+        $message = $answer['http'] === 0
+            ? 'no connection to bKash'
+            : trim(($data['statusCode'] ?? '') . ' ' . ($data['statusMessage'] ?? ($data['message'] ?? 'no clear answer'))) . ' (HTTP ' . $answer['http'] . ')';
+
+        // never log the body here: it holds the keys / tokens
+        Log::error('bKash: token ' . $path . ' failed', ['version' => $this->version(), 'message' => $message]);
+        Cache::forget($key . '_refresh');
+
+        return ['token' => null, 'message' => $message];
+    }
+
+    /** All keys are in it: a token of old keys is never used after a key was changed. */
+    private function cacheKey(): string
+    {
+        return 'bkash_' . $this->version() . '_' . hash('sha256', $this->keysAsText());
+    }
+
+    /** bKash's limit is for the merchant app, so a corrected secret does not start a new count. */
+    private function mayAskForToken(): bool
+    {
+        $key = 'bkash_calls_' . md5($this->version() . '|' . $this->environment() . '|' . $this->config['app_key'] . '|' . $this->config['username']);
+        Cache::add($key, 0, now()->addHour());
+
+        if (Cache::increment($key) > self::TOKEN_CALLS_PER_HOUR) {
+            Log::error('bKash: token not requested, the limit of ' . self::TOKEN_CALLS_PER_HOUR . ' calls an hour is reached');
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /** Lengths only, to spot an empty, cut off or swapped field without showing a key. */
+    public function keyLengths(): array
+    {
+        return array_map('strlen', array_intersect_key($this->config, array_flip(['app_key', 'app_secret', 'username', 'password'])));
     }
 
     private function savedToken(string $key): ?string

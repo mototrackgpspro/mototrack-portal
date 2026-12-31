@@ -14,6 +14,7 @@ use Tobuli\Entities\Order;
 use Tobuli\Entities\Subscription;
 use Tobuli\Helpers\Payments\Bkash\BkashClient;
 use Tobuli\Helpers\Payments\Bkash\BkashPaymentNotice;
+use Tobuli\Helpers\Payments\Bkash\BkashWebhook;
 use Tobuli\Helpers\Payments\PaymentOptions;
 
 /**
@@ -99,7 +100,8 @@ class BkashGateway extends PaymentGateway implements PaymentGatewayInterface
      */
     public function handleReturn(Request $request): ?BkashPayment
     {
-        $payment = BkashPayment::where('payment_id', (string) $request->query('paymentID', '-'))->first();
+        $paymentId = $request->query('paymentID') ?: ($request->query('paymentId') ?: '-');
+        $payment = BkashPayment::where('payment_id', (string) $paymentId)->first();
 
         if (!$payment) {
             return null;
@@ -114,6 +116,22 @@ class BkashGateway extends PaymentGateway implements PaymentGatewayInterface
         }
 
         return $payment;
+    }
+
+    /**
+     * bKash tells us that a payment was made (POST /payments/bkash/webhook). It only says which payment to look at: whether
+     * it is paid is asked at bKash. Not needed for payments to work, bkash:reconcile finds the same ones a few minutes later.
+     */
+    public function webhook(Request $request)
+    {
+        $invoice = (new BkashWebhook())->invoiceFrom((string) $request->getContent());
+        $payment = $invoice ? $this->paymentOf($invoice) : null;
+
+        if ($payment && $payment->status !== 'renewed') {
+            $this->finish($payment, false);
+        }
+
+        return response('OK');
     }
 
     /** Ask bKash about a payment again and renew the vehicles if it is paid. Safe to call at any time. */

@@ -454,10 +454,37 @@ class ServerStatusController
                 'Recorded automatically every 10 minutes when the customer, vehicles and plan are certain. These could not be matched safely (reason shown) - record them with: php artisan payments:record-app <transaction> --user=<id> --devices=<ids> --plan=<id>');
         }
 
+        // MotoTrack: bKash took the money but the vehicles are not renewed (bkash:reconcile could not fix it itself)
+        foreach ($this->stuckBkashPayments() as $payment) {
+            $add('bkash_' . $payment->transaction_id, 'bKash payment not renewed: ' . $payment->transaction_id,
+                'Tk ' . $payment->amount . ', bKash TrxID ' . ($payment->trx_id ?: '-') . ', user ' . $payment->user_id
+                    . ($payment->status === 'mismatch' ? '. bKash took a different amount than the order. ' . $payment->message : '. The renewal failed.'),
+                $payment->status === 'mismatch'
+                    ? 'Check the TrxID in the bKash merchant panel, then renew the vehicle or refund by hand.'
+                    : 'It is tried again every 5 minutes. The reason is in storage/logs ("bKash: vehicle not renewed").');
+        }
+
         return [
             'checked_at' => $status['generated_at'] ?? null,
             'alerts'     => array_values($alerts),
         ];
+    }
+
+    /** Live payments of the last 7 days that need a person. Never breaks the page. */
+    private function stuckBkashPayments()
+    {
+        try {
+            return \Tobuli\Entities\BkashPayment::where('environment', 'live')
+                ->where('created_at', '>=', now()->subDays(7))
+                ->where(function ($query) {
+                    $query->where('status', 'mismatch')->orWhere(function ($query) {
+                        $query->where('status', 'paid')->where('paid_at', '<', now()->subMinutes(15));
+                    });
+                })
+                ->orderByDesc('id')->limit(5)->get();
+        } catch (\Throwable $e) {
+            return [];
+        }
     }
 
     /** group => check names that pop up when they FAIL ('*' = every check of the group) */
@@ -477,6 +504,7 @@ class ServerStatusController
         'devices:expiry_supervisor',
         'devices_expiration:check',
         'dgepay:reconcile',
+        'bkash:reconcile',
         'devices:bill_call_reminders',
         'devices:auto_repair',
     ];

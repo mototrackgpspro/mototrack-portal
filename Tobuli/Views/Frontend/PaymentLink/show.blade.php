@@ -42,9 +42,12 @@
 
         <form method="POST" action="{{ route('payment_link.pay', $code) }}">
             {{ csrf_field() }}
-            <button type="submit" class="pl-btn">Pay now</button>
+            {{-- one button for each payment method that is on, the default first --}}
+            @foreach ($methods as $key => $name)
+                <button type="submit" name="gateway" value="{{ $key }}" class="pl-btn pl-btn-{{ $key }}">Pay with {{ $name }}</button>
+            @endforeach
         </form>
-        <div class="pl-note">&#128274; Secure payment by DGePay</div>
+        <div class="pl-note">&#128274; Secure payment by {{ implode(' or ', $methods) }}</div>
     </div>
 </div>
 </body>

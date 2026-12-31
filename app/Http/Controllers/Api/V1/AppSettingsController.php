@@ -21,7 +21,7 @@ class AppSettingsController extends Controller
     {
         $hash = $request->query('user_api_hash');
         // only looked up when there are test accounts at all
-        $user = $hash && is_string($hash) && config('bkash.sandbox_users') ? User::where('api_hash', $hash)->first() : null;
+        $user = $hash && is_string($hash) && PaymentOptions::bkashTesters() ? User::where('api_hash', $hash)->first() : null;
 
         return response()->json([
             'status' => 1,

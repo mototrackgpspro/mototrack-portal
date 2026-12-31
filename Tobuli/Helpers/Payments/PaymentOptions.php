@@ -10,7 +10,7 @@ namespace Tobuli\Helpers\Payments;
  *   settings('payments.default_gateway')     the method shown first and already chosen
  *   settings('payments.bkash' / 'payments.nagad')  merchant keys (the secret ones encrypted, see protect())
  *
- * bKash in sandbox is offered only to the test accounts in BKASH_SANDBOX_USERS (.env): sandbox money is not real, but
+ * bKash in sandbox is offered only to the test accounts (the "Test accounts" box, or BKASH_SANDBOX_USERS in .env): sandbox money is not real, but
  * the renewal is.
  */
 class PaymentOptions
@@ -80,15 +80,59 @@ class PaymentOptions
 
     public static function isBkashTester($userId): bool
     {
-        return $userId && in_array((int) $userId, (array) config('bkash.sandbox_users'), true);
+        return $userId && in_array((int) $userId, self::bkashTesters(), true);
     }
 
-    /** Can this user pay with bKash: keys saved, and live - or sandbox and a test account. */
+    /** User ids: the ones saved on the admin page and the ones in BKASH_SANDBOX_USERS (.env). */
+    public static function bkashTesters(): array
+    {
+        $saved = (array) settings('payments.bkash');
+
+        return array_values(array_unique(array_map('intval', array_merge(
+            (array) config('bkash.sandbox_users'),
+            (array) ($saved['testers'] ?? [])
+        ))));
+    }
+
+    /**
+     * The users typed in the "Test accounts" box, one per line or comma: user id, login (email / username) or phone.
+     *
+     * @return array ['ids' => int[], 'unknown' => string[]] unknown: nobody found, or more than one user
+     */
+    public static function findTesters(string $text): array
+    {
+        $ids = [];
+        $unknown = [];
+
+        foreach (array_filter(array_map('trim', preg_split('/[\r\n,]+/', $text))) as $entry) {
+            // a mobile number is compared by its last 10 digits (01..., 8801..., +880 1...)
+            $isPhone = preg_match('/(1[3-9]\d{8})$/', preg_replace('/[\s\-]+/', '', $entry), $phone);
+
+            $found = \Tobuli\Entities\User::where(function ($query) use ($entry, $isPhone, $phone) {
+                $query->where('email', $entry)->orWhere('username', $entry);
+                if ($isPhone) {
+                    $query->orWhere('phone_number', 'like', '%' . $phone[1]);
+                } elseif (ctype_digit($entry)) {
+                    $query->orWhere('id', (int) $entry);
+                }
+            })->limit(2)->pluck('id');
+
+            if ($found->count() === 1) {
+                $ids[] = (int) $found->first();
+            } else {
+                $unknown[] = $entry;
+            }
+        }
+
+        return ['ids' => array_values(array_unique($ids)), 'unknown' => $unknown];
+    }
+
+    /** Can this user pay with bKash: keys accepted by bKash, and live - or sandbox and a test account. */
     public static function isBkashOpenFor($user): bool
     {
         $client = Bkash\BkashClient::fromSettings();
 
-        return $client->isConfigured() && (!$client->isSandbox() || self::isBkashTester($user->id ?? null));
+        return $client->isVerified() && (!$client->isSandbox() || self::isBkashTester($user->id ?? null));
     }
 
     /** Is this gateway switched on? DGePay counts as on until its switch is saved, like before the switch existed. */

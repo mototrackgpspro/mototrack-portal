@@ -6,14 +6,16 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Tobuli\Entities\Order;
 use Tobuli\Entities\BkashPayment;
+use Tobuli\Helpers\Payments\Gateways\BkashGateway;
 use Tobuli\Helpers\Payments\Gateways\DgepayGateway;
+use Tobuli\Helpers\Payments\PaymentOptions;
 use Tobuli\Services\PaymentLinkService;
 
 /**
  * Public pay-by-link pages (no login needed):
- *   GET  /p/{code}        summary: vehicle, plan, amount, "Pay now" button
- *   POST /p/{code}        creates the order and opens DGePay
- *   GET  /p-return        DGePay returns here; shows the result
+ *   GET  /p/{code}        summary: vehicle, plan, amount, one button for each payment method
+ *   POST /p/{code}        creates the order and opens bKash or DGePay
+ *   GET  /p-return        bKash and DGePay return here; shows the result
  *
  * Opening the link does not create an order (SMS apps preview links); only the button does.
  */
@@ -34,16 +36,20 @@ class PaymentLinkController extends Controller
             return response()->view('front::PaymentLink.result', ['ok' => false, 'message' => 'This payment link is not valid.'], 404);
         }
 
-        return view('front::PaymentLink.show', $data + ['code' => $code]);
+        return view('front::PaymentLink.show', $data + ['code' => $code, 'methods' => $this->methods($data['payer'])]);
     }
 
-    public function pay($code)
+    public function pay(Request $request, $code)
     {
         $data = $this->resolve($code);
 
         if (!$data) {
             return response()->view('front::PaymentLink.result', ['ok' => false, 'message' => 'This payment link is not valid.'], 404);
         }
+
+        // the chosen button; an old page that is still open sends none
+        $methods = $this->methods($data['payer']);
+        $method  = isset($methods[$request->input('gateway')]) ? $request->input('gateway') : array_key_first($methods);
 
         $order = Order::create([
             'user_id'     => $data['payer']->id,
@@ -55,7 +61,9 @@ class PaymentLinkController extends Controller
         ]);
 
         try {
-            return (new DgepayGateway())->checkout($order, route('payment_link.return'));
+            return $method === 'bkash'
+                ? (new BkashGateway())->checkout($order)
+                : (new DgepayGateway())->checkout($order, route('payment_link.return'));
         } catch (\Exception $e) {
             \Log::error('PaymentLink checkout error: ' . $e->getMessage(), ['device_id' => $data['device']->id]);
 
@@ -91,6 +99,19 @@ class PaymentLinkController extends Controller
             'message' => $paid ? 'Payment successful. Your vehicle has been renewed.' : 'Payment was not completed.',
             'device'  => $device,
         ]);
+    }
+
+    /** @return array the methods this customer can pay with, ['bkash' => 'bKash', 'dgepay' => 'DGePay'], the default first */
+    private function methods($payer): array
+    {
+        $methods = [];
+        foreach (PaymentOptions::enabled($payer) as $gateway) {
+            if (isset(PaymentOptions::APP_METHODS[$gateway])) {
+                $methods[$gateway] = PaymentOptions::APP_METHODS[$gateway];
+            }
+        }
+
+        return $methods ?: ['dgepay' => PaymentOptions::APP_METHODS['dgepay']]; // as before the switches existed
     }
 
     private function resolve($code): ?array
