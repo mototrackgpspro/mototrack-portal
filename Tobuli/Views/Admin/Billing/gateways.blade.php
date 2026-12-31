@@ -45,6 +45,8 @@
                                     </div>
                                     @if (!$isReady)
                                         <p class="help-block">Payment not built yet: customers do not see {{ $name }} even when it is active. The keys are saved for later.</p>
+                                    @elseif ($key === 'bkash')
+                                        <p class="help-block">Sandbox: only the test accounts in BKASH_SANDBOX_USERS (.env) see bKash; a test payment is not real money but renews the vehicle. Live: every customer sees it.</p>
                                     @else
                                         <p class="help-block">Keys are in the server's .env file. Off: Renew / Recharge / Pay are hidden in the apps.</p>
                                     @endif

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Frontend;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Tobuli\Entities\Order;
+use Tobuli\Entities\BkashPayment;
 use Tobuli\Helpers\Payments\Gateways\DgepayGateway;
 use Tobuli\Services\PaymentLinkService;
 
@@ -64,6 +65,17 @@ class PaymentLinkController extends Controller
 
     public function return(Request $request)
     {
+        // bKash: already finished by BkashPaymentController, here only the result (no vehicle name: the address is public)
+        if ($request->query('gateway') === 'bkash') {
+            $payment = BkashPayment::where('transaction_id', (string) $request->query('txn'))->first();
+            $ok = $payment && $payment->isPaid();
+
+            return view('front::PaymentLink.result', [
+                'ok'      => $ok,
+                'message' => $ok ? 'Payment successful. Your vehicle has been renewed.' : 'Payment was not completed.',
+            ]);
+        }
+
         $gateway = new DgepayGateway();
         $subscription = $gateway->subscriptionFromCallback($request);
 

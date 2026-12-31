@@ -85,6 +85,17 @@ return [
         ],
     ],
 
+    // before dgepay: the first method that is on is the default until one is chosen on the admin page
+    'bkash' => [
+        'logo'         => 'assets/images/payments/bkash.png',
+        'visible'      => 1,
+        'description'  => 'bKash',
+        'environments' => [
+            'sandbox' => 'Sandbox',
+            'live'    => 'Live',
+        ],
+    ],
+
     'dgepay' => [
         'logo'         => 'assets/images/payments/dgepay.png',
         'visible'      => 1,

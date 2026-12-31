@@ -65,6 +65,8 @@ Route::group([], function () {
     #####
 
     # Public pay-by-link (SMS short link per device)
+    # bKash sends the customer back here (no login: the app's web view has none)
+    Route::get('payments/bkash/return', ['as' => 'bkash.return', 'uses' => 'Frontend\BkashPaymentController@return'])->middleware('throttle:30,1');
     Route::get('p-return', ['as' => 'payment_link.return', 'uses' => 'Frontend\PaymentLinkController@return']);
     Route::get('p/{code}', ['as' => 'payment_link.show', 'uses' => 'Frontend\PaymentLinkController@show'])->middleware('throttle:30,1');
     Route::post('p/{code}', ['as' => 'payment_link.pay', 'uses' => 'Frontend\PaymentLinkController@pay'])->middleware('throttle:10,1');

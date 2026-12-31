@@ -16,7 +16,7 @@ use Tobuli\Services\PermissionService;
  * missed (sync down, server error ...) are still sent when it asks again. Before, only today's payments were sent and a
  * missed day was lost for good.
  *
- * gateway = "dgepay" for app / web payments (multi-device payments have "<txn>-D1", "<txn>-D2"... ids),
+ * gateway = "dgepay" or "bkash" for app / web payments (multi-device payments have "<txn>-D1", "<txn>-D2"... ids),
  * "admin" for payments recorded by an admin in the portal. Amar Team decides which gateways it posts.
  * Read only: nothing in the portal is changed.
  */
@@ -42,6 +42,12 @@ class PaymentFeed
         $orders = Order::query()
             ->where('entity_type', 'device')
             ->whereNotNull('paid_at')
+            // bKash sandbox tests are not real money
+            ->whereNotExists(function ($query) {
+                $query->select(DB::raw(1))->from('subscriptions')
+                    ->whereColumn('subscriptions.order_id', 'orders.id')
+                    ->where('subscriptions.gateway_id', 'like', 'TEST-%');
+            })
             ->where(function ($query) use ($since, $afterId) {
                 $query->where('paid_at', '>', $since)
                     ->orWhere(function ($same) use ($since, $afterId) {

@@ -23,6 +23,7 @@ class Kernel extends ConsoleKernel {
         'users_expiration:check',      // expiry SMS / email
         'devices:expiry_supervisor',   // expiry SMS + deactivation
         'dgepay:reconcile',            // DGePay
+        'bkash:reconcile',             // bKash
         'payments:recover-app',        // DGePay
         'devices:bill_call_reminders', // calls in the app
         'devices:auto_repair',         // SMS to trackers (restart)
@@ -103,6 +104,8 @@ class Kernel extends ConsoleKernel {
         'App\Console\Commands\DeviceExpirySupervisorCommand',
         'App\Console\Commands\DevicesAutoSetupCommand',
         'App\Console\Commands\DgepayReconcileCommand',
+        'App\Console\Commands\BkashReconcileCommand',
+        'App\Console\Commands\BkashCheckCommand',
         'App\Console\Commands\SyncManagerRegionDevicesCommand',
         'App\Console\Commands\BillCallRemindersCommand',
         'App\Console\Commands\TestCallAlertCommand',
@@ -196,6 +199,12 @@ class Kernel extends ConsoleKernel {
             ->command('dgepay:reconcile')
             ->everyFiveMinutes()
             ->withoutOverlapping();
+
+        // the same for bKash
+        $schedule
+            ->command('bkash:reconcile')
+            ->everyFiveMinutes()
+            ->withoutOverlapping(30);
 
         // MotoTrack: due bill reminder calls in the app at 6 PM and 9 PM Bangladesh time (one per account each time;
         // before the bill day only the 6 PM one, see BillCallRemindersCommand)

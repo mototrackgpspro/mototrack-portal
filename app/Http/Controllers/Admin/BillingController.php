@@ -268,7 +268,7 @@ class BillingController extends BaseController
                 if ($field['secret'] && $value === '') {
                     continue;
                 }
-                $values[$name] = $value;
+                $values[$name] = $field['secret'] ? PaymentOptions::protect($value) : $value;
             }
             $values['environment'] = ($input['environment'] ?? '') === 'live' ? 'live' : 'sandbox';
             settings('payments.' . $gateway, $values);

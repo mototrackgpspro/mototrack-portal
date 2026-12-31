@@ -159,6 +159,11 @@ class PaymentReportController extends Controller
         $rows = [];
 
         foreach ($query->get() as $row) {
+            // bKash sandbox tests are not real money
+            if (strpos((string) $row->gateway_id, 'TEST-') === 0) {
+                continue;
+            }
+
             $amount = (float) $row->price;
 
             $validUntil = $row->valid_until ?: $row->device_expiration;
@@ -168,7 +173,7 @@ class PaymentReportController extends Controller
 
             $rows[] = [
                 'sort'          => (string) $row->paid_at,
-                'source'        => $direct ? 'Portal (admin)' : ($row->gateway === 'dgepay' ? 'MotoTrack app / web' : ($row->gateway ? ucfirst($row->gateway) : 'Portal')),
+                'source'        => $direct ? 'Portal (admin)' : (in_array($row->gateway, ['dgepay', 'bkash'], true) ? 'MotoTrack app / web' : ($row->gateway ? ucfirst($row->gateway) : 'Portal')),
                 'order_id'      => (int) $row->order_id,
                 'device_id'     => (int) $row->device_id,
                 'name'          => $row->name,
@@ -178,7 +183,7 @@ class PaymentReportController extends Controller
                 'plan'          => $row->plan_title ?: '-',
                 'paid_at'       => Carbon::parse($row->paid_at)->format('Y-m-d h:i A'),
                 'valid_until'   => $this->dateOrDash($validUntil),
-                'method'        => $direct ? 'Direct' : ($row->gateway ? ucfirst($row->gateway) : '-'),
+                'method'        => $direct ? 'Direct' : ($row->gateway === 'bkash' ? 'bKash' : ($row->gateway ? ucfirst($row->gateway) : '-')),
                 // who took the payment: only for direct payments (Admin / National); DGePay payments are online
                 'received_by'   => $direct ? ($row->receiver_name ?: ($row->receiver_email ?: ($row->receiver_phone ?: 'Admin'))) : '-',
                 'transaction'   => $row->gateway_id ?: '-',
